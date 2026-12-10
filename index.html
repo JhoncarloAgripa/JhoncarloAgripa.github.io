@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Jhoncarlo Agripa | Portfolio</title>
+  <meta name="description" content="Jhoncarlo Astillero Agripa — Computer Science student and web developer from Daet, Camarines Norte. Projects, skills, certificates and diplomas.">
+  <meta name="theme-color" content="#050c09">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
+  <meta name="apple-mobile-web-app-title" content="J. Agripa">
+  <meta name="application-name" content="J. Agripa">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ===== Loader ===== -->
+  <div id="loader" aria-hidden="true">
+    <div class="loader-inner">
+      <div class="loader-cube"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="loader-count"><span id="loader-num">0</span>%</div>
+    </div>
+  </div>
+
+  <!-- ===== 3D background (Three.js) ===== -->
+  <canvas id="bg" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- ===== Custom cursor ===== -->
+  <div class="cursor-dot" aria-hidden="true"></div>
+  <div class="cursor-ring" aria-hidden="true"></div>
+
+  <div class="scroll-progress" aria-hidden="true"></div>
+
+  <!-- ===== Navigation ===== -->
+  <header class="nav">
+    <!-- ★ NAV LOGO — "JC" monogram (same style as the app icon) -->
+    <a href="#home" class="nav-logo" id="nav-logo" aria-label="Jhoncarlo Agripa — back to top">
+      <svg class="nav-mark" viewBox="0 0 100 100" aria-hidden="true">
+        <defs>
+          <linearGradient id="nm-j" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b8eadb"/></linearGradient>
+          <linearGradient id="nm-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#bef264"/></linearGradient>
+          <linearGradient id="nm-s" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#d9f99d"/></linearGradient>
+        </defs>
+        <rect class="nav-mark-tile" x="2" y="2" width="96" height="96" rx="22"/>
+        <g transform="translate(50 45) scale(1.06) translate(-50 -47)">
+          <path transform="translate(-5 0)" d="M38 22H53L43 58Q39 72 25 72H13L16.5 62H24Q27.5 62 29 57Z" fill="url(#nm-j)"/>
+          <path transform="skewX(-12)" d="M88.5 31.5A19 19 0 1 0 88.5 62.5" fill="none" stroke="url(#nm-c)" stroke-width="11" stroke-linecap="round"/>
+        </g>
+        <path class="nav-mark-orbit" d="M10 62C18 86 60 92 92 34C68 76 30 80 10 62Z" fill="url(#nm-s)" stroke="#06120c" stroke-width="2" paint-order="stroke"/>
+      </svg>
+    </a>
+    <nav>
+      <ul class="nav-links" id="nav-links">
+        <li><a href="#about" data-nav="about">About</a></li>
+        <li><a href="#skills" data-nav="skills">Skills</a></li>
+        <li><a href="#projects" data-nav="projects">Projects</a></li>
+        <li><a href="#journey" data-nav="journey">Journey</a></li>
+        <li><a href="#credentials" data-nav="credentials">Credentials</a></li>
+        <li><a href="#contact" data-nav="contact">Contact</a></li>
+      </ul>
+    </nav>
+    <button class="nav-toggle" id="nav-toggle" aria-label="Open menu" aria-expanded="false">
+      <span></span><span></span>
+    </button>
+  </header>
+
+  <main>
+    <!-- ===== Hero ===== -->
+    <section id="home" class="hero">
+      <div class="hero-content">
+        <p class="eyebrow reveal"><span class="pulse"></span> <span id="hero-status">Available for opportunities</span></p>
+        <h1 class="hero-title">
+          <span class="line reveal" style="--d:.1s"><span id="hero-first" data-scramble>Your</span></span>
+          <span class="line reveal" style="--d:.2s"><span id="hero-last" class="gradient-text" data-scramble>Name</span></span>
+        </h1>
+        <p class="hero-role reveal" style="--d:.3s">
+          <span class="mono">&gt;</span> <span id="typewriter"></span><span class="caret">|</span>
+        </p>
+        <p class="hero-tagline reveal" style="--d:.4s" id="hero-tagline"></p>
+        <div class="hero-cta reveal" style="--d:.5s">
+          <a href="#projects" class="btn btn-primary magnetic"><span>View my work</span></a>
+          <a href="#contact" class="btn btn-ghost magnetic"><span>Get in touch</span></a>
+        </div>
+      </div>
+      <a href="#about" class="scroll-hint" aria-label="Scroll down">
+        <span class="mouse"><span class="wheel"></span></span>
+        <span class="mono">scroll</span>
+      </a>
+    </section>
+
+    <!-- ===== About ===== -->
+    <section id="about" class="section">
+      <div class="section-head">
+        <span class="section-index mono">01</span>
+        <h2 data-scramble>About Me</h2>
+      </div>
+      <div class="about-grid">
+        <div class="profile-wrap reveal">
+          <div class="profile-card tilt" data-cursor="hover">
+            <div class="profile-orbit orbit-1"></div>
+            <div class="profile-orbit orbit-2"></div>
+            <div class="profile-frame">
+              <img id="profile-img" alt="Profile picture">
+              <div class="glare"></div>
+            </div>
+            <div class="profile-badge glass"><span class="pulse"></span><span id="profile-location">Philippines</span></div>
+          </div>
+        </div>
+        <div class="about-text">
+          <div id="about-paragraphs" class="reveal" style="--d:.1s"></div>
+          <div class="stats" id="stats"></div>
+          <ul class="info-list reveal" style="--d:.3s" id="info-list"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Skills ===== -->
+    <section id="skills" class="section">
+      <div class="section-head">
+        <span class="section-index mono">02</span>
+        <h2 data-scramble>Skills &amp; Tools</h2>
+      </div>
+      <div class="skills-grid">
+        <div class="sphere-wrap reveal">
+          <div class="sphere" id="skill-sphere" data-cursor="drag"></div>
+          <p class="hint mono">drag to spin the globe</p>
+        </div>
+        <div class="skill-groups" id="skill-groups"></div>
+      </div>
+    </section>
+
+    <!-- ===== Projects ===== -->
+    <section id="projects" class="section">
+      <div class="section-head">
+        <span class="section-index mono">03</span>
+        <h2 data-scramble>Featured Projects</h2>
+      </div>
+      <div class="projects-grid" id="projects-grid"></div>
+    </section>
+
+    <!-- ===== Journey / Timeline ===== -->
+    <section id="journey" class="section">
+      <div class="section-head">
+        <span class="section-index mono">04</span>
+        <h2 data-scramble>My Journey</h2>
+      </div>
+      <div class="timeline" id="timeline">
+        <div class="timeline-line"><div class="timeline-fill" id="timeline-fill"></div></div>
+      </div>
+    </section>
+
+    <!-- ===== Credentials (Certificates + Diplomas) ===== -->
+    <section id="credentials" class="section">
+      <div class="section-head">
+        <span class="section-index mono">05</span>
+        <h2 data-scramble>Certificates &amp; Diplomas</h2>
+      </div>
+      <div class="cred-tabs reveal" role="tablist" id="cred-tabs">
+        <button role="tab" class="cred-tab active" data-filter="all">All <span class="count" data-tab-count="all">0</span></button>
+        <button role="tab" class="cred-tab" data-filter="certificates">Certificates <span class="count" data-tab-count="certificates">0</span></button>
+        <button role="tab" class="cred-tab" data-filter="diplomas">Diplomas <span class="count" data-tab-count="diplomas">0</span></button>
+        <span class="cred-tab-indicator" id="cred-tab-indicator"></span>
+      </div>
+      <div class="carousel reveal" id="carousel" tabindex="0" aria-label="Credentials carousel. Use arrow keys to browse." data-cursor="drag">
+        <div class="carousel-track" id="carousel-track"></div>
+      </div>
+      <div class="carousel-controls reveal">
+        <button class="round-btn magnetic" id="car-prev" aria-label="Previous">&#8592;</button>
+        <div class="carousel-status mono"><span id="car-index">0</span> / <span id="car-total">0</span></div>
+        <button class="round-btn magnetic" id="car-next" aria-label="Next">&#8594;</button>
+      </div>
+    </section>
+
+    <!-- ===== Contact ===== -->
+    <section id="contact" class="section contact">
+      <div class="section-head">
+        <span class="section-index mono">06</span>
+        <h2 data-scramble>Let's Build Something</h2>
+      </div>
+      <div class="contact-card glass reveal tilt">
+        <div class="glare"></div>
+        <p class="contact-lead" id="contact-lead"></p>
+        <button class="contact-email magnetic" id="contact-email" data-cursor="hover">
+          <span id="contact-email-text">email@example.com</span>
+          <span class="copy-tag mono" id="copy-tag">click to copy</span>
+        </button>
+        <a class="contact-phone magnetic" id="contact-phone" href="#" data-cursor="hover">
+          <svg class="social-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.02-.24c1.12.37 2.33.57 3.57.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1.02l-2.2 2.2z"/></svg>
+          <span id="contact-phone-text"></span>
+        </a>
+        <div class="socials" id="socials"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p class="mono">&copy; <span id="year"></span> <span id="footer-name"></span> — built with Three.js &amp; a lot of curiosity.</p>
+  </footer>
+
+  <!-- ===== Lightbox ===== -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+    <button class="lb-close" id="lb-close" aria-label="Close">&times;</button>
+    <button class="lb-nav lb-prev" id="lb-prev" aria-label="Previous">&#8592;</button>
+    <figure class="lb-figure">
+      <div class="lb-media" id="lb-media"></div>
+      <figcaption>
+        <span class="cred-tag" id="lb-tag"></span>
+        <h3 id="lb-title"></h3>
+        <p id="lb-meta"></p>
+        <a id="lb-open" class="mono" target="_blank" rel="noopener">open original ↗</a>
+      </figcaption>
+    </figure>
+    <button class="lb-nav lb-next" id="lb-next" aria-label="Next">&#8594;</button>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- YOUR DATA (edit these) -->
+  <script src="config/profile.js"></script>
+  <script src="assets/manifest.js"></script>
+  <!-- App -->
+  <script src="js/algorithms.js"></script>
+  <script src="js/scene.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

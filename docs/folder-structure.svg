@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1080" viewBox="0 0 900 1080" font-family="'JetBrains Mono', Consolas, 'Courier New', monospace">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1530"/>
+      <stop offset="1" stop-color="#070912"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5ef2ff"/>
+      <stop offset=".5" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#ff5ea8"/>
+    </linearGradient>
+    <linearGradient id="tree" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5ef2ff"/>
+      <stop offset="1" stop-color="#6f8fd6" stop-opacity=".35"/>
+    </linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#5ef2ff" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#5ef2ff" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#6f8fd6" stroke-opacity=".07"/>
+    </pattern>
+    <!-- icons -->
+    <symbol id="folder" viewBox="0 0 28 22">
+      <path d="M1 3a2 2 0 0 1 2-2h7l3 3h12a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z"/>
+      <path d="M1 8h26" stroke="#000" stroke-opacity=".25" stroke-width="1.2"/>
+    </symbol>
+    <symbol id="file" viewBox="0 0 22 28">
+      <path d="M2 1h12l7 7v18a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z" fill="#121a36" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M14 1v7h7" fill="none" stroke="currentColor" stroke-width="1.6"/>
+    </symbol>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- card -->
+  <rect width="900" height="1080" rx="28" fill="url(#bg)"/>
+  <rect width="900" height="1080" rx="28" fill="url(#grid)"/>
+  <rect x="1" y="1" width="898" height="1078" rx="27" fill="none" stroke="url(#brand)" stroke-opacity=".5" stroke-width="2"/>
+
+  <!-- decorative network globe (echoes the website background) -->
+  <g transform="translate(760 150)" fill="none" stroke="#6f8fd6" stroke-opacity=".35">
+    <circle r="90" fill="url(#halo)" stroke="none"/>
+    <circle r="62"/>
+    <ellipse rx="62" ry="22"/>
+    <ellipse rx="22" ry="62"/>
+    <ellipse rx="86" ry="26" transform="rotate(-25)" stroke="#5ef2ff" stroke-opacity=".4" stroke-dasharray="3 6"/>
+    <g fill="#dbe6ff" stroke="none">
+      <circle cx="0" cy="-62" r="2.5"/><circle cx="44" cy="-44" r="2.5"/><circle cx="62" cy="0" r="2.5"/>
+      <circle cx="-44" cy="44" r="2.5"/><circle cx="-62" cy="0" r="2.5"/><circle cx="20" cy="18" r="2.5"/>
+      <circle cx="-22" cy="-20" r="2.5"/><circle cx="0" cy="62" r="2.5"/>
+      <circle cx="78" cy="-36" r="4" fill="#5ef2ff" filter="url(#glow)"/>
+    </g>
+  </g>
+
+  <!-- logo -->
+  <g transform="translate(110 118)">
+    <polygon points="0,-52 45,-26 45,26 0,52 -45,26 -45,-26" fill="#0d1530" stroke="url(#brand)" stroke-width="3"/>
+    <polygon points="0,-38 33,-19 33,19 0,38 -33,19 -33,-19" fill="none" stroke="#6f8fd6" stroke-opacity=".35"/>
+    <text x="0" y="9" text-anchor="middle" font-family="'Space Grotesk', 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="700" fill="url(#brand)">JCA</text>
+  </g>
+  <text x="185" y="112" font-family="'Space Grotesk', 'Segoe UI', Arial, sans-serif" font-size="34" font-weight="700" fill="#e9ecff" letter-spacing="1">3D PORTFOLIO</text>
+  <text x="187" y="142" font-size="14" fill="#5ef2ff" letter-spacing="5">FOLDER MAP</text>
+
+  <!-- tree connectors -->
+  <g stroke="url(#tree)" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M74 244V922"/>
+    <path d="M74 286H110M74 342H110M74 398H110M74 510H110M74 810H110M74 866H110M74 922H110"/>
+    <path d="M144 420V454M144 454H170"/>
+    <path d="M144 532V734M144 566H170M144 622H170M144 678H170M144 734H170"/>
+  </g>
+
+  <!-- ROOT -->
+  <use href="#folder" x="40" y="206" width="38" height="30" fill="url(#brand)"/>
+  <text x="90" y="230" font-size="21" font-weight="700" fill="#e9ecff">AGRIPA_PORTFOLIO/</text>
+
+  <!-- index.html -->
+  <use href="#file" x="114" y="272" width="22" height="28" color="#5ef2ff"/>
+  <text x="148" y="292" font-size="16" fill="#e9ecff">index.html</text>
+  <g transform="translate(264 274)"><rect width="104" height="24" rx="12" fill="#5ef2ff"/><text x="52" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#07101e" letter-spacing="1.5">▶ OPEN ME</text></g>
+
+  <!-- update-gallery.bat -->
+  <use href="#file" x="114" y="328" width="22" height="28" color="#ffc857"/>
+  <text x="148" y="348" font-size="16" fill="#e9ecff">update-gallery.bat</text>
+  <g transform="translate(336 330)"><rect width="250" height="24" rx="12" fill="#ffc857" fill-opacity=".15" stroke="#ffc857" stroke-opacity=".6"/><text x="125" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#ffc857" letter-spacing="1.2">⟳ RUN AFTER ADDING FILES</text></g>
+
+  <!-- config -->
+  <use href="#folder" x="110" y="386" width="30" height="24" fill="#6f8fd6"/>
+  <text x="150" y="404" font-size="16" fill="#c5cbea">config/</text>
+  <use href="#file" x="178" y="440" width="22" height="28" color="#8b5cf6"/>
+  <text x="212" y="460" font-size="16" fill="#e9ecff">profile.js</text>
+  <g transform="translate(326 442)"><rect width="190" height="24" rx="12" fill="#8b5cf6" fill-opacity=".18" stroke="#8b5cf6" stroke-opacity=".7"/><text x="95" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#c4b0ff" letter-spacing="1.2">✎ YOUR NAME &amp; INFO</text></g>
+
+  <!-- assets -->
+  <use href="#folder" x="110" y="498" width="30" height="24" fill="#6f8fd6"/>
+  <text x="150" y="516" font-size="16" fill="#c5cbea">assets/</text>
+
+  <!-- profile -->
+  <use href="#folder" x="176" y="554" width="30" height="24" fill="#5ef2ff"/>
+  <text x="216" y="572" font-size="16" fill="#e9ecff">profile/</text>
+  <g transform="translate(316 554)">
+    <rect width="170" height="24" rx="12" fill="#5ef2ff" fill-opacity=".12" stroke="#5ef2ff" stroke-opacity=".6"/>
+    <g transform="translate(16 6)" fill="none" stroke="#5ef2ff" stroke-width="1.4"><rect x="0" y="2" width="14" height="10" rx="2"/><circle cx="7" cy="7" r="2.6"/><path d="M4 2l1.5-2h3L10 2"/></g>
+    <text x="96" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#5ef2ff" letter-spacing="1.2">YOUR PHOTO</text>
+  </g>
+
+  <!-- certificates -->
+  <use href="#folder" x="176" y="610" width="30" height="24" fill="#ffc857"/>
+  <text x="216" y="628" font-size="16" fill="#e9ecff">certificates/</text>
+  <g transform="translate(362 610)">
+    <rect width="180" height="24" rx="12" fill="#ffc857" fill-opacity=".12" stroke="#ffc857" stroke-opacity=".6"/>
+    <g transform="translate(18 4)" fill="none" stroke="#ffc857" stroke-width="1.4"><circle cx="6" cy="6" r="4.5"/><path d="M3 10l-1.5 6 4.5-2.5 4.5 2.5L9 10"/></g>
+    <text x="102" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#ffc857" letter-spacing="1.2">CERTIFICATES</text>
+  </g>
+
+  <!-- diplomas -->
+  <use href="#folder" x="176" y="666" width="30" height="24" fill="#ff5ea8"/>
+  <text x="216" y="684" font-size="16" fill="#e9ecff">diplomas/</text>
+  <g transform="translate(326 666)">
+    <rect width="160" height="24" rx="12" fill="#ff5ea8" fill-opacity=".12" stroke="#ff5ea8" stroke-opacity=".6"/>
+    <g transform="translate(14 5)" fill="none" stroke="#ff5ea8" stroke-width="1.4"><path d="M0 5l9-4 9 4-9 4z"/><path d="M4 7v4c3 2 7 2 10 0V7"/><path d="M18 5v5"/></g>
+    <text x="92" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#ff5ea8" letter-spacing="1.2">DIPLOMAS</text>
+  </g>
+
+  <!-- manifest -->
+  <use href="#file" x="178" y="720" width="22" height="28" color="#5b6690"/>
+  <text x="212" y="740" font-size="16" fill="#8a93b8">manifest.js</text>
+  <g transform="translate(336 722)"><rect width="96" height="24" rx="12" fill="none" stroke="#5b6690" stroke-dasharray="4 3"/><text x="48" y="16.5" text-anchor="middle" font-size="11" font-weight="700" fill="#8a93b8" letter-spacing="1.5">AUTO</text></g>
+
+  <!-- css -->
+  <use href="#folder" x="110" y="798" width="30" height="24" fill="#3d4f80"/>
+  <text x="150" y="816" font-size="16" fill="#8a93b8">css/</text>
+  <text x="200" y="816" font-size="13" fill="#5b6690">style.css</text>
+
+  <!-- js -->
+  <use href="#folder" x="110" y="854" width="30" height="24" fill="#3d4f80"/>
+  <text x="150" y="872" font-size="16" fill="#8a93b8">js/</text>
+  <text x="190" y="872" font-size="13" fill="#5b6690">algorithms.js · scene.js · app.js</text>
+
+  <!-- ps1 -->
+  <use href="#file" x="114" y="908" width="22" height="28" color="#5b6690"/>
+  <text x="148" y="928" font-size="16" fill="#8a93b8">update-gallery.ps1</text>
+
+  <!-- footer: 3 steps -->
+  <g transform="translate(60 980)" font-size="12" letter-spacing="1.2">
+    <rect width="780" height="56" rx="16" fill="#0d1530" stroke="#6f8fd6" stroke-opacity=".25"/>
+    <g transform="translate(36 34)">
+      <circle cx="0" cy="-5" r="13" fill="#5ef2ff"/><text x="0" y="-0.5" text-anchor="middle" font-weight="700" fill="#07101e">1</text>
+      <text x="24" y="0" fill="#c5cbea">DROP FILES</text>
+    </g>
+    <path d="M190 28h50" stroke="#6f8fd6" stroke-opacity=".7" stroke-width="2" stroke-dasharray="4 5"/>
+    <g transform="translate(276 34)">
+      <circle cx="0" cy="-5" r="13" fill="#ffc857"/><text x="0" y="-0.5" text-anchor="middle" font-weight="700" fill="#07101e">2</text>
+      <text x="24" y="0" fill="#c5cbea">RUN .BAT</text>
+    </g>
+    <path d="M420 28h50" stroke="#6f8fd6" stroke-opacity=".7" stroke-width="2" stroke-dasharray="4 5"/>
+    <g transform="translate(506 34)">
+      <circle cx="0" cy="-5" r="13" fill="#ff5ea8"/><text x="0" y="-0.5" text-anchor="middle" font-weight="700" fill="#07101e">3</text>
+      <text x="24" y="0" fill="#c5cbea">REFRESH BROWSER</text>
+    </g>
+  </g>
+</svg>

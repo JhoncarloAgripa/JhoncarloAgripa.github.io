@@ -1,0 +1,11 @@
+# OS / editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.claude/
+
+# local helper scripts (not part of the website)
+deploy.ps1
+serve.ps1
+assets/*/PUT-*-HERE.txt
