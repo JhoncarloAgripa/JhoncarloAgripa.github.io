@@ -202,6 +202,13 @@
   }
 
   /* ================= Navigation ================= */
+  // Smooth scroll to an element (instant when the visitor prefers reduced motion)
+  function scrollToEl(el, block = 'start') {
+    if (!el) return;
+    const smooth = getComputedStyle(document.documentElement).scrollBehavior === 'smooth';
+    el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block });
+  }
+
   function initNav() {
     const links = $$('[data-nav]');
     const nav = $('.nav');
@@ -212,10 +219,12 @@
       const open = menu.classList.toggle('open');
       toggle.classList.toggle('open', open);
       toggle.setAttribute('aria-expanded', open);
+      document.documentElement.classList.toggle('menu-open', open);
     });
     links.forEach((a) => a.addEventListener('click', () => {
       menu.classList.remove('open'); toggle.classList.remove('open');
       toggle.setAttribute('aria-expanded', 'false');
+      document.documentElement.classList.remove('menu-open');
     }));
 
     // In-page links scroll smoothly without adding "#home", "#about"... to the address bar
@@ -228,8 +237,7 @@
       const target = id ? document.getElementById(id) : null;
       if (!target) return;
       e.preventDefault();
-      const smooth = getComputedStyle(document.documentElement).scrollBehavior === 'smooth';
-      target.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' });
+      scrollToEl(target);
       if (location.hash) cleanUrl();
     });
 
@@ -331,11 +339,15 @@
     });
     let ay = 0, ax = -0.3, vy = 0.25, vx = 0.08; // radians & radians/second
     let dragging = false, lx = 0, ly = 0, lastMove = 0, visible = false, hover = false;
+    let focus = null; // { ay, ax, until, el } while a skill is being turned to the front
+    const TAU = Math.PI * 2;
+    const endFocus = () => { if (focus) { focus.el.classList.remove('is-focus'); focus = null; } };
 
     new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(container);
     container.addEventListener('pointerenter', () => { hover = true; });
     container.addEventListener('pointerleave', () => { hover = false; });
     container.addEventListener('pointerdown', (e) => {
+      endFocus();
       dragging = true; lx = e.clientX; ly = e.clientY; lastMove = performance.now();
       container.setPointerCapture(e.pointerId);
     });
@@ -353,9 +365,36 @@
     container.addEventListener('pointerup', end);
     container.addEventListener('pointercancel', end);
 
+    /**
+     * Turn the globe until skill `name` faces the viewer. Inverse of rotateYX:
+     * yaw = atan2(-x, z) zeroes x, then pitch = atan2(y, √(x²+z²)) zeroes y,
+     * leaving the point at the front (0, 0, 1). Picks the shortest way around.
+     */
+    this.focus = (name) => {
+      const i = names.findIndex((n) => String(n).toLowerCase() === String(name).toLowerCase());
+      if (i < 0) return false;
+      const p = pts[i];
+      let ty = Math.atan2(-p.x, p.z);
+      let tx = Math.atan2(p.y, Math.hypot(p.x, p.z));
+      ty += Math.round((ay - ty) / TAU) * TAU;
+      tx += Math.round((ax - tx) / TAU) * TAU;
+      endFocus();
+      focus = { ay: ty, ax: tx, until: performance.now() + 4500, el: items[i] };
+      items[i].classList.add('is-focus');
+      return true;
+    };
+    // Angular impulse ("spin the globe")
+    this.kick = (v = 7) => { endFocus(); vy += v; };
+
     this.update = (dt) => {
       if (!visible) return;
-      if (!dragging) {
+      if (focus && !dragging) {
+        if (performance.now() < focus.until) {
+          ay = Algo.damp(ay, focus.ay, 4, dt);
+          ax = Algo.damp(ax, focus.ax, 4, dt);
+          vy = 0; vx = 0;
+        } else endFocus();   // then eases back into the idle spin
+      } else if (!dragging) {
         // inertia decays toward a gentle idle spin
         const idle = hover ? 0.05 : 0.25;
         vy = Algo.damp(vy, idle, 1.5, dt);
@@ -444,6 +483,7 @@
     this.go = (i) => { target = Algo.clamp(Math.round(i), 0, Math.max(items.length - 1, 0)); };
     this.next = () => self.go(target + 1);
     this.prev = () => self.go(target - 1);
+    this.list = () => items;
 
     function layout() {
       const sp = spacing();
@@ -540,14 +580,16 @@
       indicator.style.width = tab.offsetWidth + 'px';
       indicator.style.transform = `translateX(${tab.offsetLeft}px)`;
     };
-    tabs.forEach((tab) => tab.addEventListener('click', () => {
+    const select = (filter) => {
+      const tab = tabs.find((t) => t.dataset.filter === filter) || tabs[0];
       tabs.forEach((t) => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', t === tab); });
       moveIndicator(tab);
       carousel.set(sets[tab.dataset.filter]);
-    }));
+    };
+    tabs.forEach((tab) => tab.addEventListener('click', () => select(tab.dataset.filter)));
     requestAnimationFrame(() => moveIndicator($('.cred-tab.active')));
     addEventListener('resize', Algo.debounce(() => moveIndicator($('.cred-tab.active')), 100));
-    return carousel;
+    return { carousel, select, sets };
   }
 
   /* ================= Lightbox ================= */
@@ -663,7 +705,27 @@
   initMagnetic();
   initContact();
   const sphere = new SkillSphere($('#skill-sphere'), (C.skills || []).map((s) => s.name));
-  const carousel = initCredentials();
+  const creds = initCredentials();
+  const carousel = creds.carousel;
+
+  // Page controls used by js/chatbot.js (also handy from the browser console)
+  window.Portfolio = {
+    scrollTo: scrollToEl,
+    copyText,
+    sphere: { focus: sphere.focus, kick: sphere.kick },
+    credentials: {
+      counts: () => ({ certificates: creds.sets.certificates.length, diplomas: creds.sets.diplomas.length }),
+      items: (filter) => (creds.sets[filter] || creds.sets.all).slice(),
+      select: creds.select,
+      open(i) {
+        const list = carousel.list();
+        if (!list[i]) return false;
+        carousel.go(i);
+        Lightbox.open(list, i);
+        return true;
+      }
+    }
+  };
 
   runLoader(() => {
     document.documentElement.classList.add('loaded');

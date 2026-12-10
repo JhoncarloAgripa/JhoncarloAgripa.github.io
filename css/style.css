@@ -151,6 +151,7 @@ main { overflow-x: clip; }
 .reveal { opacity: 0; translate: 0 40px; transition: opacity 1s var(--ease) var(--d, 0s), translate 1s var(--ease) var(--d, 0s); }
 .reveal.in { opacity: 1; translate: 0 0; }
 .hero .reveal { translate: 0 60px; }
+.hero .reveal.in { translate: 0 0; }   /* without this the hero text stayed 60px low after revealing */
 
 /* ---------- Buttons ---------- */
 .btn {
@@ -282,6 +283,7 @@ main { overflow-x: clip; }
   will-change: transform, opacity; transition: color .2s, border-color .2s, background .2s;
 }
 .sphere-item:hover { color: var(--bg); background: var(--a1); border-color: var(--a1); }
+.sphere-item.is-focus { color: var(--bg); background: var(--a1); border-color: var(--a1); box-shadow: 0 0 34px rgba(110, 231, 183, .65); }
 .hint { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.15em; }
 .skill-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .skill-group { padding: 22px; }
@@ -416,7 +418,7 @@ main { overflow-x: clip; }
   padding: 40px 4vw; background: rgba(3, 8, 6, .94);
   opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s;
 }
-.lightbox.open { opacity: 1; visibility: visible; }
+.lightbox.open { opacity: 1; visibility: visible; transition: opacity .35s, visibility 0s; }   /* visible at once, so the close button can take focus */
 .lb-figure { display: grid; gap: 18px; justify-items: center; max-height: 100%; min-width: 0; perspective: 1000px; }
 .lb-media { max-width: 100%; display: grid; place-items: center; overflow: hidden; border-radius: 14px; }
 .lb-media img { max-height: 72vh; max-width: 100%; object-fit: contain; border-radius: 14px; transition: transform .45s var(--ease); cursor: zoom-in; }

@@ -139,12 +139,12 @@
   <!-- css -->
   <use href="#folder" x="110" y="798" width="30" height="24" fill="#2f5446"/>
   <text x="150" y="816" font-size="16" fill="#93ab9f">css/</text>
-  <text x="200" y="816" font-size="13" fill="#557a6b">style.css</text>
+  <text x="200" y="816" font-size="13" fill="#557a6b">style.css · chatbot.css</text>
 
   <!-- js -->
   <use href="#folder" x="110" y="854" width="30" height="24" fill="#2f5446"/>
   <text x="150" y="872" font-size="16" fill="#93ab9f">js/</text>
-  <text x="190" y="872" font-size="13" fill="#557a6b">algorithms.js · scene.js · app.js</text>
+  <text x="190" y="872" font-size="13" fill="#557a6b">algorithms.js · scene.js · app.js · chatbot.js</text>
 
   <!-- ps1 -->
   <use href="#file" x="114" y="908" width="22" height="28" color="#557a6b"/>

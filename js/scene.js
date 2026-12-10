@@ -440,8 +440,9 @@
 
   // Click the laptop → it spins (angular impulse + damping)
   let spinVel = 0;
+  window.PortfolioScene = { spin(v = 9) { spinVel += v; } };   // lets the chatbot spin it too
   document.addEventListener('click', (e) => {
-    if (e.target.closest('a, button, input, textarea, .carousel, .sphere, .lightbox')) return;
+    if (e.target.closest('a, button, input, textarea, .carousel, .sphere, .lightbox, .chat')) return;
     ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     if (raycaster.intersectObjects([base, lid, screen, keys], false).length) spinVel += 9;
