@@ -47,9 +47,8 @@
   }
 
   function renderContent() {
-    // Short display name: first name + family name, e.g. "Jhoncarlo Agripa"
-    const shortName = [C.firstName, (C.lastName || '').trim().split(/\s+/).pop()].filter(Boolean).join(' ') || fullName;
-    document.title = `${shortName} | Portfolio`;
+    // ★ BROWSER TAB TITLE — change the text here to rename the tab
+    document.title = 'Agripa | Portfolio';
     $('#hero-first').textContent = C.firstName || 'Your';
     $('#hero-last').textContent = C.lastName || 'Name';
     $('#hero-tagline').textContent = C.tagline || '';
@@ -274,6 +273,7 @@
     document.addEventListener('pointerdown', () => ring.classList.add('down'));
     document.addEventListener('pointerup', () => ring.classList.remove('down'));
     cursor.update = (dt) => {
+      if (Math.abs(cursor.rx - cursor.x) < 0.1 && Math.abs(cursor.ry - cursor.y) < 0.1) return;   // at rest
       cursor.rx = Algo.damp(cursor.rx, cursor.x, 14, dt);
       cursor.ry = Algo.damp(cursor.ry, cursor.y, 14, dt);
       ring.style.transform = `translate(${cursor.rx}px, ${cursor.ry}px)`;
@@ -395,7 +395,7 @@
 
   function Carousel(root, track) {
     let items = [], els = [];
-    let pos = 0, target = 0;
+    let pos = 0, target = 0, laidOut = NaN;   // laidOut = position last drawn (skip redraws when idle)
     let drag = null;
     const self = this;
     const spacing = () => Math.min(340, root.clientWidth * 0.5);
@@ -463,6 +463,7 @@
         el.classList.toggle('active', ao < 0.5);
       }
       $('#car-index').textContent = els.length ? Math.round(Algo.clamp(pos, 0, els.length - 1)) + 1 : 0;
+      laidOut = pos;
     }
 
     this.update = (dt) => {
@@ -470,7 +471,7 @@
       // critically-damped-style approach toward target, then snap
       pos = Algo.damp(pos, target, drag ? 20 : 8, dt);
       if (Math.abs(pos - target) < 0.0005) pos = target;
-      layout();
+      if (pos !== laidOut) layout();   // nothing moved → touch nothing
     };
 
     // --- Drag with velocity → inertia → snap ---

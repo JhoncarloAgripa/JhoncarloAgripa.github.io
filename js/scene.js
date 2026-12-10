@@ -16,9 +16,12 @@
   }
 
   const canvas = document.getElementById('bg');
+  const isMobile = window.matchMedia('(max-width: 768px)').matches;
+  const DEVICE_DPR = window.devicePixelRatio || 1;
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    // Edge smoothing (MSAA) only where it's needed: dense phone/retina screens are already sharp
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile && DEVICE_DPR < 1.5, alpha: true, powerPreference: 'high-performance' });
   } catch (e) {
     document.documentElement.classList.add('no-webgl');
     return;
@@ -26,12 +29,12 @@
 
   const { damp, clamp, progress, lerp } = window.Algo;
   const C = window.PORTFOLIO_CONFIG || {};
-  const isMobile = window.matchMedia('(max-width: 768px)').matches;
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Phones have very dense screens; rendering at full density would be slow and drain battery
+  // The scene is soft (mist, glow), so it doesn't need full screen density:
+  // fewer pixels = much less GPU work and battery, with no visible loss
   const lowEnd = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 2;
-  const MAX_DPR = Math.min(window.devicePixelRatio || 1, isMobile ? (lowEnd ? 1.25 : 1.5) : 2);
-  const MIN_DPR = 0.6;
+  const MAX_DPR = Math.min(DEVICE_DPR, isMobile ? (lowEnd ? 1 : 1.25) : (lowEnd ? 1 : 1.5));
+  const MIN_DPR = 0.5;
   let dpr = MAX_DPR;
 
   renderer.setPixelRatio(dpr);
@@ -39,23 +42,25 @@
 
   /* -------------------------------------------------------------------
      ADAPTIVE QUALITY (dynamic resolution scaling)
-     Every 1.5 s we look at the average frame rate:
-       < 45 fps  → render fewer pixels (step down 15%)
-       > 57 fps  → render more pixels again (step up 10%), up to the max
-     If even the lowest resolution can't hold 30 fps, the heaviest
+     Every second we compare the frame rate with the target
+     (60 fps on the hero, 30 fps while reading further down):
+       too slow  → render fewer pixels, stepping harder the slower it is
+       smooth    → render more pixels again (step up 8%), up to the max
+     If even the lowest resolution stays too slow, the heaviest
      effects (fog banks, firefly physics) switch off.
      ------------------------------------------------------------------- */
-  const perf = { frames: 0, time: 0, lite: false };
-  function adaptQuality(dt) {
+  const perf = { frames: 0, time: 0, lite: false, target: 60 };
+  function adaptQuality(dt, target) {
+    if (target !== perf.target) { perf.target = target; perf.frames = 0; perf.time = 0; return; }
     perf.frames++; perf.time += dt;
-    if (perf.time < 1.5) return;
+    if (perf.time < 1) return;
     const fps = perf.frames / perf.time;
     perf.frames = 0; perf.time = 0;
     let next = dpr;
-    if (fps < 45) next = Math.max(MIN_DPR, dpr * 0.85);
-    else if (fps > 57) next = Math.min(MAX_DPR, dpr * 1.1);
+    if (fps < target * 0.8) next = Math.max(MIN_DPR, dpr * clamp(fps / (target * 0.95), 0.6, 0.88));
+    else if (fps > target * 0.95) next = Math.min(MAX_DPR, dpr * 1.08);
     if (Math.abs(next - dpr) > 0.02) { dpr = next; renderer.setPixelRatio(dpr); }
-    if (!perf.lite && fps < 30 && dpr <= MIN_DPR + 0.01) {
+    if (!perf.lite && fps < target * 0.5 && dpr <= MIN_DPR + 0.01) {
       perf.lite = true;
       fogMeshes.forEach((m) => { m.visible = false; });
     }
@@ -92,7 +97,7 @@
       vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
       return mix(mix(hash2(i), hash2(i+vec2(1,0)), f.x), mix(hash2(i+vec2(0,1)), hash2(i+vec2(1,1)), f.x), f.y);
     }
-    float fbm2(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a*noise2(p); p *= 2.03; a *= 0.5; } return v; }`;
+    float fbm2(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a*noise2(p); p *= 2.03; a *= 0.5; } return v; }`;
 
   const VERT_UV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
@@ -239,7 +244,8 @@
         ${NOISE}
         void main(){
           vec2 p = vUv * vec2(4.0, 2.0) + vec2(uTime * uSpeed, uTime * 0.01);
-          float n = fbm2(p + fbm2(p * 0.7 + uTime * 0.02));      // domain warping = billowy fog
+          // domain warping = billowy fog (one cheap noise for the warp instead of a whole fbm)
+          float n = fbm2(p + 0.9 * noise2(p * 0.7 + uTime * 0.02));
           float band = smoothstep(uLow + 0.45, uLow, vUv.y);    // denser near the ground
           float a = smoothstep(0.35, 0.85, n) * band * uAlpha;
           gl_FragColor = vec4(uCol * 1.15, a);
@@ -480,16 +486,24 @@
     if (running) { clock.getDelta(); requestAnimationFrame(loop); }
   });
 
+  let frameAcc = 0;
   function loop() {
     if (!running) return;
-    const dt = Math.min(clock.getDelta(), 0.05);
-    const t = clock.elapsedTime * (reduceMotion ? 0.3 : 1);
-    adaptQuality(dt);
-
     // --- scroll metrics ---
     const docH = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const pageP = clamp(scrollY / docH, 0, 1);        // clamp: iOS "rubber-band" overscroll goes negative
     const heroP = progress(scrollY, 0, window.innerHeight);
+
+    // Below the hero the scene is a dimmed backdrop behind the text: 30 fps is plenty
+    // there and halves the GPU work. (Page scrolling itself stays at full smoothness.)
+    frameAcc += clock.getDelta();
+    const target = heroP > 0.98 ? 30 : 60;
+    if (target === 30 && frameAcc < 1 / 32) { requestAnimationFrame(loop); return; }
+    const dt = Math.min(frameAcc, 0.05);
+    frameAcc = 0;
+    const t = clock.elapsedTime * (reduceMotion ? 0.3 : 1);
+    adaptQuality(dt, target);
+
     const rawVel = (scrollY - lastScrollY) / Math.max(dt, 1e-3);
     lastScrollY = scrollY;
     scrollVel = damp(scrollVel, rawVel, 4, dt);
