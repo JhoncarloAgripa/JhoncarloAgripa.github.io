@@ -361,14 +361,26 @@
     const c = document.createElement('canvas');
     c.width = 512; c.height = 512;
     const g = c.getContext('2d');
-    const ini = fullName.split(/\s+/).map((w) => w[0]).join('').toUpperCase();
-    g.strokeStyle = '#6ee7b7'; g.lineWidth = 10;
-    g.beginPath();
-    for (let i = 0; i < 6; i++) { const a = Math.PI / 3 * i - Math.PI / 2; g[i ? 'lineTo' : 'moveTo'](256 + Math.cos(a) * 180, 256 + Math.sin(a) * 180); }
-    g.closePath(); g.stroke();
-    g.fillStyle = '#9ff5cf'; g.font = 'bold 120px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(ini, 256, 262);
-    return new THREE.CanvasTexture(c);
+    // "JC" monogram on the back of the lid — same shapes as the nav logo / app icon (100-unit grid)
+    const grad = (x0, y0, x1, y1, a, b) => { const l = g.createLinearGradient(x0, y0, x1, y1); l.addColorStop(0, a); l.addColorStop(1, b); return l; };
+    g.scale(5.12, 5.12);
+    g.shadowColor = 'rgba(110, 231, 183, 0.75)'; g.shadowBlur = 28;
+    g.save();
+    g.translate(50, 45); g.scale(1.06, 1.06); g.translate(-50, -47);
+    g.save(); g.translate(-5, 0);
+    g.fillStyle = grad(13, 22, 53, 72, '#ffffff', '#b8eadb');
+    g.fill(new Path2D('M38 22H53L43 58Q39 72 25 72H13L16.5 62H24Q27.5 62 29 57Z'));
+    g.restore();
+    g.save(); g.transform(1, 0, Math.tan(-12 * Math.PI / 180), 1, 0, 0);
+    g.strokeStyle = grad(52, 26, 96, 70, '#2dd4bf', '#bef264'); g.lineWidth = 11; g.lineCap = 'round';
+    g.stroke(new Path2D('M88.5 31.5A19 19 0 1 0 88.5 62.5'));
+    g.restore();
+    g.restore();
+    g.fillStyle = grad(10, 92, 92, 34, '#2dd4bf', '#d9f99d');
+    g.fill(new Path2D('M10 62C18 86 60 92 92 34C68 76 30 80 10 62Z'));
+    const t = new THREE.CanvasTexture(c);
+    t.anisotropy = 4;
+    return t;
   })();
 
   const metal = new THREE.MeshStandardMaterial({ color: 0x5b6964, metalness: 0.6, roughness: 0.32, transparent: true });
