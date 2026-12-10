@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex">
+<title>Social card · source of assets/social/og-image.jpg</title>
+<!--
+  =====================================================================
+  SOCIAL CARD: the picture shown when someone shares your link
+  (Facebook, Messenger, LinkedIn, Discord, X, WhatsApp...).
+  ---------------------------------------------------------------------
+  The text and photo come from config/profile.js and assets/manifest.js.
+  After you change your name, status, role or photo, double-click
+  update-social-card.bat to rebuild assets/social/og-image.jpg, then deploy.
+  Add ?nophoto to the end of this page's address to see the version
+  without the photo.
+  =====================================================================
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@500&display=block" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050c09; --text: #ecf6f1; --muted: #93ab9f;
+    --a1: #6ee7b7; --a2: #2dd4bf; --a3: #bef264;
+    --grad: linear-gradient(120deg, var(--a1), var(--a2) 50%, var(--a3));
+    --head: 'Space Grotesk', system-ui, sans-serif;
+    --body: 'Inter', system-ui, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #000; }
+  body { display: grid; place-items: center; -webkit-font-smoothing: antialiased; }
+
+  .card {
+    position: relative; width: 1200px; height: 630px; overflow: hidden; flex: none;
+    color: var(--text); font-family: var(--body);
+    background:
+      radial-gradient(900px 620px at 84% -14%, #123a2c 0%, transparent 62%),
+      radial-gradient(720px 560px at -8% 30%, #0a221b 0%, transparent 60%),
+      var(--bg);
+  }
+  .land, .flies { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ---- left: name and role (the block stays centred if some rows are empty) ---- */
+  .text { position: absolute; left: 80px; top: 62px; bottom: 64px; width: 620px; display: flex; flex-direction: column; }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .main { margin: auto 0; }
+  .main > :last-child { margin-bottom: 0; }
+  .brand svg { width: 54px; height: 54px; overflow: visible; }
+  .url { font-family: var(--mono); font-size: 20px; font-weight: 500; color: var(--muted); }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 12px; padding: 10px 20px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045);
+    font-size: 19px; color: #b7cbc1; margin-bottom: 24px;
+  }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: #3dffa8; box-shadow: 0 0 0 5px rgba(61,255,168,.15), 0 0 14px rgba(61,255,168,.7); }
+  h1 { font-family: var(--head); font-weight: 700; font-size: 92px; line-height: .98; letter-spacing: -.045em; margin-bottom: 24px; }
+  h1 span { display: block; width: max-content; }
+  .gradient-text { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
+  .role { font-family: var(--head); font-weight: 500; font-size: 32px; letter-spacing: -.01em; margin-bottom: 20px; }
+  .role .mono { font-family: var(--mono); color: var(--a3); }
+  .caret { color: var(--a1); margin-left: 2px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px 26px; font-size: 20px; color: var(--muted); }
+  .meta span, .badge { display: inline-flex; align-items: center; gap: 9px; }
+  .meta svg, .badge svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--a1); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---- right: photo inside orbit rings (centre 944, 300) ---- */
+  .portrait { position: absolute; left: 684px; top: 40px; width: 520px; height: 520px; }
+  .portrait > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .halo { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, rgba(45,212,191,.22), rgba(45,212,191,.06) 45%, transparent 68%); }
+  .photo {
+    position: absolute; left: 95px; top: 95px; width: 330px; height: 330px; border-radius: 50%; overflow: hidden;
+    background: #06130d;
+    box-shadow: 0 40px 80px -30px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.1);
+  }
+  .photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 25%; display: block; }
+  .photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(5,12,9,.5), transparent 42%); }
+  .photo svg { position: absolute; left: 50%; top: 50%; width: 190px; height: 190px; translate: -50% -50%; overflow: visible; }
+  .no-photo .photo::after { display: none; }
+  .badge {
+    position: absolute; left: 36px; top: 376px; padding: 12px 20px; border-radius: 999px;
+    background: rgba(9,22,17,.88); border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 18px 40px -18px rgba(0,0,0,.9); font-size: 19px; color: var(--text); white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+
+<!-- the "JC" monogram from the site's nav, reused below -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sc-j" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#b8eadb"/></linearGradient>
+    <linearGradient id="sc-c" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#bef264"/></linearGradient>
+    <linearGradient id="sc-s" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#2dd4bf"/><stop offset="1" stop-color="#d9f99d"/></linearGradient>
+    <linearGradient id="sc-ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset=".5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#bef264"/></linearGradient>
+    <filter id="sc-blur" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="4"/></filter>
+    <symbol id="jc-letters" viewBox="0 0 100 100" overflow="visible">
+      <g transform="translate(50 45) scale(1.06) translate(-50 -47)">
+        <path transform="translate(-5 0)" d="M38 22H53L43 58Q39 72 25 72H13L16.5 62H24Q27.5 62 29 57Z" fill="url(#sc-j)"/>
+        <path transform="skewX(-12)" d="M88.5 31.5A19 19 0 1 0 88.5 62.5" fill="none" stroke="url(#sc-c)" stroke-width="11" stroke-linecap="round"/>
+      </g>
+      <path d="M10 62C18 86 60 92 92 34C68 76 30 80 10 62Z" fill="url(#sc-s)" stroke="#06120c" stroke-width="2" paint-order="stroke"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main class="card" id="card">
+  <svg class="land" id="land" viewBox="0 0 1200 630" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg class="flies" id="flies" viewBox="0 0 1200 630" aria-hidden="true"></svg>
+
+  <section class="text">
+    <div class="brand">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <rect x="2" y="2" width="96" height="96" rx="22" fill="#06130d" stroke="rgba(110,231,183,.45)" stroke-width="2.5"/>
+        <use href="#jc-letters" width="100" height="100"/>
+      </svg>
+      <span class="url" id="url"></span>
+    </div>
+    <div class="main">
+      <p class="eyebrow" id="status-row"><span class="pulse"></span><span id="status"></span></p>
+      <h1><span id="first"></span><span id="last" class="gradient-text"></span></h1>
+      <p class="role" id="role-row"><span class="mono">&gt;</span> <span id="role"></span><span class="caret">|</span></p>
+      <p class="meta" id="meta">
+        <span id="edu-row"><svg viewBox="0 0 24 24"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3.5 2.2 8.5 2.2 12 0v-5"/></svg><span id="edu"></span></span>
+        <span id="focus-row"><svg viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg><span id="focus"></span></span>
+      </p>
+    </div>
+  </section>
+
+  <figure class="portrait" id="portrait">
+    <div class="halo"></div>
+    <svg viewBox="0 0 520 520" aria-hidden="true">
+      <circle cx="260" cy="260" r="190" fill="none" stroke="url(#sc-ring)" stroke-width="1.6" opacity=".55"/>
+      <!-- outer dotted orbit with a gap for the satellite (the chatbot's orbit icon) -->
+      <path d="M440.5 124 A226 226 0 1 1 396 79.5" fill="none" stroke="#6ee7b7" stroke-width="2" stroke-dasharray="1 9" stroke-linecap="round" opacity=".45"/>
+      <circle cx="420" cy="100" r="16" fill="#bef264" opacity=".55" filter="url(#sc-blur)"/>
+      <circle cx="420" cy="100" r="7.5" fill="#d9f99d"/>
+      <circle cx="81.5" cy="325" r="4.5" fill="#6ee7b7"/>
+    </svg>
+    <div class="photo" id="photo"></div>
+    <div class="badge" id="badge"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg><span id="loc"></span></div>
+  </figure>
+</main>
+
+<script src="../config/profile.js"></script>
+<script src="../assets/manifest.js"></script>
+<script>
+(function () {
+  var SITE = 'jhoncarloagripa.github.io';           // the address printed on the card
+  var C = window.PORTFOLIO_CONFIG || {};
+  var A = window.PORTFOLIO_ASSETS || {};
+  var info = C.info || {};
+  var NS = 'http://www.w3.org/2000/svg';
+  function $(id) { return document.getElementById(id); }
+  function fill(id, text, row) {                      // set the text, or drop its row when empty
+    if (text) $(id).textContent = text; else $(row || id).remove();
+  }
+
+  fill('url', SITE);
+  fill('status', C.status, 'status-row');
+  fill('first', C.firstName || 'Your');
+  fill('last', C.lastName || 'Name');
+  fill('role', (C.roles || [])[0], 'role-row');
+  fill('edu', info.Education, 'edu-row');
+  fill('focus', info.Focus, 'focus-row');
+  fill('loc', C.location, 'badge');
+  if (!$('meta').children.length) $('meta').remove();
+
+  // photo, or the big monogram when there is none (or ?nophoto is in the address)
+  var photo = $('photo');
+  var usePhoto = A.profile && !/[?&]nophoto\b/.test(location.search);
+  var img = null;
+  if (usePhoto) {
+    img = new Image();
+    img.alt = '';
+    img.src = '../' + A.profile;
+    photo.appendChild(img);
+  } else {
+    document.body.classList.add('no-photo');
+    photo.innerHTML = '<svg viewBox="0 0 100 100"><use href="#jc-letters" width="100" height="100"/></svg>';
+  }
+
+  // ---- mountains: the same ridged fractal noise as the site's 3D background ----
+  function hash(n) { var s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }
+  function noise(x) { var i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i) * (1 - u) + hash(i + 1) * u; }
+  function ridge(x, seed) {
+    var h = 0, a = 0.5, f = 1;
+    for (var i = 0; i < 5; i++) {
+      var n = noise(x * f + seed * 13.7);
+      h += a * (n * 0.3 + (1 - Math.abs(n * 2 - 1)) * 0.7);
+      f *= 2.1; a *= 0.47;
+    }
+    return h;
+  }
+  var W = 1200, H = 630, land = $('land');
+  var layers = [                                      // far to near; colours from the site's scene
+    { seed: 1.3, base: 0.10, height: 0.28, scale: 2.3, color: '#1d3a31', opacity: 0.6,  rim: 0.18 },
+    { seed: 4.1, base: 0.06, height: 0.23, scale: 3.1, color: '#12291f', opacity: 0.92, rim: 0.11 },
+    { seed: 7.7, base: 0.02, height: 0.18, scale: 4.0, color: '#0a1c15', opacity: 1,    rim: 0.07 },
+    { seed: 2.9, base: -0.03, height: 0.14, scale: 5.2, color: '#030a07', opacity: 1,   rim: 0 }
+  ];
+  layers.forEach(function (L) {
+    var line = '';
+    for (var x = 0; x <= W; x += 3) {
+      var ramp = 0.55 + 0.6 * x / W;                // lower under the text, higher behind the photo
+      var y = H - (L.base + ridge(x / W * L.scale, L.seed) * L.height) * ramp * H;
+      line += (x ? ' L' : 'M') + x + ' ' + y.toFixed(1);
+    }
+    var body = document.createElementNS(NS, 'path');
+    body.setAttribute('d', line + ' L' + W + ' ' + H + ' L0 ' + H + ' Z');
+    body.setAttribute('fill', L.color);
+    body.setAttribute('opacity', L.opacity);
+    land.appendChild(body);
+    var rim = document.createElementNS(NS, 'path');           // faint light along the ridge tops
+    rim.setAttribute('d', line);
+    rim.setAttribute('fill', 'none');
+    rim.setAttribute('stroke', '#6ee7b7');
+    rim.setAttribute('stroke-width', '1.2');
+    rim.setAttribute('opacity', L.rim);
+    land.appendChild(rim);
+  });
+
+  // ---- fireflies: fixed pseudo-random spots, kept off the text and the photo ----
+  var flies = $('flies'), placed = 0;
+  for (var k = 1; placed < 20 && k < 400; k++) {
+    var fx = 20 + hash(k * 3.1) * 1160, fy = 330 + Math.pow(hash(k * 7.3), 0.7) * 280;
+    var inText = fx < 720 && fy < 520, nearPhoto = Math.hypot(fx - 944, fy - 300) < 250;
+    if (inText || nearPhoto) continue;
+    var r = 1.4 + hash(k * 11.9) * 1.8, o = 0.45 + hash(k * 5.7) * 0.5;
+    var glow = document.createElementNS(NS, 'circle');
+    glow.setAttribute('cx', fx); glow.setAttribute('cy', fy); glow.setAttribute('r', r * 3.2);
+    glow.setAttribute('fill', '#bef264'); glow.setAttribute('opacity', o * 0.35); glow.setAttribute('filter', 'url(#sc-blur)');
+    var dot = document.createElementNS(NS, 'circle');
+    dot.setAttribute('cx', fx); dot.setAttribute('cy', fy); dot.setAttribute('r', r);
+    dot.setAttribute('fill', '#e6fbb0'); dot.setAttribute('opacity', o);
+    flies.appendChild(glow); flies.appendChild(dot);
+    placed++;
+  }
+
+  // ---- once fonts and photo are in, shrink the name if it is too wide; then flag ready ----
+  var fonts = ['700 92px "Space Grotesk"', '500 32px "Space Grotesk"', '400 20px Inter', '500 20px "JetBrains Mono"']
+    .map(function (f) { return document.fonts.load(f).catch(function () {}); });
+  var pic = img ? (img.decode ? img.decode() : new Promise(function (res) { img.onload = res; })).catch(function () {}) : null;
+  Promise.all(fonts.concat([document.fonts.ready, pic])).then(function () {
+    var h1 = document.querySelector('h1'), max = 620, size = 92;
+    var widest = Math.max($('first').offsetWidth, $('last').offsetWidth);
+    if (widest > max) { size = Math.floor(size * max / widest); h1.style.fontSize = size + 'px'; }
+    document.documentElement.setAttribute('data-ready', '1');
+  });
+})();
+</script>
+</body>
+</html>

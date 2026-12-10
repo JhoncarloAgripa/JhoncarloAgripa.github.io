@@ -6,6 +6,8 @@
    - Certificates     -> put them in assets/certificates/
    - Diplomas         -> put them in assets/diplomas/
    Then double-click  update-gallery.bat  so the site finds the files.
+   Changed your name, status, role or photo? Also double-click
+   update-social-card.bat to redraw the picture shown in link previews.
    ===================================================================== */
 window.PORTFOLIO_CONFIG = {
   firstName: "Jhoncarlo",
@@ -145,5 +147,22 @@ window.PORTFOLIO_CONFIG = {
       { label: "@Ezeekez", icon: "discord",  copy: "Ezeekez" }
     ]
     /* ================================================================== */
+  },
+
+  /* ==================================================================
+     CHATBOT — the guide in the bottom-right corner
+     It runs in the visitor's browser and only answers from the content
+     in this file (nothing is sent to any server).
+     ================================================================== */
+  chatbot: {
+    enabled: true,          // false = hide the chatbot
+    name: "Orbit",          // the bot's name
+    resume: "",             // optional, e.g. "assets/resume.pdf" (adds a "download résumé" answer)
+
+    // Your own answers. "ask" = words or phrases that trigger it, "answer" = what the bot replies.
+    // You can use **bold** and [link text](https://...) in answers.
+    faq: [
+      // { ask: ["hobby", "hobbies", "free time"], answer: "When I'm not coding, I love ..." },
+    ]
   }
 };
