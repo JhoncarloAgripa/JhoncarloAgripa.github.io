@@ -46,10 +46,10 @@ button { font: inherit; color: inherit; background: none; border: 0; }
   color: transparent;
 }
 .glass {
-  background: var(--glass);
+  /* tinted panel instead of a live blur: blur over the animated 3D scene is recomputed
+     for every card on every frame, which was the main cause of scroll lag */
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.015)), rgba(7, 18, 13, 0.62);
   border: 1px solid var(--border);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
   border-radius: var(--radius);
 }
 .glyph { color: var(--a1); opacity: 0.85; }
@@ -58,14 +58,8 @@ button { font: inherit; color: inherit; background: none; border: 0; }
 #bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .no-webgl #bg { display: none; }
 .grain {
-  position: fixed; inset: -50%; z-index: 1; pointer-events: none; opacity: 0.05;
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.05;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain 8s steps(10) infinite;
-}
-@keyframes grain {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-5%, 3%); } 40% { transform: translate(3%, -6%); }
-  60% { transform: translate(-7%, 2%); } 80% { transform: translate(4%, 5%); }
 }
 main, .footer, .nav { position: relative; z-index: 2; }
 /* 3D-transformed cards can stick out sideways; clip them so phones don't zoom out */
@@ -394,7 +388,7 @@ main { overflow-x: clip; }
 .cred-card {
   position: absolute; left: 50%; top: 50%; width: min(360px, 74vw);
   border-radius: 20px; overflow: hidden; background: var(--glass-strong);
-  border: 1px solid var(--border); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border);
   box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9);
   will-change: transform, opacity; transition: border-color .4s, box-shadow .4s;
 }
@@ -419,7 +413,7 @@ main { overflow-x: clip; }
 /* ---------- Lightbox ---------- */
 .lightbox {
   position: fixed; inset: 0; z-index: 80; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px;
-  padding: 40px 4vw; background: rgba(3, 8, 6, .88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  padding: 40px 4vw; background: rgba(3, 8, 6, .94);
   opacity: 0; visibility: hidden; transition: opacity .35s, visibility .35s;
 }
 .lightbox.open { opacity: 1; visibility: visible; }
@@ -497,7 +491,7 @@ main { overflow-x: clip; }
   .nav-toggle { display: block; z-index: 2; }
   .nav-links {
     position: fixed; inset: 0; flex-direction: column; justify-content: center; align-items: center; gap: 10px;
-    background: rgba(5, 12, 9, .96); backdrop-filter: blur(20px);
+    background: rgba(5, 12, 9, .97);
     clip-path: circle(0 at calc(100% - 40px) 40px); transition: clip-path .7s var(--ease);
   }
   .nav-links.open { clip-path: circle(150% at calc(100% - 40px) 40px); }
