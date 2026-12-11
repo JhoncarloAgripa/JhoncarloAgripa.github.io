@@ -115,7 +115,7 @@ window.PORTFOLIO_CONFIG = {
       year: "2022 — 2023",
       title: "Senior High School",
       place: "Mabini Colleges, Inc.",
-      description: "Completed senior high school.",
+      description: "Graduated in June 2023 from the Academic Track, Humanities and Social Sciences (HUMSS) strand.",
       type: "education"
     }
   ],
@@ -124,6 +124,7 @@ window.PORTFOLIO_CONFIG = {
   // Key = exact file name. Anything you leave out is generated from the file name.
   credentialDetails: {
     // "aws-cloud-practitioner.jpg": { title: "AWS Cloud Practitioner", issuer: "Amazon Web Services", date: "2025" },
+    "01_senior-high-school-diploma.jpg": { title: "Senior High School Diploma (Academic Track, HUMSS)", issuer: "Mabini Colleges, Inc.", date: "June 2023" },
   },
 
   contact: {
