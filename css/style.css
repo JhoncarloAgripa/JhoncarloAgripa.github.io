@@ -54,13 +54,9 @@ button { font: inherit; color: inherit; background: none; border: 0; }
 }
 .glyph { color: var(--a1); opacity: 0.85; }
 
-/* ---------- 3D canvas & grain ---------- */
+/* ---------- 3D canvas ---------- */
 #bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .no-webgl #bg { display: none; }
-.grain {
-  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
 main, .footer, .nav { position: relative; z-index: 2; }
 /* 3D-transformed cards can stick out sideways; clip them so phones don't zoom out */
 html, body { overflow-x: hidden; }
@@ -112,12 +108,11 @@ main { overflow-x: clip; }
   display: flex; align-items: center; justify-content: space-between;
   padding: 22px 6vw; transition: padding .4s var(--ease), background .4s;
 }
-/* blur lives on a pseudo-element: backdrop-filter on .nav itself would trap the
-   fixed mobile menu inside the header (it creates a containing block) */
+/* A solid tint, not a backdrop blur: the 3D scene behind the bar moves every
+   frame, and a blur would have to be redone over it every frame too. */
 .nav::before {
   content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .4s;
-  background: rgba(5, 12, 9, 0.6); border-bottom: 1px solid var(--border);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  background: rgba(5, 12, 9, 0.88); border-bottom: 1px solid var(--border);
 }
 .nav.scrolled { padding: 14px 6vw; }
 .nav.scrolled::before { opacity: 1; }
@@ -193,8 +188,11 @@ main { overflow-x: clip; }
   display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--glass); font-size: 0.85rem; color: var(--muted); margin-bottom: 28px;
 }
-.pulse { width: 8px; height: 8px; border-radius: 50%; background: #3dffa8; box-shadow: 0 0 0 0 rgba(61, 255, 168, .6); animation: pulse 2s infinite; flex: none; }
-@keyframes pulse { 70% { box-shadow: 0 0 0 10px rgba(61, 255, 168, 0); } 100% { box-shadow: 0 0 0 0 rgba(61, 255, 168, 0); } }
+/* the ripple grows with transform + opacity only, so the graphics card animates it
+   on its own (an animated box-shadow would repaint on the main thread every frame) */
+.pulse { position: relative; width: 8px; height: 8px; border-radius: 50%; background: #3dffa8; flex: none; }
+.pulse::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: #3dffa8; opacity: .6; animation: pulse 2s ease-out infinite; }
+@keyframes pulse { 70%, 100% { transform: scale(3.5); opacity: 0; } }
 .hero-title {
   font-family: var(--font-head); font-weight: 700;
   font-size: clamp(2.6rem, 7.6vw, 6.4rem); line-height: 0.98; letter-spacing: -0.045em; margin-bottom: 28px;
@@ -514,6 +512,10 @@ main { overflow-x: clip; }
   .lb-prev { left: 24px; } .lb-next { right: 24px; }
   .scroll-hint { display: none; }
 }
+
+/* Sections scrolled out of view pause their looping decorations (initOffscreenPause in
+   app.js): a running CSS animation costs style work on every frame, even a transform one. */
+.offscreen *, .offscreen *::before, .offscreen *::after { animation-play-state: paused !important; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
