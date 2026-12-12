@@ -151,13 +151,14 @@ window.PORTFOLIO_CONFIG = {
   },
 
   /* ==================================================================
-     CHATBOT — the guide in the bottom-right corner
-     It runs in the visitor's browser and only answers from the content
-     in this file (nothing is sent to any server).
+     CHATBOT — Ezeekiel, the little round guide in the bottom-right corner
+     He runs in the visitor's browser and only answers from the content
+     in this file (nothing is sent to any server). Visitors can chat with
+     him, drag him around, and he tells jokes, fun facts and plays games.
      ================================================================== */
   chatbot: {
     enabled: true,          // false = hide the chatbot
-    name: "Orbit",          // the bot's name
+    name: "Ezeekiel",       // the bot's name
     resume: "",             // optional, e.g. "assets/resume.pdf" (adds a "download résumé" answer)
 
     // Your own answers. "ask" = words or phrases that trigger it, "answer" = what the bot replies.

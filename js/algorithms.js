@@ -148,8 +148,20 @@
       this.state = 'typing';
       this.tick = this.tick.bind(this);
     }
-    start() { this.tick(); return this; }
+    start() {
+      this.running = true;
+      this.tick();
+      // Only type while it can be seen: every letter restyles and re-lays-out the hero
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver(([e]) => (e.isIntersecting ? this.resume() : this.pause()))
+          .observe(this.el.parentElement || this.el);
+      }
+      return this;
+    }
+    pause() { this.running = false; clearTimeout(this.timer); }
+    resume() { if (!this.running) { this.running = true; this.tick(); } }
     tick() {
+      if (!this.running) return;
       const word = this.words[this.i % this.words.length];
       let delay = this.typeSpeed;
       if (this.state === 'typing') {
@@ -161,7 +173,7 @@
         if (!this.text) { this.state = 'typing'; this.i++; delay = 350; }
       }
       this.el.textContent = this.text;
-      setTimeout(this.tick, delay + (Math.random() * 40 - 20)); // jitter = human feel
+      this.timer = setTimeout(this.tick, delay + (Math.random() * 40 - 20)); // jitter = human feel
     }
   }
 

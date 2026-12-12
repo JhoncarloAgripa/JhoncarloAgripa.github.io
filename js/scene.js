@@ -2,10 +2,15 @@
    scene.js — cinematic 3D background (Three.js)
    A misty valley built entirely from code:
    - Sky + 4 parallax mountain layers (1D fractal noise ridgelines)
-   - Animated waterfall + drifting fog (2D fractal noise shaders)
+   - Animated waterfall + drifting fog (2D fractal noise)
    - Fireflies with spring–damper physics that flee the mouse
    - A floating 3D laptop: lid opens on load, screen types live code,
      tilts toward the mouse, spins with scroll, spins when clicked
+
+   Kept light on the graphics card: the mountains never change shape,
+   so their ridgelines are worked out once at start-up and drawn as plain
+   shapes, and the fog and waterfall read a small noise picture made once,
+   instead of computing noise for every pixel of every frame.
    ===================================================================== */
 (function () {
   'use strict';
@@ -88,16 +93,63 @@
     lime: new THREE.Color('#bef264')
   };
 
-  /* ---------------- shared GLSL noise ---------------- */
-  const NOISE = `
-    float hash1(float n){ return fract(sin(n) * 43758.5453123); }
-    float noise1(float x){ float i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f); return mix(hash1(i), hash1(i+1.0), f); }
-    float hash2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    float noise2(vec2 p){
-      vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-      return mix(mix(hash2(i), hash2(i+vec2(1,0)), f.x), mix(hash2(i+vec2(0,1)), hash2(i+vec2(1,1)), f.x), f.y);
+  /* ---------------- noise, worked out once at start-up ---------------- */
+  const fract = (x) => x - Math.floor(x);
+  const hash1 = (n) => fract(Math.sin(n) * 43758.5453123);
+  function noise1(x) {                       // smooth 1D value noise
+    const i = Math.floor(x);
+    let f = x - i;
+    f = f * f * (3 - 2 * f);
+    const a = hash1(i);
+    return a + (hash1(i + 1) - a) * f;
+  }
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+
+  // A 256×256 noise picture that tiles seamlessly (it repeats every 8 noise cells):
+  // red = fractal noise (4 octaves) for the fog, green = one smooth octave for the waterfall.
+  // Shaders read it with a texture lookup instead of computing noise per pixel.
+  const noiseTex = (() => {
+    const SIZE = 256, PERIOD = 8, LAT = 64;
+    let seed = 1337;
+    const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const lat = new Float32Array(LAT * LAT);
+    for (let i = 0; i < lat.length; i++) lat[i] = rand();
+    function vnoise(x, y, period, off) {       // value noise whose lattice wraps every `period` cells
+      const ix = Math.floor(x), iy = Math.floor(y);
+      let fx = x - ix, fy = y - iy;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const c0 = ix % period, c1 = (c0 + 1) % period, r0 = iy % period, r1 = (r0 + 1) % period;
+      const row0 = ((r0 + off * 7) % LAT) * LAT, row1 = ((r1 + off * 7) % LAT) * LAT;
+      const col0 = (c0 + off * 13) % LAT, col1 = (c1 + off * 13) % LAT;
+      const top = lat[row0 + col0] + (lat[row0 + col1] - lat[row0 + col0]) * fx;
+      const bot = lat[row1 + col0] + (lat[row1 + col1] - lat[row1 + col0]) * fx;
+      return top + (bot - top) * fy;
     }
-    float fbm2(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++){ v += a*noise2(p); p *= 2.03; a *= 0.5; } return v; }`;
+    const data = new Uint8Array(SIZE * SIZE * 4);
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        const u = (x / SIZE) * PERIOD, v = (y / SIZE) * PERIOD;
+        let fbm = 0, amp = 0.5, freq = 1;
+        for (let o = 0; o < 4; o++) {               // each octave nudged off the grid so no lattice lines line up
+          fbm += amp * vnoise(u * freq + o * 0.37, v * freq + o * 0.61, PERIOD * freq, o);
+          amp *= 0.5; freq *= 2;
+        }
+        const k = (y * SIZE + x) * 4;
+        data[k] = Math.round(fbm * 255);
+        data[k + 1] = Math.round(vnoise(u, v, PERIOD, 5) * 255);
+        data[k + 3] = 255;
+      }
+    }
+    const tex = new THREE.DataTexture(data, SIZE, SIZE, THREE.RGBAFormat);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;   // no mipmaps: keeps the waterfall's fine streaks crisp
+    tex.needsUpdate = true;
+    return tex;
+  })();
+
+  // Tiny per-pixel dither: breaks up colour banding in the dark gradients
+  // (it replaces the old full-screen CSS grain overlay, which cost a blend every frame)
+  const DITHER = 'float dither(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5; }';
 
   const VERT_UV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
@@ -122,12 +174,13 @@
       vertexShader: VERT_UV,
       fragmentShader: `
         uniform vec3 uTop, uLow, uGlow; uniform float uTime, uDim; varying vec2 vUv;
+        ${DITHER}
         void main(){
           vec3 col = mix(uLow, uTop, smoothstep(0.25, 0.95, vUv.y));
           float d = distance(vUv * vec2(2.0, 1.0), vec2(1.15, 0.58));       // soft light behind the falls
           col += uGlow * 0.22 * exp(-d * d * 9.0);
           col *= 1.0 - uDim * 0.6;
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(col + dither() * (3.0 / 255.0), 1.0);
         }`,
       depthWrite: false
     });
@@ -139,43 +192,106 @@
 
   /* =================================================================
      2. MOUNTAIN / FOREST LAYERS — fractal ridgelines
+     Each ridgeline is worked out once, here, with the same fractal
+     recipe, and saved as a row of heights (about one per screen pixel)
+     in a tiny texture. The layer is drawn as a few dozen wide slabs that
+     just reach the ridge; for each pixel the graphics card only looks up
+     the ridge height there and colours the pixel.
      ================================================================= */
+  const RIDGE_FRAG = `
+    uniform sampler2D uRidge; uniform float uN, uMin, uRange, uSlope;
+    uniform vec3 uColor, uFog; uniform float uFogAmt, uDim; varying vec2 vUv;
+    ${DITHER}
+    void main(){
+      float x = vUv.x * uN, i = clamp(floor(x), 0.0, uN - 1.0);
+      vec4 t = texture2D(uRidge, vec2((i + 0.5) / uN, 0.5));
+      const vec2 BYTES = vec2(65280.0, 255.0) / 65535.0;             // two bytes → one 16-bit number
+      float h = uMin + dot(t.rg, BYTES) * uRange;                     // ridge height at this sample
+      float d = (dot(t.ba, BYTES) * 2.0 - 1.0) * uSlope;              // rise to the next sample
+      float r = h + d * (x - i);
+      float a = 1.0 - smoothstep(r - 0.002, r + 0.002, vUv.y);        // soft, anti-aliased edge
+      float mist = smoothstep(r - 0.18, r, vUv.y) * 0.3;              // mist hugs the ridge tops
+      vec3 col = mix(uColor, uFog, clamp(uFogAmt + mist, 0.0, 1.0)) * (1.0 - uDim * 0.6);   // fog fades distant layers
+      gl_FragColor = vec4(col + dither() * (3.0 / 255.0), a);
+    }`;
+
   function ridgeLayer(o) {
     const s = viewSize(o.z);
+    const N = Math.round(o.scale * 150);
+    const sides = o.sides || 0, seed = o.seed * 13.7;
+    // optional cliffs framing the left/right edges (like foliage around a lens):
+    // their width wobbles with height, so look it up in a small table
+    const STEPS = 300;
+    const cliffW = sides ? Array.from({ length: STEPS + 1 }, (_, k) => 0.16 + noise1((k / STEPS) * sides * 9 + o.seed) * 0.05) : null;
+    const cliffGap = (k, side) => sides * (1 - smooth(0, cliffW[k], side)) - (k / STEPS) * sides;   // > 0: the cliff covers height k
+
+    const R = new Float32Array(N + 1);
+    for (let c = 0; c <= N; c++) {
+      const u = c / N, x = u * o.scale;
+      let h = 0, a = 0.5, f = 1;
+      for (let i = 0; i < 6; i++) {                // ridged noise = sharp peaks
+        const n = noise1(x * f + seed);
+        h += a * (n + (1 - Math.abs(n * 2 - 1) - n) * 0.6);
+        f *= 2.15; a *= 0.48;
+      }
+      let r = o.base + h * o.height + (noise1(x * 55 + o.seed) - 0.5) * o.canopy;   // + tree-canopy jaggedness
+      const side = Math.min(u, 1 - u);
+      if (sides && side < 0.21) {
+        // highest height the cliff still covers in this column (scan down, then refine between two steps)
+        for (let k = STEPS - 1; k >= 0 && (k / STEPS) * sides > r; k--) {
+          const g0 = cliffGap(k, side);
+          if (g0 > 0) { const g1 = cliffGap(k + 1, side); r = ((k + g0 / (g0 - g1)) / STEPS) * sides; break; }
+        }
+      }
+      R[c] = r;
+    }
+
+    // texture: per sample, its height and the rise to the next sample (16 bits each)
+    let lo = Infinity, hi = -Infinity, slope = 1e-6;
+    for (let c = 0; c <= N; c++) { lo = Math.min(lo, R[c]); hi = Math.max(hi, R[c]); }
+    for (let c = 0; c < N; c++) slope = Math.max(slope, Math.abs(R[c + 1] - R[c]));
+    const range = Math.max(hi - lo, 1e-6);
+    const px = new Uint8Array(N * 4);
+    for (let c = 0; c < N; c++) {
+      const hv = Math.round(((R[c] - lo) / range) * 65535);
+      const dv = Math.round(((R[c + 1] - R[c]) / slope * 0.5 + 0.5) * 65535);
+      px[c * 4] = hv >> 8; px[c * 4 + 1] = hv & 255; px[c * 4 + 2] = dv >> 8; px[c * 4 + 3] = dv & 255;
+    }
+    const ridgeTex = new THREE.DataTexture(px, N, 1, THREE.RGBAFormat);
+    ridgeTex.needsUpdate = true;                   // (nearest-texel lookups; the shader blends neighbours itself)
+
+    // slabs, each spanning K samples, whose tops clear every ridge point under them
+    const K = 12, B = Math.ceil(N / K);
+    const blockMax = new Float32Array(B);
+    for (let b = 0; b < B; b++) {
+      let m = -Infinity;
+      for (let c = b * K; c <= Math.min((b + 1) * K, N); c++) m = Math.max(m, R[c]);
+      blockMax[b] = m;
+    }
+    const pos = new Float32Array((B + 1) * 6), uv = new Float32Array((B + 1) * 4);
+    for (let j = 0; j <= B; j++) {
+      const u = Math.min(j * K, N) / N;
+      const top = Math.min(1, Math.max(blockMax[Math.max(j - 1, 0)], blockMax[Math.min(j, B - 1)]) + 0.004);
+      pos.set([(u - 0.5) * s.w, (top - 0.5) * s.h, 0, (u - 0.5) * s.w, -0.5 * s.h, 0], j * 6);
+      uv.set([u, top, u, 0], j * 4);
+    }
+    const idx = [];
+    for (let j = 0; j < B; j++) { const t = j * 2; idx.push(t, t + 1, t + 2, t + 2, t + 1, t + 3); }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uSeed: { value: o.seed }, uBase: { value: o.base }, uHeight: { value: o.height }, uScale: { value: o.scale },
-        uCanopy: { value: o.canopy }, uSides: { value: o.sides || 0 },
-        uColor: { value: new THREE.Color(o.color) }, uFog: { value: PAL.fog }, uFogAmt: { value: o.fogAmt },
-        uDim: { value: 0 }
+        uRidge: { value: ridgeTex }, uN: { value: N }, uMin: { value: lo }, uRange: { value: range }, uSlope: { value: slope },
+        uColor: { value: new THREE.Color(o.color) }, uFog: { value: PAL.fog }, uFogAmt: { value: o.fogAmt }, uDim: { value: 0 }
       },
       vertexShader: VERT_UV,
-      fragmentShader: `
-        uniform float uSeed, uBase, uHeight, uScale, uCanopy, uSides, uFogAmt, uDim;
-        uniform vec3 uColor, uFog; varying vec2 vUv;
-        ${NOISE}
-        float ridge(float x){
-          float h = 0.0, a = 0.5, f = 1.0;
-          for (int i = 0; i < 6; i++){ float n = noise1(x * f + uSeed * 13.7); h += a * mix(n, 1.0 - abs(n * 2.0 - 1.0), 0.6); f *= 2.15; a *= 0.48; }  // ridged = sharp peaks
-          return h;
-        }
-        void main(){
-          float x = vUv.x * uScale;
-          float r = uBase + ridge(x) * uHeight;
-          r += (noise1(x * 55.0 + uSeed) - 0.5) * uCanopy;            // tree-canopy jaggedness
-          // optional cliffs framing the left/right edges (like foliage around a lens)
-          float side = min(vUv.x, 1.0 - vUv.x);
-          r = max(r, uSides * (1.0 - smoothstep(0.0, 0.16 + noise1(vUv.y * 9.0 + uSeed) * 0.05, side)));
-          float a = smoothstep(r + 0.002, r - 0.002, vUv.y);
-          // mist hugs the ridge tops; fog fades distant layers
-          float mist = smoothstep(r - 0.18, r, vUv.y) * 0.3;
-          vec3 col = mix(uColor, uFog, clamp(uFogAmt + mist, 0.0, 1.0));
-          col *= 1.0 - uDim * 0.6;
-          gl_FragColor = vec4(col, a);
-        }`,
+      fragmentShader: RIDGE_FRAG,
       transparent: true, depthWrite: false
     });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), mat);
+    const m = new THREE.Mesh(geo, mat);
     m.position.set(0, 0, o.z);
     world.add(m);
     layers.push({ mesh: m, depth: o.parallax, mat });
@@ -189,11 +305,11 @@
      3. WATERFALL (between the far and middle ridges)
      ================================================================= */
   const fallMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 } },
+    uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uNoise: { value: noiseTex } },
     vertexShader: VERT_UV,
     fragmentShader: `
-      uniform float uTime, uAlpha; varying vec2 vUv;
-      ${NOISE}
+      uniform float uTime, uAlpha; uniform sampler2D uNoise; varying vec2 vUv;
+      float noise2(vec2 p){ return texture2D(uNoise, p * 0.125).g; }   // smooth noise, read from the noise picture
       void main(){
         float x = (vUv.x - 0.5) * 2.0;
         float width = smoothstep(1.0, 0.45, abs(x + (noise2(vec2(vUv.y * 3.0, 1.0)) - 0.5) * 0.4));
@@ -230,29 +346,35 @@
   ridgeLayer({ z: -20, seed: 7.7, base: 0.27, height: 0.27, scale: 11.0, canopy: 0.014, color: '#0a1c15', fogAmt: 0.2, parallax: 0.55 });
 
   /* =================================================================
-     4. FOG BANKS (animated fractal noise)
+     4. FOG BANKS (drifting fractal noise, read from the noise picture)
      ================================================================= */
   const fogs = [];
   const fogMeshes = [];
   function fogLayer(z, alpha, speed, low) {
     const s = viewSize(z);
+    // The fog fades out completely above low + 0.45, so the shape stops there:
+    // no time spent on rows of invisible pixels.
+    const span = low + 0.45;
+    const geo = new THREE.PlaneGeometry(s.w, s.h * span);
+    geo.translate(0, (span - 1) * s.h / 2, 0);
     const mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uAlpha: { value: alpha }, uSpeed: { value: speed }, uLow: { value: low }, uCol: { value: PAL.fog } },
+      uniforms: { uTime: { value: 0 }, uAlpha: { value: alpha }, uSpeed: { value: speed }, uLow: { value: low }, uSpan: { value: span }, uCol: { value: PAL.fog }, uNoise: { value: noiseTex } },
       vertexShader: VERT_UV,
       fragmentShader: `
-        uniform float uTime, uAlpha, uSpeed, uLow; uniform vec3 uCol; varying vec2 vUv;
-        ${NOISE}
+        uniform float uTime, uAlpha, uSpeed, uLow, uSpan; uniform vec3 uCol; uniform sampler2D uNoise; varying vec2 vUv;
         void main(){
-          vec2 p = vUv * vec2(4.0, 2.0) + vec2(uTime * uSpeed, uTime * 0.01);
-          // domain warping = billowy fog (one cheap noise for the warp instead of a whole fbm)
-          float n = fbm2(p + 0.9 * noise2(p * 0.7 + uTime * 0.02));
-          float band = smoothstep(uLow + 0.45, uLow, vUv.y);    // denser near the ground
+          float y = vUv.y * uSpan;                                // height on the full-size plane
+          vec2 p = vec2(vUv.x * 4.0, y * 2.0) + vec2(uTime * uSpeed, uTime * 0.01);
+          // domain warping = billowy fog: a smooth noise bends where the fractal noise is read
+          float w = texture2D(uNoise, (p * 0.7 + uTime * 0.02) * 0.125).g;
+          float n = texture2D(uNoise, (p + 0.9 * w) * 0.125).r;
+          float band = 1.0 - smoothstep(uLow, uSpan, y);         // denser near the ground
           float a = smoothstep(0.35, 0.85, n) * band * uAlpha;
           gl_FragColor = vec4(uCol * 1.15, a);
         }`,
       transparent: true, depthWrite: false
     });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), mat);
+    const m = new THREE.Mesh(geo, mat);
     m.position.z = z;
     world.add(m);
     fogs.push(mat);
@@ -302,10 +424,15 @@
   scene.add(rim);
 
   // --- live code on the screen ---
+  // Drawn at half size (still sharper than the screen shows it): a quarter of the
+  // pixels to redraw and re-upload each time a letter is typed
   const scr = document.createElement('canvas');
-  scr.width = 1024; scr.height = 640;
+  scr.width = 512; scr.height = 320;
   const sg = scr.getContext('2d');
+  sg.scale(0.5, 0.5);
   const screenTex = new THREE.CanvasTexture(scr);
+  screenTex.generateMipmaps = false;               // it changes ~30×/s: skip rebuilding mipmaps each time
+  screenTex.minFilter = THREE.LinearFilter;
   const fullName = [C.firstName, C.lastName].filter(Boolean).join(' ') || 'Your Name';
   const roles = C.roles || ['Developer'];
   const CODE = [
@@ -497,9 +624,11 @@
 
     // Below the hero the scene is a dimmed backdrop behind the text: 30 fps is plenty
     // there and halves the GPU work. (Page scrolling itself stays at full smoothness.)
+    // On the hero, 120/144 Hz screens draw every other frame (60-72 fps) instead of
+    // doubling the work; 60, 75 and 90 Hz screens still get every frame.
     frameAcc += clock.getDelta();
     const target = heroP > 0.98 ? 30 : 60;
-    if (target === 30 && frameAcc < 1 / 32) { requestAnimationFrame(loop); return; }
+    if (frameAcc < (target === 30 ? 1 / 32 : 1 / 95)) { requestAnimationFrame(loop); return; }
     const dt = Math.min(frameAcc, 0.05);
     frameAcc = 0;
     const t = clock.elapsedTime * (reduceMotion ? 0.3 : 1);
