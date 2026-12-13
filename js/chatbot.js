@@ -1,25 +1,46 @@
 /* =====================================================================
    chatbot.js — "Ezeekiel", a little round guide who lives in the portfolio
    ---------------------------------------------------------------------
-   Runs entirely in the visitor's browser: no API key, no server, nothing
-   is sent anywhere. It only answers from your own content in
-   config/profile.js, so it can never make things up about you.
+   Two brains:
+   • Built in (always there): answers from your own content in
+     config/profile.js, right in the visitor's browser — nothing is sent
+     anywhere, and it can never make things up about you.
+       normalize → stem → spell-correct (Damerau–Levenshtein distance)
+       → score intents (weighted keywords + phrases) and spot entities
+         (skills, projects, timeline entries, credentials...)
+       → best answer, else a TF-IDF search over all your content,
+         else a friendly fallback with suggestions.
+   • An AI brain (optional — config/profile.js → chatbot.ai.endpoint):
+     typed questions go through your own Cloudflare Worker (ai-proxy/,
+     which keeps the API key secret), so he can answer anything and pick
+     his own emotion and page action for each reply. Buttons, page
+     commands and games stay instant and local, and if the AI can't be
+     reached the built-in brain answers instead.
 
-   Understanding free text — a small NLU pipeline:
-     normalize → stem → spell-correct (Damerau–Levenshtein distance)
-     → score intents (weighted keywords + phrases) and spot entities
-       (skills, projects, timeline entries, credentials...)
-     → best answer, else a TF-IDF search over all your content,
-       else a friendly fallback with suggestions.
+   He talks in a speech bubble that hangs beside him: the words come out
+   one at a time while his mouth moves. Show and tell: ask about something
+   and he flies there, points at it, explains it, then asks a follow-up
+   question. The guided tour plays by itself: he flies from item to item
+   narrating, with pause/back/next. And when the visitor scrolls to a
+   section and stops, he explains that section, once each ("be quiet"
+   turns this off, "talk to me again" back on).
 
-   Moving around: scrolls to sections, spotlights items, turns the skills
-   globe to a skill, filters/opens credentials, spins the 3D laptop, and
-   runs a step-by-step guided tour.
+   He greets by the visitor's own clock ("Good morning! ☀️", "Hey there,
+   night owl! 🦉") and recognises returning visitors ("Good evening —
+   welcome back!"). The visit count and the time of the last visit stay
+   on the visitor's device (localStorage); nothing is sent anywhere.
 
-   Ezeekiel himself is a circle with a face and 13 moods. His eyes follow
-   the mouse, he blinks, he can be dragged and thrown, flies over to what
-   he is showing you, sits in the chat header and the tour card, naps
-   when left alone, and tells jokes, shares fun facts and plays games.
+   Ezeekiel himself is a round head with a face on a little body, riding
+   a broom: 52 expressions covering over 130 emotions, each with its own
+   body movement, arm pose and particles, and his whole body changes
+   colour with his mood (golden when happy, red when grumpy, blue when
+   sad, pink in love…). Now and then he takes his broom out by himself:
+   a loop-de-loop, a heart drawn in the sky, sweeping the floor, chasing
+   a firefly… ("stay still" stops that, "fly around" brings it back).
+   His eyes follow the mouse, he waves when you linger near him, blinks,
+   can be dragged and thrown (and caught mid-trick), sits in the chat
+   header, naps when left alone, and tells jokes, shares fun facts and
+   plays games.
    He only animates while something happens: flights and reactions are
    brief, and his floating bob runs only while the visitor is active
    (any running animation, even a transform one, makes the browser
@@ -49,6 +70,9 @@
   const lowerFirst = (s) => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const BOT_NAME = String(BOT.name || 'Ezeekiel');
+  // ChatGPT brain: the address of your Cloudflare Worker (ai-proxy/worker.js). Empty = built-in brain only.
+  const AI = Object.assign({ endpoint: '', timeout: 20000 }, BOT.ai);
+  const AI_ON = /^https?:\/\/\S+$/i.test(String(AI.endpoint || '').trim());
 
   /* ================= Your content (from config/profile.js) ================= */
   const FIRST = C.firstName || 'the developer';
@@ -68,6 +92,10 @@
   const STATS = (C.stats || []).filter((s) => s && s.label);
 
   const topSkills = (n) => SKILLS.filter((s) => s && s.name).sort((a, b) => (b.level || 0) - (a.level || 0)).slice(0, n);
+  // A skill's level is never said as a number (the page shows icon tiles, not percentages):
+  // 85 or more is a core skill, the one with the glow and the ★ on the page
+  const isCore = (s) => (Number(s && s.level) || 0) >= 85;
+  const starred = (s) => (isCore(s) ? '⭐ ' : '');
   function groupMap() {
     const m = new Map();
     SKILLS.filter((s) => s && s.name).forEach((s) => {
@@ -79,6 +107,51 @@
   }
   const statFind = (re) => STATS.find((s) => re.test(s.label));
   const statText = (s) => `${s.value}${s.suffix || ''} ${String(s.label).toLowerCase()}`;
+
+  /* ---------- Hello and goodbye: by the visitor's own clock, and whether they've been here before ---------- */
+  const PARTS = ['morning', 'afternoon', 'evening', 'night'];
+  function dayPart(d) {
+    const h = (d || new Date()).getHours();
+    if (h >= 5 && h < 12) return { key: 'morning', hello: 'Good morning', emoji: '☀️', tl: 'umaga',
+      wish: "Hope your morning's off to a great start.", bye: 'Have a great day! ☀️' };
+    if (h >= 12 && h < 18) return { key: 'afternoon', hello: 'Good afternoon', emoji: '🌤️', tl: h < 13 ? 'tanghali' : 'hapon',
+      wish: "Hope your afternoon's going well.", bye: 'Enjoy the rest of your afternoon! 🌤️' };
+    if (h >= 18 && h < 22) return { key: 'evening', hello: 'Good evening', emoji: '🌙', tl: 'gabi',
+      wish: "Hope you're having a nice evening.", bye: 'Have a lovely evening! 🌙' };
+    return { key: 'night', hello: 'Hey there, night owl', emoji: '🦉', tl: 'gabi', early: h < 5,
+      wish: 'Up late, huh?', bye: 'Get some sleep! 😴' };
+  }
+  // A visit count and the time of the last visit, kept on the visitor's own device (a reload isn't a new visit)
+  const VISIT_KEY = 'portfolio-chat-visits';
+  const VISIT = (() => {
+    const first = { back: false, n: 1, away: 0 };
+    try {
+      const kept = sessionStorage.getItem(VISIT_KEY);
+      if (kept) return Object.assign(first, JSON.parse(kept));
+      const prev = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null') || {};
+      const now = Date.now(), n = Math.max(0, Math.floor(Number(prev.n) || 0));
+      const v = { back: n > 0, n: n + 1, away: n > 0 && prev.last ? Math.max(0, now - Number(prev.last)) : 0 };
+      localStorage.setItem(VISIT_KEY, JSON.stringify({ n: n + 1, last: now }));
+      sessionStorage.setItem(VISIT_KEY, JSON.stringify(v));
+      return v;
+    } catch (e) { return first; }                                 // storage blocked (private browsing)
+  })();
+  addEventListener('pagehide', () => {                           // "time away" counts from when they left
+    try {
+      const kept = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null') || {};   // another tab may have counted more
+      localStorage.setItem(VISIT_KEY, JSON.stringify({ n: Math.max(VISIT.n, Number(kept.n) || 0), last: Date.now() }));
+    } catch (e) { /* private mode */ }
+  });
+  const HOUR = 3600000;
+  // "Good evening! 🌙" the first time, "Good evening — welcome back! 🌙" after that
+  const helloLine = (p = dayPart()) => (VISIT.back ? `${p.hello} — welcome back! ${p.emoji}` : `${p.hello}! ${p.emoji}`);
+  function backLine() {                                          // returning visitors: a word about the time away
+    if (!VISIT.back) return '';
+    if (VISIT.n >= 3) return `Visit number ${VISIT.n} — you must like it here! 😄`;
+    if (VISIT.away < 12 * HOUR) return 'Missed me already? 😄';
+    if (VISIT.away < 7 * 24 * HOUR) return 'Good to see you again!';
+    return "It's been a while! 😄";
+  }
   const PLATFORM_NAMES = { github: 'GitHub', linkedin: 'LinkedIn', discord: 'Discord', facebook: 'Facebook', instagram: 'Instagram', twitter: 'Twitter', tiktok: 'TikTok', youtube: 'YouTube' };
   const platformKey = (s) => String(s.icon || s.label || '').toLowerCase();
   const platformName = (s) => PLATFORM_NAMES[platformKey(s)] || s.label || platformKey(s);
@@ -115,6 +188,7 @@
       .replace(/\bui\s*\/?\s*ux\b|\bux\s*\/?\s*ui\b/g, 'uiux')
       .replace(/\bfront\s*-?\s*end\b/g, 'frontend').replace(/\bback\s*-?\s*end\b/g, 'backend')
       .replace(/\bfull\s*-?\s*stack\b/g, 'fullstack')
+      .replace(/\bexcel(?:s|led|ling|lent)?\s+(at|in)\b/g, 'strength $1')     // "what does he excel at?" isn't MS Excel
       .replace(/\be\s*-\s*mail\b/g, 'email')
       .replace(/'s\b/g, '')                                                  // jhoncarlo's → jhoncarlo
       .replace(/[^a-z0-9]+/g, ' ')
@@ -170,7 +244,7 @@
     ['resume', { resume: 4, cv: 4 }, { 'curriculum vitae': 4 }],
     ['email', { email: 3, gmail: 3, mail: 2, inbox: 2 }, { 'email address': 2 }],
     ['phone', { phone: 3, cellphone: 3, telephone: 3, mobile: 2, call: 2, cell: 2, sms: 2, number: 1 }, { 'phone number': 2, 'contact number': 4 }],
-    ['location', { location: 3, located: 3, based: 3, hometown: 3, live: 2, city: 2, country: 2, province: 2, address: 1, where: 1, from: 1 },
+    ['location', { location: 3, located: 3, based: 3, hometown: 3, live: 2, city: 2, country: 2, province: 2, address: 1, where: 1, from: 1, office: 1 },
       { 'where are you from': 4, 'where do you live': 4, 'where are you based': 4, 'where are you located': 4 }],
     ['languages', { speak: 3, spoken: 3, fluent: 3, english: 2, filipino: 2, tagalog: 2, dialect: 2, language: 1 }, { 'what language': 2 }],
     ['availability', { available: 3, availability: 3, hire: 2, hiring: 2, freelance: 2, freelancer: 2, opportunity: 2, vacancy: 2, recruiter: 2 },
@@ -189,7 +263,7 @@
       { 'get in touch': 3, 'reach out': 3, 'work together': 3, 'work with you': 3, "let's build": 2 }],
     ['name', { owner: 2 }, { 'full name': 5, 'whose portfolio': 5, 'whose site': 5, 'whose website': 5, 'who made this': 5,
       'who built this': 5, 'who owns': 5, 'who created this': 5, 'who designed this': 5, 'who is the developer': 5, 'who is the owner': 5 }],
-    ['site', { site: 1, website: 1, shader: 2, glsl: 2, webgl: 2 },
+    ['site', { site: 1, website: 1, shader: 2, glsl: 2, webgl: 2, threejs: 3 },
       { 'this site': 3, 'this website': 3, 'this portfolio': 2, 'this page': 2, 'how was this': 3, 'how did you make': 3,
         'how did you build': 3, 'built with': 2, 'made with': 2, 'source code': 3, 'tech behind': 3 }],
     ['projects', { project: 3, work: 2, built: 2, made: 2, created: 2, app: 2, showcase: 2, demo: 2, portfolio: 2, build: 1, create: 1, repo: 1 },
@@ -220,12 +294,41 @@
   // Skills from your config (+ common nicknames for them)
   const SKILL_KEYS = new Map();               // key → index in SKILLS
   SKILLS.forEach((s, i) => { const k = s && s.name ? keyOf(s.name) : ''; if (k && !SKILL_KEYS.has(k)) SKILL_KEYS.set(k, i); });
-  const SKILL_ALIASES = {
-    js: 'JavaScript', ecmascript: 'JavaScript', py: 'Python', sql: 'MySQL', html5: 'HTML', css3: 'CSS', reactjs: 'React',
-    ux: 'UI/UX', ui: 'UI/UX', algo: 'Algorithms', dsa: 'Algorithms', 'data structures': 'Algorithms', 'object oriented': 'OOP'
-  };
-  Object.keys(SKILL_ALIASES).forEach((alias) => {
-    const target = SKILL_KEYS.get(keyOf(SKILL_ALIASES[alias]));
+  // [nickname, skill]: used only when that skill is on the list (the first one that is wins), so
+  // "how good is he at prompting?" finds Prompt Engineering, and "javascript" finds HTML/CSS/JS-type skills
+  const SKILL_ALIASES = [
+    ['js', 'JavaScript'], ['ecmascript', 'JavaScript'], ['py', 'Python'], ['sql', 'MySQL'], ['html5', 'HTML'], ['css3', 'CSS'],
+    ['reactjs', 'React'], ['ux', 'UI/UX'], ['ui', 'UI/UX'], ['algo', 'Algorithms'], ['dsa', 'Algorithms'],
+    ['data structures', 'Algorithms'], ['object oriented', 'OOP'],
+    ['ai development', 'AI-Assisted Development'], ['ai dev', 'AI-Assisted Development'], ['ai coding', 'AI-Assisted Development'],
+    ['coding with ai', 'AI-Assisted Development'], ['ai assisted coding', 'AI-Assisted Development'], ['vibe coding', 'AI-Assisted Development'],
+    ['prompt', 'Prompt Engineering'], ['prompting', 'Prompt Engineering'], ['prompt engineer', 'Prompt Engineering'],
+    ['ai integration', 'AI Integration & Automation'], ['automation', 'AI Integration & Automation'],
+    ['automate', 'AI Integration & Automation'], ['automating', 'AI Integration & Automation'],
+    ['web dev', 'Web Development'], ['web developer', 'Web Development'], ['web developing', 'Web Development'],
+    ['website development', 'Web Development'], ['html', 'Web Development'], ['css', 'Web Development'],
+    ['javascript', 'Web Development'], ['js', 'Web Development'], ['frontend', 'Web Development'],
+    ['backend', 'Backend & API Integration'], ['api', 'Backend & API Integration'], ['api integration', 'Backend & API Integration'],
+    ['rest api', 'Backend & API Integration'], ['server side', 'Backend & API Integration'],
+    ['fullstack', 'AI-Assisted Full-Stack Developer'],
+    ['editing', 'Basic Editing'], ['video edit', 'Basic Editing'], ['photo edit', 'Basic Editing'],
+    ['troubleshoot', 'Basic Troubleshooting'], ['troubleshooting', 'Basic Troubleshooting'], ['tech support', 'Basic Troubleshooting'],
+    ['it support', 'Basic Troubleshooting'], ['computer repair', 'Basic Troubleshooting'],
+    ['graphic design', 'Canva'],
+    ['encoding', 'Data Entry'], ['encoder', 'Data Entry'], ['data encoding', 'Data Entry'], ['data encoder', 'Data Entry'],
+    ['data input', 'Data Entry'], ['typing', 'Data Entry'], ['typist', 'Data Entry'],
+    ['admin', 'Administrative Tasks'], ['administrative', 'Administrative Tasks'], ['administration', 'Administrative Tasks'],
+    ['clerical', 'Administrative Tasks'], ['office work', 'Administrative Tasks'], ['office support', 'Administrative Tasks'],
+    ['office tasks', 'Administrative Tasks'], ['document management', 'Administrative Tasks'], ['paperwork', 'Administrative Tasks'],
+    // (not bare "office" or "word": "where's his office?" and "in a word" aren't about Microsoft Office)
+    ['ms office', 'Microsoft Office'], ['office suite', 'Microsoft Office'], ['office apps', 'Microsoft Office'],
+    ['office 365', 'Microsoft Office'], ['microsoft 365', 'Microsoft Office'], ['ms word', 'Microsoft Office'],
+    ['microsoft word', 'Microsoft Office'], ['excel', 'Microsoft Office'], ['ms excel', 'Microsoft Office'],
+    ['microsoft excel', 'Microsoft Office'], ['spreadsheet', 'Microsoft Office'], ['powerpoint', 'Microsoft Office'],
+    ['ms powerpoint', 'Microsoft Office'], ['microsoft powerpoint', 'Microsoft Office']
+  ];
+  SKILL_ALIASES.forEach(([alias, name]) => {
+    const target = SKILL_KEYS.get(keyOf(name));
     if (target !== undefined && !SKILL_KEYS.has(keyOf(alias))) SKILL_KEYS.set(keyOf(alias), target);
   });
 
@@ -235,7 +338,8 @@
     'MongoDB', 'PostgreSQL', 'Postgres', 'SQLite', 'Redis', 'GraphQL', 'Tailwind', 'Bootstrap', 'Sass', 'jQuery', 'Unity', 'Unreal',
     'Godot', 'Roblox', 'Blender', 'Photoshop', 'Illustrator', 'Canva', 'Flutter', 'Dart', 'React Native', 'Android', 'iOS', 'MS Excel',
     'WordPress', 'MATLAB', 'TensorFlow', 'PyTorch', 'Machine Learning', 'Arduino', 'Cybersecurity', 'Perl', 'Scala', 'Haskell', 'Lua',
-    'Bash', 'PowerShell', 'Vite', 'Webpack', 'Jira'];
+    'Bash', 'PowerShell', 'Vite', 'Webpack', 'Jira', 'Java', 'Linux', 'Figma', 'PHP', 'Git', 'VS Code', 'OOP', 'Algorithms', 'UI/UX',
+    'Python', 'React', 'React.js', 'MySQL', 'SQL'];
   const TECH_KEYS = new Map();
   TECH.forEach((name) => { const k = keyOf(name); if (k && !SKILL_KEYS.has(k)) TECH_KEYS.set(k, name); });
 
@@ -370,9 +474,15 @@
   }
 
   /* ================= Replies ================= */
-  // A reply: text (safe mini-markup), suggestion chips, page actions to run, and the face Ezeekiel makes
+  // A reply: text (safe mini-markup), suggestion chips, page actions to run, and the emotion Ezeekiel shows
   // (optional: think() picks one from the kind of reply). `more` = follow-up messages, e.g. a punchline.
+  // `ask` = a follow-up question he asks once he has shown you the thing: answering "yes" runs ask.yes.
   const R = (text, chips, actions, mood) => ({ text, chips: (chips || []).filter(Boolean), actions: actions || [], mood });
+  function withAsk(r, text, yes, yesLabel) {
+    r.ask = { text, yes };
+    if (yes && yesLabel) r.chips.unshift({ label: yesLabel, reply: yes });
+    return r;
+  }
   const sayChip = (label, text) => ({ label, say: text || label });
   const copyChip = (text, what, label) => (text ? { label: label || 'Copy', act: { do: 'copy', text, what } } : null);
   const linkChip = (label, href) => (href ? { label, href } : null);
@@ -418,8 +528,8 @@
     jokeAt = (jokeAt + 1) % JOKES.length;
     ctx.last = { kind: 'joke' };
     const [setup, punch] = JOKES[jokeAt];
-    return Object.assign(R(setup, [{ label: 'Another one 😄', reply: hJoke }, funChip(), CHIP.projects], [], 'wink'),
-      { more: [{ text: punch, mood: 'laugh' }] });
+    return Object.assign(R(setup, [{ label: 'Another one 😄', reply: hJoke }, funChip(), CHIP.projects], [], 'mischief'),
+      { more: [{ text: punch, mood: 'amusement' }] });
   }
 
   const FACTS = [
@@ -444,13 +554,13 @@
   function hFact() {
     factAt = (factAt + 1) % FACTS.length;
     ctx.last = { kind: 'fact' };
-    return R(`**Fun fact:** ${FACTS[factAt]}`, [{ label: 'Another fact 🤓', reply: hFact }, sayChip(`A fact about ${FIRST}`, `Fun fact about ${FIRST}`), funChip()], [], 'excited');
+    return R(`**Fun fact:** ${FACTS[factAt]}`, [{ label: 'Another fact 🤓', reply: hFact }, sayChip(`A fact about ${FIRST}`, `Fun fact about ${FIRST}`), funChip()], [], 'fascination');
   }
   // Facts about the developer come only from config/profile.js — never made up
   function factsAboutOwner() {
     const out = [];
     const top = topSkills(3);
-    if (top[0]) out.push(`${FIRST}'s strongest skill is **${top[0].name}**${top[0].level ? ` (${top[0].level}%)` : ''}.`);
+    if (top[0]) out.push(`${FIRST}'s strongest skill is **${top[0].name}**.`);
     if (LOCATION) out.push(`${FIRST} is based in **${LOCATION}**.`);
     const work = TIMELINE.find((t) => t && t.title && t.type === 'work');
     if (work) out.push(`${FIRST} worked as ${/^[aeiou]/i.test(work.title) ? 'an' : 'a'} **${work.title}**${work.place ? ` at ${work.place}` : ''}${work.year ? ` (${work.year})` : ''}.`);
@@ -465,14 +575,14 @@
     const list = factsAboutOwner();
     ownerFactAt = ownerFactAt < 0 ? Math.floor(Math.random() * list.length) : (ownerFactAt + 1) % list.length;
     ctx.last = { kind: 'owner-fact' };
-    return R(`**Fun fact about ${FIRST}:** ${list[ownerFactAt]}`, [{ label: 'Another one', reply: hOwnerFact }, CHIP.about, CHIP.projects], [], 'happy');
+    return R(`**Fun fact about ${FIRST}:** ${list[ownerFactAt]}`, [{ label: 'Another one', reply: hOwnerFact }, CHIP.about, CHIP.projects], [], 'pride');
   }
 
   // Mini games. While one runs, answers that fit it are moves; anything else is answered as usual.
   let game = null;
   const gameMenuChips = () => [sayChip('🪨 Rock paper scissors', 'Play rock paper scissors'), sayChip('🔢 Guess the number', 'Play guess the number'),
     sayChip('🧠 Trivia', 'Play trivia'), sayChip('🪙 Flip a coin'), sayChip('🎲 Roll a die'), sayChip('🎱 Magic 8-ball', 'Magic 8 ball')];
-  const hGames = () => R("Let's play! 🎮 Pick a game:", gameMenuChips(), [], 'excited');
+  const hGames = () => R("Let's play! 🎮 Pick a game:", gameMenuChips(), [], 'excitement');
   const otherGames = () => sayChip('Other games', "Let's play a game");
 
   const RPS = { rock: ['🪨', 'Rock'], paper: ['📄', 'Paper'], scissors: ['✂️', 'Scissors'] };
@@ -481,16 +591,16 @@
   function startRps() {
     game = { kind: 'rps', you: 0, me: 0 };
     ctx.last = { kind: 'game', start: startRps };
-    return R('Rock, paper, scissors — **shoot!** Pick one 👇', rpsChips(), [], 'excited');
+    return R('Rock, paper, scissors — **shoot!** Pick one 👇', rpsChips(), [], 'eagerness');
   }
   function rpsMove(raw) {
     const said = ['rock', 'paper', 'scissors'].filter((k) => ({ rock: /\b(rock|bato|stone)\b/, paper: /\b(paper|papel)\b/, scissors: /\b(scissors?|gunting)\b/ })[k].test(raw));
     if (said.length !== 1) return null;                    // "rock paper scissors" = asking for the game, not a move
     const you = said[0], mine = pick(Object.keys(RPS));
     let line, mood;
-    if (you === mine) { line = "It's a **tie**! Great minds… 🤝"; mood = 'thinking'; }
-    else if (BEATS[you] === mine) { game.you++; line = `${RPS[you][1]} beats ${RPS[mine][1].toLowerCase()} — **you win** this round! 😮`; mood = 'surprised'; }
-    else { game.me++; line = `${RPS[mine][1]} beats ${RPS[you][1].toLowerCase()} — **I win!** 😎`; mood = 'cool'; }
+    if (you === mine) { line = "It's a **tie**! Great minds… 🤝"; mood = 'amused disbelief'; }
+    else if (BEATS[you] === mine) { game.you++; line = `${RPS[you][1]} beats ${RPS[mine][1].toLowerCase()} — **you win** this round! 😮`; mood = 'astonishment'; }
+    else { game.me++; line = `${RPS[mine][1]} beats ${RPS[you][1].toLowerCase()} — **I win!** 😎`; mood = 'cheekiness'; }
     return R(`I picked ${RPS[mine][0]} **${RPS[mine][1]}**… ${line}\nScore: you **${game.you}** – me **${game.me}**`, rpsChips(), [], mood);
   }
 
@@ -500,28 +610,28 @@
   function startGuess() {
     game = { kind: 'guess', n: 1 + Math.floor(Math.random() * 20), tries: 0 };
     ctx.last = { kind: 'game', start: startGuess };
-    return R("I'm thinking of a number from **1 to 20**… 🤔 Take a guess!", [giveUpChip()], [], 'thinking');
+    return R("I'm thinking of a number from **1 to 20**… 🤔 Take a guess!", [giveUpChip()], [], 'mischief');
   }
   function guessMove(raw) {
     if (/\b(give up|i give up|tell me|reveal|what is it|what was it|i quit)\b/.test(raw)) {
       const n = game.n;
       game = null;
-      return R(`It was **${n}**! 😄 Want to try again?`, [sayChip('Play again', 'Play guess the number'), otherGames()], [], 'wink');
+      return R(`It was **${n}**! 😄 Want to try again?`, [sayChip('Play again', 'Play guess the number'), otherGames()], [], 'cheekiness');
     }
     const digits = raw.match(/\b(\d{1,3})\b/);
     const word = raw.split(' ').length <= 3 ? raw.split(' ').map((w) => NUMBER_WORDS.indexOf(w)).find((i) => i >= 0) : undefined;
     const g = digits ? Number(digits[1]) : word;
     if (g === undefined) return null;                      // not a guess: answer it normally
-    if (g < 1 || g > 20) return R('Between **1 and 20**, please! 🙂', [giveUpChip()], [], 'confused');
+    if (g < 1 || g > 20) return R('Between **1 and 20**, please! 🙂', [giveUpChip()], [], 'confusion');
     game.tries++;
     if (g === game.n) {
       const t = game.tries;
       game = null;
       return R(`🎉 **Yes — it was ${g}!** You got it in **${t} ${t === 1 ? 'try' : 'tries'}**${t <= 3 ? '. Are you a mind reader?! 🤯' : '.'}`,
-        [sayChip('Play again', 'Play guess the number'), otherGames(), CHIP.projects], [], 'excited');
+        [sayChip('Play again', 'Play guess the number'), otherGames(), CHIP.projects], [], 'elation');
     }
     const close = Math.abs(g - game.n) <= 2;
-    return R(`${g < game.n ? 'Higher! ⬆️' : 'Lower! ⬇️'}${close ? " You're so close! 🔥" : ''}`, [giveUpChip()], [], close ? 'excited' : 'thinking');
+    return R(`${g < game.n ? 'Higher! ⬆️' : 'Lower! ⬇️'}${close ? " You're so close! 🔥" : ''}`, [giveUpChip()], [], close ? 'anticipation' : 'curiosity');
   }
 
   // [question, options, index of the right answer]
@@ -553,7 +663,7 @@
     for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
     game = { kind: 'trivia', qs: order.slice(0, 5), i: 0, score: 0 };
     ctx.last = { kind: 'game', start: startTrivia };
-    return R(`Trivia time! 🧠 Five quick questions.\n${triviaAsk()}`, triviaChips(), [], 'excited');
+    return R(`Trivia time! 🧠 Five quick questions.\n${triviaAsk()}`, triviaChips(), [], 'enthusiasm');
   }
   function triviaMove(raw) {
     const [, opts, answer] = TRIVIA[game.qs[game.i]];
@@ -565,40 +675,41 @@
     if (right) game.score++;
     const verdict = right ? pick(['✅ **Correct!**', '✅ **Yes!** Nice one.', '✅ **Spot on!**']) : `❌ Not quite — it's **${LETTERS[answer]}) ${opts[answer]}**.`;
     game.i++;
-    if (game.i < game.qs.length) return R(`${verdict}\n${triviaAsk()}`, triviaChips(), [], right ? 'excited' : 'sad');
+    if (game.i < game.qs.length) return R(`${verdict}\n${triviaAsk()}`, triviaChips(), [], right ? 'delight' : 'sympathy');
     const s = game.score, n = game.qs.length;
     game = null;
     return R(`${verdict}\nThat's the quiz! You scored **${s}/${n}** ${s === n ? '🏆 Perfect!' : s >= 3 ? '🎉' : '— good try! 💪'}`,
-      [sayChip('Play again', 'Play trivia'), otherGames(), CHIP.projects], [], s >= 3 ? 'excited' : 'wink');
+      [sayChip('Play again', 'Play trivia'), otherGames(), CHIP.projects], [], s === n ? 'triumph' : s >= 3 ? 'excitement' : 'encouragement');
   }
 
   const EIGHT_BALL = ['It is certain. ✨', 'Without a doubt. 😎', 'Yes — definitely! 👍', 'Most likely. 🙂', 'Signs point to yes. 👉', 'Outlook good. 🌤️',
     'Reply hazy… try again. 🌫️', 'Ask again later. ⏳', 'Better not tell you now. 🤐', 'Cannot predict now. 🔮', "Don't count on it. 🙅", 'Very doubtful. 🤨'];
-  function start8Ball() {
+  function start8Ball(q) {
     game = { kind: '8ball' };
     ctx.last = { kind: 'game', start: start8Ball };
-    return R('🎱 Ask me any **yes-or-no** question…', [], [], 'thinking');
+    const asked = q && q.raw ? q.raw.replace(/^.*?\b(?:8 ?ball|eight ball|magic ball)\b\s*/, '') : '';   // "magic 8 ball, will I pass?" → shake it now
+    return (asked && eightBallMove(asked, asked)) || R('🎱 Ask me any **yes-or-no** question…', [], [], 'mock seriousness');
   }
   function eightBallMove(raw, text) {
     if (!/\?\s*$/.test(String(text)) && !/^(will|should|shall|is|am|are|was|do|does|did|can|could|would|may|might|have|has)\b/.test(raw)) return null;
     game = null;                                           // one answer per shake: later questions are answered normally
     const i = Math.floor(Math.random() * EIGHT_BALL.length);   // yes … maybe … no: his face follows the answer
-    return R(`🎱 (shake, shake…) **${EIGHT_BALL[i]}**`, [sayChip('Ask another 🎱', 'Magic 8 ball'), otherGames()], [], i < 6 ? 'excited' : i < 10 ? 'thinking' : 'sad');
+    return R(`🎱 (shake, shake…) **${EIGHT_BALL[i]}**`, [sayChip('Ask another 🎱', 'Magic 8 ball'), otherGames()], [], i < 6 ? 'excitement' : i < 10 ? 'mock seriousness' : 'awkwardness');
   }
   // Said something that isn't a move (and isn't anything else either): remind them what we're playing
   function gameHint() {
     if (!game) return null;
     const stop = sayChip('Stop playing', 'stop');
-    if (game.kind === 'rps') return R('We\'re mid-game! Pick **rock**, **paper** or **scissors** 👇 (or say “stop”)', rpsChips(), [], 'thinking');
-    if (game.kind === 'guess') return R('Still guessing! Pick a number from **1 to 20** 🔢 (or say “give up”)', [giveUpChip(), stop], [], 'thinking');
-    if (game.kind === 'trivia') return R(`Answer with **A**, **B** or **C** 👇\n${triviaAsk()}`, triviaChips(), [], 'thinking');
-    if (game.kind === '8ball') return R('🎱 Ask me a **yes-or-no** question — like “Will it rain tomorrow?”', [stop], [], 'thinking');
+    if (game.kind === 'rps') return R('We\'re mid-game! Pick **rock**, **paper** or **scissors** 👇 (or say “stop”)', rpsChips(), [], 'patience');
+    if (game.kind === 'guess') return R('Still guessing! Pick a number from **1 to 20** 🔢 (or say “give up”)', [giveUpChip(), stop], [], 'patience');
+    if (game.kind === 'trivia') return R(`Answer with **A**, **B** or **C** 👇\n${triviaAsk()}`, triviaChips(), [], 'patience');
+    if (game.kind === '8ball') return R('🎱 Ask me a **yes-or-no** question — like “Will it rain tomorrow?”', [stop], [], 'patience');
     return null;
   }
 
   function hCoin() {
     ctx.last = { kind: 'game', start: hCoin };
-    return R(`🪙 Flipping… **${pick(['Heads', 'Tails'])}!**`, [sayChip('Flip again', 'Flip a coin'), sayChip('🎲 Roll a die'), otherGames()], [], 'excited');
+    return R(`🪙 Flipping… **${pick(['Heads', 'Tails'])}!**`, [sayChip('Flip again', 'Flip a coin'), sayChip('🎲 Roll a die'), otherGames()], [], 'anticipation');
   }
   function hDice(raw) {
     const two = /\b(2|two|pair of)\b/.test(raw);
@@ -606,7 +717,7 @@
     const a = roll(), b = roll();
     ctx.last = { kind: 'game', start: () => hDice(raw) };
     return R(two ? `🎲🎲 You rolled **${a}** and **${b}** — that's **${a + b}**!` : `🎲 You rolled a **${a}**!`,
-      [sayChip('Roll again', two ? 'Roll two dice' : 'Roll a die'), sayChip('🪙 Flip a coin'), otherGames()], [], a === 6 || (two && a === b) ? 'excited' : 'happy');
+      [sayChip('Roll again', two ? 'Roll two dice' : 'Roll a die'), sayChip('🪙 Flip a coin'), otherGames()], [], a === 6 || (two && a === b) ? 'elation' : 'happiness');
   }
 
   const STOP_GAME = /^(stop|quit|exit|end|enough|cancel|no more|stop playing|end game|end the game|quit game|stop the game|i m done|im done|i am done|done)( please| thanks| thank you| po)?$/;
@@ -616,7 +727,7 @@
       game = null;
       const extra = g.kind === 'rps' ? ` Final score: you **${g.you}** – me **${g.me}**.` : g.kind === 'guess' ? ` (It was **${g.n}**, by the way!)`
         : g.kind === 'trivia' && g.i ? ` You got **${g.score}/${g.i}** right.` : '';
-      return R(`Game over! 🏁${extra} What next?`, [otherGames(), CHIP.projects, CHIP.skills, CHIP.contact], [], 'wink');
+      return R(`Game over! 🏁${extra} What next?`, [otherGames(), CHIP.projects, CHIP.skills, CHIP.contact], [], 'contentment');
     }
     if (/\bplay\b|\bgames?\b|\btrivia\b|\bquiz\b/.test(raw)) return null;   // asking for a (new) game
     if (game.kind === 'rps') return rpsMove(raw);
@@ -629,43 +740,146 @@
   /* ---------- Ezeekiel's own tricks and small talk (his body moves through { do: 'ez' } actions) ---------- */
   const EZ = (act, extra) => Object.assign({ do: 'ez', act }, extra);
   const tap = isTouch ? 'tap' : 'click';
-  const hDance = () => R(pick(['💃 Watch this!', '🕺 Let me show you my moves!', '🎶 Dance break!']), [{ label: 'Again! 🎵', reply: hDance }, sayChip('Do a flip'), funChip()], [EZ('dance')], 'excited');
-  const hFlip = () => R(pick(['Hup! 🤸', 'Watch this — backflip! 🤸', 'Wheee! 🌀']), [{ label: 'Again!', reply: hFlip }, sayChip('Dance!', 'Dance'), CHIP.projects], [EZ('flip')], 'excited');
-  const hJump = () => R(pick(['Boing! 🐸', 'Hop hop! 🐰']), [{ label: 'Higher!', reply: hJump }, sayChip('Dance!', 'Dance')], [EZ('jump')], 'happy');
-  const hComeHere = () => R(pick(['Coming! 🏃', "I'm right here! 👋"]), mainChips(), [EZ('home')], 'happy');
-  const hHide = () => R(`Okay, I'll hide… 🙈 I'll be peeking from the side — ${tap} me when you need me!`, [], [{ do: 'close' }, EZ('peek')], 'wink');
+  const hDance = () => R(pick(['💃 Watch this!', '🕺 Let me show you my moves!', '🎶 Dance break!']), [{ label: 'Again! 🎵', reply: hDance }, sayChip('🎤 Sing!', 'Sing a song'), sayChip('Do a flip'), funChip()], [EZ('dance')], 'excitement');
+  const hFlip = () => R(pick(['Hup! 🤸', 'Watch this — backflip! 🤸', 'Wheee! 🌀']), [{ label: 'Again!', reply: hFlip }, sayChip('Dance!', 'Dance'), CHIP.projects], [EZ('flip')], 'whimsy');
+  const hJump = () => R(pick(['Boing! 🐸', 'Hop hop! 🐰']), [{ label: 'Higher!', reply: hJump }, sayChip('Dance!', 'Dance')], [EZ('jump')], 'delight');
+  const hComeHere = () => R(pick(['Coming! 🏃', "I'm right here! 👋"]), mainChips(), [EZ('home')], 'happiness');
+  const hHide = () => R(`Okay, I'll hide… 🙈 I'll be peeking from the side — ${tap} me when you need me!`, [], [{ do: 'close' }, EZ('peek')], 'mischief');
   const hSleep = () => R(pick(['Yaaawn… 😴 Wake me if you need anything.', 'Nap time! 😴 Zzz…']), [sayChip('Wake up!', 'Wake up')], [EZ('sleep')], 'sleepy');
-  const hWake = () => R(pick(["I'm up! I'm up! 😳", 'Huh? Oh — hi there! 👋']), mainChips(), [EZ('wake')], 'surprised');
-  const hEmotions = () => R("Here are all my faces — watch me! 👀", [sayChip('Dance!', 'Dance'), funChip()], [EZ('moods')], 'excited');
-  const FACE_WORDS = { happy: 'happy', smile: 'happy', sad: 'sad', cry: 'sad', crying: 'sad', cool: 'cool', surprised: 'surprised', shocked: 'surprised',
-    sleepy: 'sleepy', tired: 'sleepy', confused: 'confused', dizzy: 'dizzy', love: 'love', loving: 'love', excited: 'excited', wink: 'wink',
-    winking: 'wink', laugh: 'laugh', laughing: 'laugh', thinking: 'thinking', neutral: 'neutral', normal: 'neutral', angry: 'cool', mad: 'cool' };
-  const FACE_EMOJI = { happy: '😄', sad: '😢', cool: '😎', surprised: '😮', sleepy: '😴', confused: '😕', dizzy: '😵', love: '😍',
-    excited: '🤩', wink: '😉', laugh: '😆', thinking: '🤔', neutral: '🙂' };
-  function hFace(raw) {
-    const w = raw.split(' ').find((x) => FACE_WORDS[x]);
-    const mood = FACE_WORDS[w] || 'happy';
-    const text = /angry|mad/.test(w) ? "I don't really do angry… how about cool? 😎" : `${pick(['Like this?', 'How about this one?', 'Ta-da!'])} ${FACE_EMOJI[mood]}`;
-    return R(text, [sayChip('Show me all your faces'), funChip()], [EZ('mood', { mood })], mood);
+
+  // Broom tricks: he flies off and does one (on phones the chat folds away so you can watch). `staged`: the trick
+  // itself is the answer, so it isn't repeated in his speech bubble (that would call him straight back).
+  const TRICK_LINES = { loop: 'Loop-de-loop, coming up! 🎢', zoom: 'Zoom zoom! 💨', sweep: 'Time to tidy up! 🧹', heart: 'Watch the sky! 💚',
+    spin: 'Round and round… 🌀', sneeze: 'Ah… ah… 🤧', firefly: 'Ooh — a firefly! ✨', surf: "Surf's up! 🏄", hello: 'Hiii! 👋', peekaboo: 'Now you see me… 🙈' };
+  function trickName(raw) {
+    const has = (re) => re.test(raw);
+    return has(/\bloop/) ? 'loop' : has(/\bzoom\b/) ? 'zoom' : has(/\b(sweep|clean|tidy)\b/) ? 'sweep' : has(/\bheart\b/) ? 'heart'
+      : has(/\bspin\b/) ? 'spin' : has(/\b(sneeze|achoo|choo)\b/) ? 'sneeze' : has(/\b(firefly|fireflies|bug|butterfly)\b/) ? 'firefly'
+        : has(/\b(surf|surfing|stunt)\b/) ? 'surf' : has(/\b(wave|hi|hello)\b/) ? 'hello' : has(/\bpeekaboo\b/) ? 'peekaboo' : has(/\bbroom\b/) ? 'zoom' : '';
   }
-  const hColor = () => R('Mint green, obviously — just look at me! 💚', [sayChip('Fun fact'), CHIP.projects], [], 'happy');
-  const hFood = () => R('Cookies! 🍪 …the browser kind, obviously. 😄', [sayChip('Tell me a joke'), CHIP.projects], [], 'wink');
-  const hSing = () => R("🎵 Do, re, mi, fa, so-lution… 🎶\nOkay — I'm better at code than at singing. 😅", [sayChip('Dance!', 'Dance'), sayChip('Tell me a joke')], [EZ('dance')], 'excited');
+  function hTrick(name) {
+    if (reduceMotion) return R('Your device asks for less motion, so my broom stays parked. 🧹 I can still make faces — try “look proud”!', [sayChip('Look proud'), funChip()], [], 'awkwardness');
+    const n = TRICK_LINES[name] ? name : '';
+    return Object.assign(R(n ? TRICK_LINES[n] : pick(['Watch this! 🧹✨', 'Hold my broom… 🧹', 'Okay — eyes on me! 👀']),
+      [{ label: 'Another trick! 🧹', reply: () => hTrick() }, sayChip('Party mode 🌈', 'Party mode'), sayChip('Stay still', 'Stay still')],
+      [EZ('trick', { name: n })], 'excitement'), { staged: true });
+  }
+  const STILL_KEY = 'portfolio-chat-still';
+  const hStill = () => Object.assign(R("Okay — I'll stay put in my corner. 🧹 No tricks unless you ask; say “fly around” when you miss them!",
+    [sayChip('Do a trick 🧹', 'Do a trick'), CHIP.projects], [EZ('still')], 'contentment'), { brief: true });
+  function hFlyOn() {
+    if (reduceMotion) return hTrick();
+    return Object.assign(R(flyOn ? "I'm already zooming around now and then — here's one more! 🧹✨" : "Wheee! 🧹✨ I'll fly around and do tricks now and then.",
+      [sayChip('Stay still', 'Stay still'), sayChip('Party mode 🌈', 'Party mode')], [EZ('fly-on')], 'excitement'), { staged: true });
+  }
+  // "tell me about your broom", "why do you have a broom?"
+  const hBroom = () => R(pick(['My trusty broom! 🧹 I ride it all over the page — loops, zooms, and a little sweeping when things get dusty.',
+    "That's my broom! 🧹 It's how I get around — and how I show off now and then. Loops, zooms, I even draw hearts in the sky."]) +
+    (reduceMotion ? '' : ' Want to see a trick?'), [sayChip('Do a trick 🧹', 'Do a trick'), sayChip('Party mode 🌈', 'Party mode'), sayChip('Stay still', 'Stay still')], [], 'pride');
+  // Colours: "turn blue", "be pink", "change your colour to red"; "party mode" runs through all of them
+  const RECOLOR = /^(?:(?:can|could|would|will) (?:you|u) |please |now )?(?:turn|go|be|get|become|change|switch|make yourself|paint yourself|colou?r yourself|dye yourself)(?: (?:your|ur)(?:self)?)?(?: colou?rs?| skin| body)?(?: to| into| in)? (?:a |an |the |all |bright |more )?([a-z]+(?: [a-z]+)?)(?: colou?r)?(?: (?:please|bro|po|now|again|for me|for a bit|instead))*$/;
+  const COLOR_WORDS = { red: 'red', crimson: 'red', scarlet: 'red', orange: 'orange', yellow: 'sun', sunny: 'sun', gold: 'gold', golden: 'gold', brown: 'gold',
+    green: 'mint', mint: 'mint', 'mint green': 'mint', teal: 'ocean', turquoise: 'ocean', 'dark green': 'ocean', lime: 'lime', 'lime green': 'lime',
+    'light green': 'lime', blue: 'blue', 'light blue': 'sky', sky: 'sky', 'sky blue': 'sky', 'baby blue': 'sky', cyan: 'ice', aqua: 'ice', ice: 'ice', icy: 'ice',
+    white: 'ice', 'dark blue': 'indigo', navy: 'indigo', 'navy blue': 'indigo', indigo: 'indigo', purple: 'violet', violet: 'violet', black: 'violet',
+    lavender: 'lavender', lilac: 'lavender', pink: 'pink', 'hot pink': 'pink', magenta: 'pink', rose: 'pink', peach: 'peach', coral: 'peach', salmon: 'peach',
+    gray: 'gray', grey: 'gray', silver: 'gray' };
+  const HUE_NAME = { mint: 'mint green', sun: 'sunny yellow', orange: 'orange', gold: 'golden', pink: 'pink', peach: 'peach', red: 'red', sky: 'sky blue',
+    blue: 'blue', indigo: 'indigo', violet: 'purple', lavender: 'lavender', ice: 'icy blue', ocean: 'teal', lime: 'lime green', gray: 'silver' };
+  function hRecolor(raw) {
+    const m = raw.match(RECOLOR), w = m ? m[1] : '';
+    const any = /^colou?rs?$/.test(w);                 // "change your colour": any other one
+    const hue = any ? pick(Object.keys(HUE_NAME).filter((h) => h !== hueNow && h !== 'gray')) : COLOR_WORDS[w];
+    if (!hue) return null;                             // "be happy", "turn around": not a colour
+    const name = HUE_NAME[hue];
+    const text = w === 'black' ? "Black? I'd vanish into this dark page! 🫥 Purple is close — how's this?"
+      : w === 'white' ? 'Pale as a snowflake! ❄️' : w === 'brown' ? 'Broomstick brown? Golden is close enough! 🧹'
+        : pick([`Ta-da! I'm **${name}** now! 🎨`, `One **${name}** ${BOT_NAME}, coming right up! 🎨`, `How do I look in **${name}**? 😄`]);
+    return R(`${text} I'll keep it for a minute — then my mood picks my colour again.`,
+      [sayChip('Party mode 🌈', 'Party mode'), sayChip('Another colour', 'Change your colour'), sayChip('Back to normal', 'Your normal colour')],
+      [EZ('hue', { hue })], 'delight');
+  }
+  const hParty = () => R(pick(['Party mode! 🌈🎉 Every colour I\'ve got!', 'Rainbow time! 🌈✨']), [sayChip('Again! 🌈', 'Party mode'), sayChip('Do a trick 🧹', 'Do a trick')], [EZ('party')], 'elation');
+  const hUncolor = () => R('Back to my usual minty self! 💚 (My mood still tints me, of course.)', [sayChip('Party mode 🌈', 'Party mode'), funChip()], [EZ('hue', { hue: '' })], 'contentment');
+  const hWake = () => R(pick(["I'm up! I'm up! 😳", 'Huh? Oh — hi there! 👋']), mainChips(), [EZ('wake')], 'surprise');
+  // All his faces, as a little gallery in the chat: tap one and he makes it
+  const hEmotions = () => Object.assign(R(`Here's everything I can feel — ${tap} a face and I'll make it! 👀`,
+    [sayChip('How do you feel?', 'How are you feeling?'), sayChip('Dance!', 'Dance'), funChip()], [EZ('moods')], 'excitement'), { gallery: true });
+
+  // "make a sad face", "be scared", "look proud", "act embarrassed", "show me nostalgia"
+  const FEEL_ALIASES = { smile: 'happiness', smiling: 'happiness', glad: 'happiness', joy: 'happiness', joyful: 'happiness', crying: 'cry',
+    mad: 'anger', upset: 'frustration', afraid: 'fear', scary: 'fear', shy: 'shyness', blush: 'embarrassment', blushing: 'embarrassment',
+    bored: 'boredom', tired: 'sleepiness', laughing: 'laugh', winking: 'wink', loving: 'affection', normal: 'neutral', serious: 'mock seriousness',
+    sorry: 'remorse', evil: 'mischief', smug: 'smugness', nerdy: 'serious', thoughtful: 'thinking', hurt: 'sadness', lonely: 'loneliness',
+    grumpy: 'grumpiness', brave: 'courage', thankful: 'gratitude', inlove: 'love', 'in love': 'love', scared: 'fear', shocked: 'astonishment',
+    hungry: 'hunger', yawning: 'drowsiness', kissy: 'sweetness', whistling: 'innocence', sulking: 'sulkiness', pouting: 'sulkiness',
+    'star struck': 'starstruck', panicked: 'panic', energetic: 'energy', focused: 'focus', sneezy: 'sneeze', sneezing: 'sneeze' };
+  let FEEL_INDEX = null;                         // [phrase, emotion], longest phrase first (built on first use)
+  function findFeeling(raw) {
+    if (!FEEL_INDEX) {
+      const m = new Map();
+      const add = (k, v) => { k = normalize(k); if (k && !m.has(k)) m.set(k, v); };
+      Object.keys(FEEL_ALIASES).forEach((k) => add(k, FEEL_ALIASES[k]));
+      Object.keys(EMOTIONS).forEach((k) => { add(k, k); add(EMOTIONS[k][3], k); });
+      MOODS.forEach((f) => add(f, f));
+      FEEL_INDEX = Array.from(m.entries()).sort((a, b) => b[0].length - a[0].length);
+    }
+    const s = ' ' + raw + ' ';
+    const hit = FEEL_INDEX.find(([k]) => s.includes(' ' + k + ' '));
+    return hit ? hit[1] : null;
+  }
+  function hFace(raw) {
+    const feel = findFeeling(raw);
+    if (!feel) return null;                      // "look around", "be quiet": not a face
+    return R(`${pick(['Like this?', 'How about this?', 'Ta-da!', 'Here you go —'])} **${feelLabel(feel)}** ${FACE_EMOJI[faceOf(feel)] || ''}`,
+      [sayChip('Show me all your faces'), sayChip('How do you feel?', 'How are you feeling?'), funChip()], [], feel);
+  }
+  const FEEL_LINES = [
+    ['delight', "Delighted! 😄 Someone's actually talking to me — best part of my day."],
+    ['curiosity', "Curious! 👀 I keep wondering what you'll ask next."],
+    ['mischief', 'A tiny bit mischievous… 😏 I might go hide in a corner later.'],
+    ['calmness', 'Calm and floaty. 😌 Just bobbing along in my corner.'],
+    ['happy nostalgia', 'A little nostalgic 📼 — I remember when this page was just a blank screen.'],
+    ['anticipation', "Excited! I've got a whole tour ready for you, whenever you want it. 🧭"],
+    ['gratitude', 'Grateful you stopped by! 💚'],
+    ['playfulness', 'Playful! 🧹 I might take my broom out for a spin in a minute.']
+  ];
+  function hFeel() {
+    const [feel, line] = pick(FEEL_LINES);
+    return withAsk(R(line, [CHIP.tour, funChip()], [], feel), 'I can show over a hundred feelings, by the way — and my colour changes with them. Want to see?', hEmotions, '👀 Show me');
+  }
+  const hColor = () => R("Depends on my mood! 🎨 Mint green when I'm calm, sunny yellow when I'm happy, red when I'm grumpy, blue when I'm sad and pink when I'm in love. Want to pick one for me?",
+    [sayChip('Turn blue 💙', 'Turn blue'), sayChip('Party mode 🌈', 'Party mode'), sayChip('Do a trick 🧹', 'Do a trick')], [], 'cheekiness');
+  const hFood = () => R('Cookies! 🍪 …the browser kind, obviously. 😄', [sayChip('Tell me a joke'), CHIP.projects], [], 'silliness');
+  // He sings one of his own little songs (SONGS, further down): a different one each time. `staged`: the song is the show,
+  // so his bubble doesn't repeat this line (it would stop the song)
+  const SING_RE = /\b(sing|sings|singing|song|songs|serenade|karaoke|kanta|kantahan|kumanta|awit|umawit)\b/;   // (on normalized text)
+  let songAt = -1;
+  function hSing(which) {
+    songAt = which >= 0 ? which % SONGS.length : songAt < 0 ? Math.floor(Math.random() * SONGS.length) : (songAt + 1) % SONGS.length;
+    const s = SONGS[songAt];
+    return Object.assign(R(pick([`🎤 *Ahem…* This one's called **“${s.title}”** ${s.emoji}`, `🎶 A little song I wrote — **“${s.title}”** ${s.emoji}`,
+      `🎤 Okay, okay… here's **“${s.title}”**! ${s.emoji}`]),
+    [{ label: '🎵 Another song', reply: () => hSing(), sing: true }, sayChip('💃 Dance!', 'Dance'), funChip()], [EZ('sing', { song: songAt })], 'excitement'), { staged: true });
+  }
   const STORIES = [
     'Once upon a time, a little round guide lived in the corner of a portfolio. Every day, visitors came by, and every day he showed them something new… until one visitor asked him for a story. So he told one. **The end.** 📖',
     'A tiny bug crept into a codebase. Nobody noticed it for weeks — until the night before a demo. A brave developer found it, fixed it, and wrote a test so it could never come back. 🐛➡️✅ **The end.**',
     'Once, a pixel wanted to be a whole picture. So it called its friends… and together they became this page. 🟩🟩🟩 **The end.**'
   ];
-  const hStory = () => R(pick(STORIES), [sayChip('Another story', 'Tell me a story'), sayChip('Tell me a joke'), sayChip('Fun fact')], [], 'happy');
-  const hLove = () => R(`Aww! 💚 That made my day. ${FIRST} would love to hear from you too${EMAIL ? ` — **${EMAIL}**` : ''}!`, [emailChip(), CHIP.projects], [EZ('love')], 'love');
-  const hInsult = () => R("Ouch… 😢 I'm still learning. Tell me what you were looking for and I'll do my best!", [CHIP.help, CHIP.projects, CHIP.contact], [], 'sad');
-  const hMaker = () => R(`${FIRST} made me, as part of this portfolio. 🛠️ I'm plain JavaScript living in your browser — no AI service, nothing is sent anywhere.`, [CHIP.built, CHIP.about], [], 'happy');
-  const hDoing = () => R(pick(['Just floating around, keeping an eye on your cursor. 👀', 'Hanging out in my corner, waiting for questions! 🙂']), mainChips(), [], 'happy');
-  const hWhereAreYou = () => R(`Right here! 👋 You can drag me around the screen if you like.`, mainChips(), [EZ('wave')], 'happy');
+  const hStory = () => R(pick(STORIES), [sayChip('Another story', 'Tell me a story'), sayChip('Tell me a joke'), sayChip('Fun fact')], [], 'wonder');
+  const hLove = () => R(`Aww! 💚 That made my day. ${FIRST} would love to hear from you too${EMAIL ? ` — **${EMAIL}**` : ''}!`, [emailChip(), CHIP.projects], [EZ('love')], 'affection');
+  const hInsult = () => R("Ouch… 😢 I'm still learning. Tell me what you were looking for and I'll do my best!", [CHIP.help, CHIP.projects, CHIP.contact], [], 'sadness');
+  const hMaker = () => R(`${FIRST} made me, as part of this portfolio. 🛠️ ` + (AI_ON
+    ? 'For open questions I think with ChatGPT (OpenAI); moving around, my faces and the games are plain JavaScript in your browser.'
+    : "I'm plain JavaScript living in your browser — no AI service, nothing is sent anywhere."), [CHIP.built, CHIP.about], [], 'pride');
+  const hDoing = () => R(pick(['Just floating around, keeping an eye on your cursor. 👀', 'Hanging out in my corner, waiting for questions! 🙂',
+    'Polishing my broom. 🧹 Want to see a trick?']), mainChips(), [], 'contentment');
+  const hWhereAreYou = () => R(`Right here! 👋 You can drag me around the screen if you like.`, mainChips(), [EZ('wave')], 'happiness');
   const hDoYouSleep = () => R('Only when you leave me alone for a bit… 😴 Stay still for a while and see!', mainChips(), [], 'sleepy');
   const hAge = () => R(`Me? I'm brand new — I was born together with this portfolio! 🐣\nIf you meant ${FIRST}, that's not something the site covers${EMAIL ? ` — but feel free to ask at **${EMAIL}**` : ''}.`,
-    [emailChip(), CHIP.about], [], 'happy');
-  const hTickle = () => R(pick(['Hehehe — stop it! 🤭', 'Ahaha, that tickles! 😆']), [], [EZ('giggle')], 'laugh');
+    [emailChip(), CHIP.about], [], 'cheekiness');
+  const hTickle = () => R(pick(['Hehehe — stop it! 🤭', 'Ahaha, that tickles! 😆']), [], [EZ('giggle')], 'amusement');
 
   function hSection(id) {
     const h = { home: hHome, about: hAbout, skills: hSkills, projects: hProjects, journey: hJourney, credentials: hCreds, contact: hContact }[id];
@@ -674,7 +888,8 @@
 
   function hHome() {
     ctx.last = { kind: 'section', id: 'home' };
-    return R(`🏠 Back to the top — welcome to **${FULL}**'s portfolio.`, mainChips(), [{ do: 'section', id: 'home' }]);
+    return withAsk(R(`🏠 Back to the top — welcome to **${FULL}**'s portfolio.`, [CHIP.projects, CHIP.skills, CHIP.contact], [{ do: 'section', id: 'home' }], 'happiness'),
+      "Want the full tour? I'll do all the flying — you just watch.", () => R(null, [], [{ do: 'tour' }]), '🧭 Yes, show me around');
   }
 
   function hAbout() {
@@ -683,7 +898,8 @@
     let t = `Meet **${FULL}** — ${ROLE}${LOCATION ? ` from ${LOCATION}` : ''}.`;
     if (intro) t += `\nIn ${FIRST}'s words: “${clip(intro, 220)}”`;
     if (STATS.length) t += '\n' + STATS.map((s) => '• ' + statText(s)).join('\n');
-    return R(t, [CHIP.skills, CHIP.projects, CHIP.journey], [{ do: 'section', id: 'about' }]);
+    return withAsk(R(t, [CHIP.projects, CHIP.journey], [{ do: 'section', id: 'about' }], 'fondness'),
+      `Want to see what ${FIRST} can do? I'll fly you over to the skills.`, () => hSkills(), 'Yes, show me the skills');
   }
 
   function hSkills(q) {
@@ -693,42 +909,59 @@
     if (!top.length) return R('No skills are listed yet.', mainChips(), [{ do: 'section', id: 'skills' }]);
     const groups = Array.from(groupMap().keys());
     const groupChips = groups.slice(0, 3).map((g) => sayChip(g, `${g} skills`));
+    const seeProjects = (r, text) => withAsk(r, text || `Curious where these skills come to life? I can show you the projects.`, () => hProjects(), 'Yes, show me the projects');
     if (/\b(best|top|strongest|strength|main|favorite|favourite|strong)\b/.test(q.raw)) {
-      return R(`${FIRST}'s strongest skills:\n${top.map((s) => `• **${s.name}** — ${s.level}%`).join('\n')}`,
-        groupChips.concat(CHIP.projects), [{ do: 'skill', name: top[0].name }]);
+      return seeProjects(R(`${FIRST}'s strongest skills:\n${top.map((s) => `• ${starred(s)}**${s.name}**`).join('\n')}`,
+        groupChips, [{ do: 'skill', name: top[0].name }], 'pride'), 'Want to see them in action? I can show you the projects.');
     }
-    return R(`${FIRST} works with **${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools** across ${joinList(groups)}.\n` +
-      `Top of the list: ${joinList(top.map((s) => `**${s.name}** (${s.level}%)`))}.\nAsk me about any of them — or drag the globe to spin it.`,
-      groupChips.concat(CHIP.projects), [{ do: 'section', id: 'skills' }, { do: 'globe' }]);
+    return seeProjects(R(`${FIRST} works with **${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools** across ${joinList(groups)}.\n` +
+      `Top of the list: ${joinList(top.map((s) => `**${s.name}**`))}.\nAsk me about any of them — or drag the globe to spin it.`,
+      groupChips, [{ do: 'section', id: 'skills' }, { do: 'globe' }], 'confidence'));
   }
 
-  const levelWord = (n) => (n >= 85 ? 'one of the strongest' : n >= 70 ? 'confident' : n >= 55 ? 'comfortable and growing' : 'still learning');
+  // A skill's level in words: core (85+), confident (70+), comfortable (55+), still learning; no level: just listed
+  function levelLine(s) {
+    const n = Number(s.level) || 0;
+    if (isCore(s)) return `⭐ **${s.name}** is one of ${FIRST}'s core skills.`;
+    if (n >= 70) return `**${s.name}**: ${FIRST} is confident with it.`;
+    if (n >= 55) return `**${s.name}**: ${FIRST} is comfortable with it and still growing.`;
+    if (n > 0) return `**${s.name}**: ${FIRST} is still learning it.`;
+    return `**${s.name}** is on ${FIRST}'s skill list.`;
+  }
+  const projectsUsing = (s) => PROJECTS.map((_, i) => i).filter((i) => PROJECTS[i] && (PROJECTS[i].tags || []).some((t) => keyOf(t) === keyOf(s.name)));
   function hSkill(idxs, q) {
     q = q || EMPTY;
     const list = idxs.map((i) => SKILLS[i]).filter(Boolean);
-    if ((q.sc.projects || 0) >= 2) return hProjects(q, list[0]);      // "projects that use Python"
+    // "projects that use Python" → those projects. A bare "work" ("can he do office work?") is about
+    // the skill itself, unless a project really uses it ("show me his JavaScript work").
+    const proj = q.sc.projects || 0;
+    if (proj >= 2 && (proj - (q.set.has('work') ? 2 : 0) >= 2 || projectsUsing(list[0]).length)) return hProjects(q, list[0]);
     if (list.length > 1) {
       ctx.last = { kind: 'skills' };
-      return R(list.map((s) => `• **${s.name}** — ${Number(s.level) || 0}% (${s.group || 'Other'})`).join('\n'),
+      return R(list.map((s) => `• ${starred(s)}**${s.name}** (${s.group || 'Other'})`).join('\n'),
         [CHIP.skills, CHIP.projects], [{ do: 'skill', name: list[0].name }]);
     }
     const s = list[0], lvl = Number(s.level) || 0;
-    const used = PROJECTS.filter((p) => p && (p.tags || []).some((t) => keyOf(t) === keyOf(s.name))).map((p) => `**${p.title}**`);
+    const usedIn = projectsUsing(s);
+    const used = usedIn.map((i) => `**${PROJECTS[i].title}**`);
     const peers = SKILLS.filter((x) => x && x !== s && x.name && (x.group || '') === (s.group || '')).map((x) => x.name).slice(0, 4);
-    let t = `**${s.name}**: ${lvl}% — ${levelWord(lvl)}.`;
+    let t = levelLine(s);
     if (used.length) t += `\nUsed in ${joinList(used)}.`;
     if (peers.length) t += `\nAlso in ${s.group || 'this group'}: ${joinList(peers)}.`;
     ctx.last = { kind: 'skill' };
-    return R(t, [sayChip('Strongest skills', 'What are the best skills?'), used.length ? CHIP.projects : null, CHIP.contact],
-      [{ do: 'skill', name: s.name }]);
+    const r = R(t, [sayChip('Strongest skills', 'What are the best skills?'), CHIP.contact], [{ do: 'skill', name: s.name }], lvl >= 80 ? 'pride' : lvl >= 60 ? 'confidence' : 'determination');
+    if (usedIn.length) return withAsk(r, `Want to see **${PROJECTS[usedIn[0]].title}**, where ${s.name} is put to work?`, () => hProject(usedIn[0]), 'Yes, show me');
+    if (s.group && peers.length) return withAsk(r, `Want to see the rest of the ${s.group} skills?`, () => hGroup(s.group), `Show ${s.group}`);
+    return r;
   }
 
   function hGroup(g) {
     const list = (groupMap().get(g) || []).slice().sort((a, b) => (b.level || 0) - (a.level || 0));
     ctx.last = { kind: 'skills' };
-    const others = Array.from(groupMap().keys()).filter((x) => x !== g).slice(0, 3).map((x) => sayChip(x, `${x} skills`));
-    return R(`**${g}**:\n${list.map((s) => `• ${s.name} — ${Number(s.level) || 0}%`).join('\n')}`, others.concat(CHIP.projects),
-      [{ do: 'group', name: g }]);
+    const others = Array.from(groupMap().keys()).filter((x) => x !== g).slice(0, 2).map((x) => sayChip(x, `${x} skills`));
+    return withAsk(R(`**${g}**:\n${list.map((s) => `• ${starred(s)}${s.name}`).join('\n')}${list.some(isCore) ? '\n⭐ = core skill' : ''}`,
+      others, [{ do: 'group', name: g }], 'enthusiasm'),
+      'Want to see the projects these skills went into?', () => hProjects(), 'Yes, show me the projects');
   }
 
   function hTech(name) {
@@ -741,7 +974,9 @@
   function hProjects(q, skill, only) {
     q = q || EMPTY;
     const real = PROJECTS.map((p, i) => i).filter((i) => PROJECTS[i] && PROJECTS[i].title);
-    if (!real.length) return R('No projects are listed yet — check back soon!', mainChips(), [{ do: 'section', id: 'projects' }]);
+    if (!real.length) return R(PROJECTS.length    // numbered slots on the page, waiting to be filled in
+      ? `${FIRST}'s featured projects are on the way 🚧 — the ${plural(PROJECTS.length, 'numbered slot')} on the page ${PROJECTS.length === 1 ? 'is' : 'are'} ready and waiting. Check back soon!`
+      : 'No projects are listed yet — check back soon!', mainChips(), [{ do: 'section', id: 'projects' }], 'anticipation');
     const ord = ordinal(q, PROJECTS.length);
     if (!skill && !only && ord >= 0 && PROJECTS[ord]) return hProject(ord);
     let idx = only || real, head;
@@ -757,8 +992,10 @@
     }
     ctx.last = { kind: 'projects' };
     const lines = idx.slice(0, 6).map((i) => { const p = PROJECTS[i]; return `• **${p.title}**${(p.tags || []).length ? ` — ${p.tags.join(', ')}` : ''}`; });
-    return R(`${head}\n${lines.join('\n')}`, idx.slice(0, 4).map((i) => sayChip(PROJECTS[i].title, `Tell me about ${PROJECTS[i].title}`)),
-      [idx.length === 1 ? { do: 'project', index: idx[0] } : { do: 'section', id: 'projects' }]);
+    const r = R(`${head}\n${lines.join('\n')}`, idx.slice(1, 3).map((i) => sayChip(PROJECTS[i].title, `Tell me about ${PROJECTS[i].title}`)),
+      [idx.length === 1 ? { do: 'project', index: idx[0] } : { do: 'section', id: 'projects' }], 'excitement');
+    if (idx.length === 1) return r;
+    return withAsk(r, 'Should I walk you through them one by one?', () => hProject(idx[0]), "Yes, let's go one by one");
   }
 
   function hProject(i) {
@@ -767,11 +1004,13 @@
     ctx.last = { kind: 'project', i };
     let t = `**${p.title}**${p.description ? ` — ${p.description}` : ''}`;
     if ((p.tags || []).length) t += `\nBuilt with ${joinList(p.tags.map((x) => `**${x}**`))}.`;
-    const next = PROJECTS[i + 1] && PROJECTS[i + 1].title ? { label: 'Next project →', reply: () => hProject(i + 1) } : null;
     let link = null;
     if (p.link && p.link.charAt(0) === '#') { const id = p.link.slice(1); if (byId(id)) link = { label: 'Take me there', reply: () => hSection(id) }; }
     else if (p.link) link = linkChip('View project', p.link);
-    return R(t, [link, next, CHIP.contact], [{ do: 'project', index: i }]);
+    const r = R(t, [link, CHIP.contact], [{ do: 'project', index: i }], pick(['fascination', 'pride', 'enthusiasm']));
+    const next = PROJECTS.findIndex((x, k) => k > i && x && x.title);
+    if (next >= 0) return withAsk(r, `On to the next one — **${PROJECTS[next].title}**?`, () => hProject(next), 'Next project →');
+    return withAsk(r, `That's every project! 🎉 Want to see the journey behind them?`, () => hJourney(), 'Show the journey');
   }
 
   const tlLine = (t) => `• **${t.title}** — ${[t.place, t.year].filter(Boolean).join(', ')}`;
@@ -779,8 +1018,10 @@
     ctx.last = { kind: 'journey' };
     const items = TIMELINE.filter((t) => t && t.title);
     if (!items.length) return R('The timeline is empty for now.', mainChips(), [{ do: 'section', id: 'journey' }]);
-    return R(`${FIRST}'s journey so far:\n${items.map(tlLine).join('\n')}`,
-      [sayChip('Education'), sayChip('Experience', 'Work experience'), CHIP.creds], [{ do: 'section', id: 'journey' }]);
+    const first = TIMELINE.findIndex((t) => t && t.title);
+    return withAsk(R(`${FIRST}'s journey so far:\n${items.map(tlLine).join('\n')}`,
+      [sayChip('Education'), sayChip('Experience', 'Work experience')], [{ do: 'section', id: 'journey' }], 'happy nostalgia'),
+    'Want me to tell the story step by step?', () => hTimeline(first), 'Step by step');
   }
 
   function hTimeline(i) {
@@ -789,8 +1030,10 @@
     ctx.last = { kind: 'timeline', i };
     let s = `**${t.title}**${t.place ? ` · ${t.place}` : ''}${t.year ? ` (${t.year})` : ''}`;
     if (t.description) s += `\n${t.description}`;
-    const next = TIMELINE[i + 1] && TIMELINE[i + 1].title ? { label: 'Next →', reply: () => hTimeline(i + 1) } : null;
-    return R(s, [next, CHIP.journey, CHIP.contact], [{ do: 'timeline', index: i }]);
+    const r = R(s, [CHIP.journey, CHIP.contact], [{ do: 'timeline', index: i }], t.type === 'work' ? 'pride' : 'happy nostalgia');
+    const next = TIMELINE.findIndex((x, k) => k > i && x && x.title);
+    if (next >= 0) return withAsk(r, `Shall we keep going? Next up: **${TIMELINE[next].title}**.`, () => hTimeline(next), 'Next →');
+    return withAsk(r, `That's the journey so far! Want to see the certificates ${FIRST} earned along the way?`, () => hCreds(), 'Show the certificates');
   }
 
   const entriesOf = (work) => TIMELINE.map((t, i) => [t, i]).filter(([t]) => t && t.title && (t.type === 'work') === work);
@@ -799,16 +1042,17 @@
     ctx.last = { kind: 'journey' };
     let s = INFO.Education ? `🎓 Education: **${INFO.Education}**` : '🎓 Education:';
     if (items.length) s += '\n' + items.map(([t]) => tlLine(t)).join('\n');
-    return R(s, [sayChip('Experience', 'Work experience'), CHIP.creds],
-      [items.length ? { do: 'timeline', index: items[0][1] } : { do: 'section', id: 'journey' }]);
+    return withAsk(R(s, [sayChip('Experience', 'Work experience')],
+      [items.length ? { do: 'timeline', index: items[0][1] } : { do: 'section', id: 'journey' }], 'pride'),
+    `Want to see the certificates ${FIRST} has earned?`, () => hCreds(), 'Show the certificates');
   }
   function hExperience() {
     const items = entriesOf(true);
-    if (!items.length) return R(`No work experience is listed yet — ${FIRST} is ${lowerFirst(C.status || 'open to opportunities')}.`, [CHIP.contact, CHIP.journey], [{ do: 'section', id: 'journey' }]);
+    if (!items.length) return R(`No work experience is listed yet — ${FIRST} is ${lowerFirst(C.status || 'open to opportunities')}.`, [CHIP.contact, CHIP.journey], [{ do: 'section', id: 'journey' }], 'hope');
     if (items.length === 1) { const r = hTimeline(items[0][1]); r.text = '💼 ' + r.text; return r; }
     ctx.last = { kind: 'journey' };
-    return R(`💼 Experience:\n${items.map(([t]) => tlLine(t)).join('\n')}`, [sayChip('Education'), CHIP.contact],
-      [{ do: 'timeline', index: items[0][1] }]);
+    return withAsk(R(`💼 Experience:\n${items.map(([t]) => tlLine(t)).join('\n')}`, [sayChip('Education')],
+      [{ do: 'timeline', index: items[0][1] }], 'pride'), `Want to know how to reach ${FIRST}?`, () => hContact(), 'Yes, how?');
   }
 
   function hCreds(q) {
@@ -829,12 +1073,13 @@
     const counts = joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean));
     const shown = filter === 'all' ? `${FIRST} has ${counts}.`
       : n[filter] === 1 ? `Here's ${FIRST}'s ${filter.slice(0, -1)}.` : `Here are ${FIRST}'s ${n[filter]} ${filter}.`;
-    const text = ord >= 0 && list[ord] ? `Opening **${list[ord].title}** 🔎` : `${shown} Click the front card to see it full-size, or drag to browse.`;
-    return R(note + text, [
+    const text = ord >= 0 && list[ord] ? `Opening **${list[ord].title}** 🔎` : `${shown} ${isTouch ? 'Tap' : 'Click'} the front card to see it full-size, or drag to browse.`;
+    const r = R(note + text, [
       n.certificates && filter !== 'certificates' ? sayChip('Certificates only', 'Show certificates') : null,
-      n.diplomas && filter !== 'diplomas' ? sayChip('Diplomas only', 'Show diplomas') : null,
-      list.length && ord < 0 ? sayChip('Open the first one', filter === 'diplomas' ? 'Open the first diploma' : filter === 'certificates' ? 'Open the first certificate' : 'Open the first credential') : null
-    ], [{ do: 'cred', filter, open: ord }]);
+      n.diplomas && filter !== 'diplomas' ? sayChip('Diplomas only', 'Show diplomas') : null
+    ], [{ do: 'cred', filter, open: ord }], 'pride');
+    if (!list.length || ord >= 0) return r;
+    return withAsk(r, `Want me to open ${list.length === 1 ? 'it' : 'the first one'} for you?`, () => R(null, [], [{ do: 'cred', filter, open: 0 }]), '🔎 Open it');
   }
 
   function hContact() {
@@ -844,9 +1089,10 @@
     if (PHONE) lines.push(`• Phone: **${PHONE_SHOWN}**`);
     SOCIALS.forEach((s) => lines.push(s.url ? `• ${platformName(s)}: [${prettyUrl(s.url)}](${s.url})` : `• ${platformName(s)}: **${s.copy}**`));
     const status = C.status ? ` ${FIRST} is ${lowerFirst(C.status)}.` : '';
-    return R(`📬 Let's connect!${status}${lines.length ? '\n' + lines.join('\n') : ''}`,
-      [emailChip()].concat(SOCIALS.filter((s) => s.url).slice(0, 2).map((s) => linkChip(platformName(s), s.url))),
-      [{ do: 'section', id: 'contact' }]);
+    const r = R(`📬 Let's connect!${status}${lines.length ? '\n' + lines.join('\n') : ''}`,
+      SOCIALS.filter((s) => s.url).slice(0, 2).map((s) => linkChip(platformName(s), s.url)).concat(resumeChip()), [{ do: 'section', id: 'contact' }], 'hope');
+    if (!EMAIL) return r;
+    return withAsk(r, `Want me to copy ${FIRST}'s email for you?`, () => R(null, [], [{ do: 'copy', text: EMAIL, what: 'email address' }]), '📋 Copy the email');
   }
   function hEmail() {
     if (!EMAIL) return hContact();
@@ -874,8 +1120,21 @@
     return R(`${C.status ? `✅ **${C.status}**. ` : ''}${EMAIL ? `The quickest way to reach ${FIRST} is **${EMAIL}**.` : `Use the contact section to reach ${FIRST}.`}`,
       [emailChip(), CHIP.projects], [{ do: 'section', id: 'contact' }]);
   }
+  // The résumé (app.js finds it in assets/resume/). On computers he opens it right in the page; elsewhere it opens in
+  // a new tab, which a browser only allows from a real tap, so he hands over a button for it.
+  const cvInfo = () => (P.resume ? P.resume.info() : null);
+  function resumeChip(label) {
+    const cv = cvInfo();
+    if (!cv) return null;
+    label = label || (cv.type === 'doc' ? '📄 Download the résumé' : '📄 Open the résumé');
+    return cv.inViewer ? { label, act: { do: 'resume' } } : { label, href: cv.href, download: cv.type === 'doc' };
+  }
   function hResume() {
-    if (BOT.resume) return R(`📄 Here's ${FIRST}'s résumé.`, [linkChip('Open résumé', BOT.resume), CHIP.contact]);
+    const cv = cvInfo();
+    if (cv) {
+      if (cv.inViewer) return R(`📄 Here's ${FIRST}'s résumé — opening it for you!`, [resumeChip('📄 Open it again'), CHIP.contact, CHIP.projects], [{ do: 'resume' }], 'pride');
+      return R(`📄 Here's ${FIRST}'s résumé — ${tap} the button below to ${cv.type === 'doc' ? 'download' : 'open'} it.`, [resumeChip(), CHIP.contact, CHIP.projects], [], 'pride');
+    }
     return R(`📄 There's no résumé download on the site yet${EMAIL ? ` — email **${EMAIL}** to request one` : ''}.`,
       [emailChip(), CHIP.journey], [{ do: 'section', id: 'contact' }]);
   }
@@ -898,19 +1157,20 @@
   }
   function hStats() {
     if (!STATS.length) return hAbout();
-    return R(`📊 By the numbers:\n${STATS.map((s) => `• **${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}`).join('\n')}`,
-      [CHIP.projects, CHIP.creds], [{ do: 'el', sel: '#stats', section: 'about' }]);
+    return withAsk(R(`📊 By the numbers:\n${STATS.map((s) => `• **${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}`).join('\n')}`,
+      [CHIP.creds], [{ do: 'el', sel: '#stats', section: 'about' }], 'pride'), 'Want to see some of those projects?', () => hProjects(), 'Yes, show me');
   }
   function hFocus() {
     let t = INFO.Focus ? `🎯 ${FIRST}'s focus: **${INFO.Focus}**.` : `🎯 ${FIRST}: **${ROLE}**.`;
     if (ROLES.length > 1) t += `\nRoles: ${joinList(ROLES)}.`;
     if (C.tagline) t += `\n“${C.tagline}”`;
-    return R(t, [CHIP.skills, CHIP.projects], [{ do: 'section', id: 'home' }]);
+    return withAsk(R(t, [CHIP.projects], [{ do: 'section', id: 'home' }], 'determination'), 'Want to see the skills behind that?', () => hSkills(), 'Show the skills');
   }
   function hSite() {
-    return R('✨ This portfolio is built with **Three.js**, custom **GLSL shaders** and plain JavaScript — no frameworks. ' +
-      'The misty valley, waterfall, fireflies and floating laptop are all generated in code, and the skills globe places items on a Fibonacci sphere.\n' +
-      'Want to see it move? Try “spin the laptop”.', [sayChip('Spin the laptop'), CHIP.projects, CHIP.contact]);
+    const r = R('✨ This portfolio is built with **Three.js**, custom **GLSL shaders** and plain JavaScript — no frameworks. ' +
+      'The misty valley, waterfall, fireflies and floating laptop are all generated in code, and the skills globe places items on a Fibonacci sphere.',
+    [CHIP.projects, CHIP.contact], [], 'pride');
+    return window.PortfolioScene ? withAsk(r, 'Want to see it move? I can spin the laptop for you.', () => hLaptop(), '🌀 Spin it!') : r;
   }
   function hName() {
     return R(`This is the portfolio of **${FULL}** — ${ROLE}${LOCATION ? ` from ${LOCATION}` : ''}.`, [CHIP.about, CHIP.contact], [{ do: 'section', id: 'home' }]);
@@ -920,8 +1180,8 @@
       [emailChip(), CHIP.about]);
   }
   function hCompliment() {
-    return R(`${pick([`Thank you! 😊 I'll pass that on to ${FIRST}.`, `That's kind — ${FIRST} put a lot of care into this. 🙌`, 'Appreciate it! ✨'])}\nWant to see how it was built?`,
-      [CHIP.built, CHIP.contact]);
+    return withAsk(R(pick([`Thank you! 😊 I'll pass that on to ${FIRST}.`, `That's kind — ${FIRST} put a lot of care into this. 🙌`, 'Appreciate it! ✨']),
+      [CHIP.contact], [], 'gratitude'), 'Want to see how it was built?', () => hSite(), 'Yes, how?');
   }
   function hInfo(key) {
     if (key === 'Email') return hEmail();
@@ -931,30 +1191,52 @@
   }
 
   function hIdentity() {
-    return R(`I'm **${BOT_NAME}** — the little round guide who lives in ${FIRST}'s portfolio. 😄 I run entirely in your browser (no AI service, nothing is sent anywhere) and I can:\n` +
-      '• take you to any section, or on a guided tour\n• answer questions about skills, projects and experience\n' +
-      '• tell jokes and fun facts, and play games\n• help you get in touch',
-      [CHIP.tour, CHIP.about, funChip()]);
+    const brain = AI_ON ? 'I think with ChatGPT (OpenAI), and I know this portfolio inside out' : 'I run entirely in your browser (no AI service, nothing is sent anywhere)';
+    return R(`I'm **${BOT_NAME}** — the little round guide who lives in ${FIRST}'s portfolio. 😄 ${brain}. I can:\n` +
+      `• fly you to anything and explain it — or give you a hands-free tour\n• answer ${AI_ON ? 'just about any question' : 'questions about skills, projects and experience'}\n` +
+      '• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom and do tricks 🧹 — and change colour with my mood\n• help you get in touch',
+      [CHIP.tour, CHIP.about, funChip()], [], 'enthusiasm');
   }
   function hHelp() {
     const skill = (topSkills(1)[0] || {}).name || 'JavaScript';
     const project = (PROJECTS.find((p) => p && p.title) || {}).title;
     return R('Here\'s what you can ask me:\n' +
-      '• **Move around** — “go to projects”, “next section”, “back to top”\n' +
-      `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”\n` +
-      `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}\n` +
-      '• **Fun** — “tell me a joke”, “fun fact”, “let\'s play a game”, “dance!”, “show me your faces”\n' +
-      'You can also drag me around the screen 👀 — or just take the tour 🧭', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact]);
+      '• **Show me around** — “give me the tour” (I do all the flying), “go to projects”, “back to top”\n' +
+      `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”${AI_ON ? ', or anything else at all' : ''}\n` +
+      `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
+      '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song”, “dance!”, “look proud”, “show me your faces”\n' +
+      '• **My broom** — “do a trick”, “loop-de-loop”, “turn blue”, “party mode”, “stay still” / “fly around”\n' +
+      'You can also drag me around the screen — even mid-trick 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
+  }
+  // "good morning" at 9 pm gets a playful nudge; the visitor's clock decides what time it is
+  const SAID_PART = { morning: 'morning', afternoon: 'afternoon', evening: 'evening', umaga: 'morning', tanghali: 'afternoon', hapon: 'afternoon', gabi: 'evening' };
+  function timeHello(raw) {
+    const m = raw.match(/^(?:good (morning|afternoon|evening)|magandang (umaga|tanghali|hapon|gabi|araw))\b/);
+    if (!m) return '';
+    const p = dayPart(), word = m[1] || m[2], tl = !!m[2];
+    const rin = (w) => (/[aeiouwy]$/.test(w) ? 'rin' : 'din');
+    if (word === 'araw') return `Magandang araw rin! ${p.emoji}`;
+    const said = SAID_PART[word];
+    const fits = said === p.key || (said === 'evening' && p.key === 'night') || (said === 'morning' && p.early);
+    if (fits) {
+      if (tl) return `Magandang ${word} ${rin(word)}! ${p.emoji}`;
+      return said === 'morning' && p.early ? 'Good morning, early bird! 🦉' : `Good ${said} to you too! ${p.emoji}`;
+    }
+    const sooner = PARTS.indexOf(p.key) < PARTS.indexOf(said);     // "good evening" at 10 am: it's still morning
+    if (tl) return `Magandang ${word}? 😄 ${p.tl.charAt(0).toUpperCase() + p.tl.slice(1)} ${sooner ? 'pa lang' : 'na'} sa orasan mo — pero hello pa rin! ${p.emoji}`;
+    return `Good ${said}? 😄 It's ${sooner ? 'still' : 'already'} ${p.key === 'night' ? 'nighttime' : p.key} on your clock — but hello anyway! ${p.emoji}`;
   }
   function hGreeting(q) {
-    const tagalog = /^(kumusta|kamusta|musta|magandang)/.test(q.raw);
-    return R(`${tagalog ? 'Mabuti naman, salamat! 😄' : pick(['Hey there! 👋', 'Hi! 👋', 'Hello! 👋'])} Where would you like to go? I can give you a quick tour, or jump straight to a section.`, mainChips());
+    const hi = timeHello(q.raw) || (/^(kumusta|kamusta|musta)/.test(q.raw) ? 'Mabuti naman, salamat! 😄'
+      : `${pick(['Hey there! 👋', 'Hi! 👋', 'Hello! 👋'])} ${dayPart().wish}`);
+    return R(`${hi} Where would you like to go? I can give you a quick tour, or jump straight to a section.`, mainChips(), [], 'delight');
   }
   function hThanks(q) {
-    return R(`${/salamat/.test(q.raw) ? 'Walang anuman! 😊' : pick(["You're welcome! 😊", 'Anytime! 🙌', 'Happy to help! ✨'])} Anything else you'd like to see?`, mainChips());
+    return R(`${/salamat/.test(q.raw) ? 'Walang anuman! 😊' : pick(["You're welcome! 😊", 'Anytime! 🙌', 'Happy to help! ✨'])} Anything else you'd like to see?`, mainChips(), [], 'gratitude');
   }
   function hBye(q) {
-    return R(`${/paalam|ingat/.test(q.raw) ? 'Ingat! 👋' : pick(['Thanks for stopping by! 👋', 'See you around! 👋'])}${EMAIL ? ` If you'd like to reach ${FIRST}, it's **${EMAIL}**.` : ''}`, [emailChip()]);
+    return R(`${/paalam|ingat/.test(q.raw) ? 'Ingat! 👋' : `${pick(['Thanks for stopping by! 👋', 'Aww, leaving already? See you around! 👋'])} ${dayPart().bye}`}` +
+      `${EMAIL ? ` If you'd like to reach ${FIRST}, it's **${EMAIL}**.` : ''}`, [emailChip()], [], 'bittersweet joy');
   }
   const hAck = () => R(pick(['😊 What would you like to see next?', 'Got it! Where to next?', 'Alright — anything else?']), mainChips());
   function hLaptop() {
@@ -1042,7 +1324,7 @@
 
   /* ---------- Commands: exact-ish phrases checked before anything else ---------- */
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const GREETING = /^(hi+|hello+|helo|hey+|heya|hiya|yo|sup|wassup|what up|howdy|greetings|hola|good (morning|afternoon|evening|day)|kumusta|kamusta|musta|magandang (umaga|hapon|gabi|araw))\b/;
+  const GREETING = /^(hi+|hello+|helo|hey+|heya|hiya|yo|sup|wassup|what up|howdy|greetings|hola|good (morning|afternoon|evening|day)|kumusta|kamusta|musta|magandang (umaga|tanghali|hapon|gabi|araw))\b/;
   const FILLER = new Set(['there', 'everyone', 'all', 'guys', 'po', 'bot', 'friend', 'again', 'buddy', 'bro', 'man', 'dude', 'mate',
     'ezeekiel', 'ezekiel', 'zeke', 'eze', 'little', 'guy']
     .concat(normalize(BOT_NAME).split(' '), normalize(FIRST).split(' ')));
@@ -1061,8 +1343,13 @@
     ['close', /^(close|exit|quit|minimi[sz]e|close (the )?chat)$/, () => R(pick([`See you around! I'll be right here in the corner — ${tap} me anytime. 👋`,
       `Closing up — ${tap} me whenever you need me! 👋`]), [], [{ do: 'close' }])],
     ['hide', /^(hide|go away|hide yourself|go hide|leave me alone|get lost|shoo|hide and seek|peekaboo|peek a boo)( please| bro)?$/, () => hHide()],
-    ['tour-stop', /\b(stop|end|exit|quit|cancel|finish|skip)\b.*\btour\b/, () => (touring ? R('Tour ended. Ask me anything!', mainChips(), [{ do: 'tour-stop' }]) : R("There's no tour running — want to start one?", [CHIP.tour]))],
-    ['tour', /\btour\b|\bshow me around\b|\bwalk me (through|around)\b|\bguide me\b|\blook around\b|^explore( the)?( site| page| portfolio| website)?$/, () => R(null, [], [{ do: 'tour' }])],
+    // explaining each section as the visitor scrolls: off / back on (before "face": "be quiet" isn't a face)
+    ['quiet', /^(please )?(be quiet|quiet|keep quiet|stay quiet|shh+|hush|mute|silence|stop (talking|explaining|narrating|popping up)( as i scroll)?|no more (explaining|explanations|narration|narrating|pop ?ups?)|don ?t (explain|talk)( anymore)?)( please| po| bro| for now| now)?$/, () => hQuiet()],
+    ['unquiet', /^(please )?(talk (to me )?again|you can talk( again)?|un ?mute|narrate|keep explaining|start explaining( again)?|explain again|you can explain( again)?|explain (things |stuff |it )?(as|when|while) i scroll)( please| po| bro)?$/, () => hUnquiet()],
+    ['tour-stop', /\b(stop|end|exit|quit|cancel|finish|skip)\b.*\btour\b/, () => (touring ? R('Tour ended. Ask me anything!', mainChips(), [{ do: 'tour-stop' }], 'contentment') : R("There's no tour running — want to start one?", [CHIP.tour]))],
+    ['tour-pause', /\b(pause|hold|wait)\b.*\btour\b|^(pause|hold on|wait)$/, () => (touring ? R('Paused ⏸ — say “continue” whenever you\'re ready.', [{ label: '▶ Continue the tour', act: { do: 'tour-resume' } }], [{ do: 'tour-pause' }], 'patience') : null)],
+    ['tour-resume', /\b(continue|resume|keep going|carry on|back to)\b.*\btour\b|^(resume|unpause|continue|go on|keep going|carry on)$/, () => (touring ? R(null, [], [{ do: 'tour-resume' }]) : null)],
+    ['tour', /\btour\b|\bshow me around\b|\bwalk me (through|around)\b|\bguide me\b|\blook around\b|^explore( the)?( site| page| portfolio| website)?$|\bexplain (the |this |your |whole )*(portfolio|site|website|page)\b/, () => R(null, [], [{ do: 'tour' }])],
     ['where', /^(where am i|where are we)\b|\b(what|which) section\b|\bcurrent section\b/, () => hWhere()],
     ['next-section', /^(next section|next page|scroll down|go down|down)$/, () => hStep(1)],
     ['more', /^(next|next one|more|tell me more|go on|continue|keep going|what else|another|another one|and then|next project|onward|forward|again|one more|once more|play again)$/, () => hFollow()],
@@ -1080,12 +1367,24 @@
     ['rps', /\brock paper scissors?\b|\brps\b|\bbato bato pik\b|\bjack ?en ?poy\b|\bjak ?en ?poy\b/, () => startRps()],
     ['guess', /\bguess (the|a|my) number\b|\bnumber guessing\b|^guess$/, () => startGuess()],
     ['trivia', /\btrivia\b|\bquiz( me)?\b/, () => startTrivia()],
-    ['8ball', /\b(magic )?8 ?ball\b|\beight ball\b|\bmagic ball\b/, () => start8Ball()],
+    ['8ball', /\b(magic )?8 ?ball\b|\beight ball\b|\bmagic ball\b/, (q) => start8Ball(q)],
     ['games', /^(play|games?|let play|lets play|wanna play|want to play|play a game|play with me|play something|let play a game|lets play a game|can we play( a game)?|i m bored|im bored|i am bored|bored|entertain me|what games( can we play| do you have| can you play)?|any games)( please| bro| po| with me)?$/, () => hGames()],
     ['fact', /\bfun ?facts?\b|\b(tell me|give me|share|know) (a |an |another |some |any )?(cool |random |interesting )?facts?\b|\bdid you know\b|^facts?$|\b(tell me|say|share) something (interesting|cool|fun|random|new)\b|^something (interesting|cool|fun|random)\b/,
       (q) => (q.toks.some((w) => OWNER.has(w)) || /\b(him|the developer|the owner)\b/.test(q.raw) ? hOwnerFact() : hFact())],
     ['emotions', /\b(show|see)( me)? (all )?(of )?(your|ur) (emotions|faces|moods|expressions|feelings)\b|\b(what|which) (emotions|faces|moods|expressions) (can|do) (you|u)\b|\bcan (you|u) (show )?(emotions|feelings|expressions)\b|^(emotions|moods|faces|expressions)$/, () => hEmotions()],
-    ['face', /\b(make|show|do|give)( me)? (a |an |your )?(happy|smile|sad|cry|crying|cool|surprised|shocked|sleepy|tired|confused|dizzy|love|loving|excited|wink|winking|laugh|laughing|thinking|neutral|normal|angry|mad) ?(face|look|mood|expression)\b|^(be|look|act) (happy|sad|cool|surprised|shocked|sleepy|tired|confused|dizzy|excited|angry|mad)( please| po)?$/, (q) => hFace(q.raw)],
+    ['feel', /\bhow (do|are) (you|u) feel(ing)?\b|\bwhat (are|r) (you|u) feeling\b|\bhow is your mood\b|\bare (you|u) (happy|sad|ok|okay)\b/, () => hFeel()],
+    // his broom and his colours (before "face": "be blue" is a colour, "stay still" isn't a feeling)
+    ['still', /^(please )?(stay still|stop flying( around)?|stop (doing )?tricks|no (more )?(flying|tricks)|don ?t fly( around)?( anymore)?|sit still|be still|stay put|stay in (your|the) corner|stop moving( around)?|land)( please| po| bro| now| for now)?$/, () => hStill()],
+    ['fly-on', /^(please )?(fly around|fly around again|you can fly( around)?( again)?|start flying( again)?|keep flying|do tricks( again)?|you can do tricks( again)?|move around( again)?|go have fun|have fun)( please| po| bro| now)?$/, () => hFlyOn()],
+    ['trick', /^(?:(?:can|could|will) (?:you|u) |please |now )?(?:do |show me |show us |try )?(?:a |an |another |some |your |one more |a cool |a funny )?(?:trick|tricks|stunt|stunts|broom trick|magic trick)(?: for me| for us)?(?: please| bro| po| again)?$|^(?:(?:can|could|will) (?:you|u) |please |let s |lets )?(?:fly|fly for me|take off|go fly|ride (?:your|the|ur) broom(?: around)?|broom ride|go for a (?:ride|flight|spin)|show me (?:your|the|ur) broom|(?:do (?:a |the )?)?loops?(?: (?:de|the) loop)?|loop de loop|loopdeloop|zoom(?: around| across(?: the (?:screen|page))?)?|sweep(?: the (?:floor|page|screen))?|clean (?:up|the (?:floor|page|screen))|tidy up|(?:draw|make) (?:me )?(?:a )?heart(?: in the (?:air|sky))?|spin (?:until|till|til) (?:you re |youre |you are |u r |ur )?dizzy|spin (?:really |super )?fast|get dizzy|make yourself dizzy|sneeze|achoo|ah choo|(?:chase|catch) (?:a |the )?(?:firefly|fireflies|bug|butterfly)|surf|surfing|do a stunt|wave (?:at|to) (?:me|us)|wave hello|say hi)(?: for me| for us)?(?: please| bro| po| again)?$/,
+      (q) => hTrick(trickName(q.raw))],
+    ['broom', /\b(?:your|ur|his|the|that|a|ezeekiel s?) broom(?:stick)?\b|^broom(?:stick)?$/, () => hBroom()],
+    ['bless',/^(god )?bless (you|u)$|^gesundheit$|^salud$/, () => R(pick(['Thank you! 😳 Sorry about that.', 'Hehe, thanks! 🤧💚']), [sayChip('Do a trick 🧹', 'Do a trick')], [], 'embarrassment')],
+    ['party', /^(?:(?:let s|lets|let us) )?(?:party|party mode|party time|rainbow|rainbow mode|disco|disco mode|go rainbow|turn rainbow|be (?:a )?rainbow|rainbow colou?rs?|go colou?rful|be colou?rful|all the colou?rs)(?: (?:please|bro|po|now|time))*$/, () => hParty()],
+    ['uncolor', /^(?:go |turn |change |switch )?(?:back )?(?:to )?(?:your )?(?:normal|default|original|usual|regular|own) colou?rs?(?: (?:please|bro|po|again))*$|^(?:go |turn )?back to (?:normal|mint|your (?:normal )?colou?r)(?: (?:please|bro|po))*$/, () => hUncolor()],
+    ['recolor', RECOLOR, (q) => hRecolor(q.raw)],
+    ['face', /\b(make|show|do|give)( me)? (a |an |your |the )?[a-z ]{2,30}? ?(face|look|mood|expression|emotion)\b|^(be|look|act|feel|get|show|show me|do) (so |very |really |a bit |a little )?[a-z]+( [a-z]+)?( please| po| bro)?$/, (q) => hFace(q.raw)],
+    ['sing', SING_RE, () => hSing()],                // (before "dance": "sing and dance" gets a song)
     ['dance', /\b(dance|dancing|boogie|groove)\b/, () => hDance()],
     ['flip', /^(do )?(a )?(back ?flip|front ?flip|flip|somersault|cartwheel|spin around|do a spin|twirl|barrel roll)( for me)?( please)?$/, () => hFlip()],
     ['jump', /^(jump|hop|bounce|jump around|do a jump)( for me)?( please)?$|\bcan (you|u) jump\b/, () => hJump()],
@@ -1102,7 +1401,6 @@
     ['age', /^how old (are|r) (you|u)$|\b(your|ur) age\b|\bwhen (were|was) (you|u) (born|made|created)\b/, () => hAge()],
     ['color', /\b(fav(ou?rite)?|fave) colou?r\b|\bwhat colou?r (are|r) (you|u)\b/, () => hColor()],
     ['food', /\b(fav(ou?rite)?|fave) (food|snack|dish|meal)\b|\bwhat do (you|u) eat\b|\bare (you|u) hungry\b/, () => hFood()],
-    ['sing', /\bsing\b|\bsong\b/, () => hSing()],
     ['story', /\bstory\b|\bstories\b/, () => hStory()],
     ['laptop', /\b(spin|rotate|flip|twirl|turn)\b.*\b(laptop|computer|pc|notebook|it)\b|\b(laptop|computer)\b.*\b(spin|rotate)\b|^spin$/, () => hLaptop()],
     ['globe', /\b(spin|rotate|turn|roll)\b.*\b(globe|sphere|ball|skills?)\b/, () => hGlobe()],
@@ -1123,17 +1421,32 @@
     return best ? R(best.answer, mainChips()) : null;
   }
 
-  // The face Ezeekiel makes for each kind of answer (when the answer doesn't pick one itself)
+  // The emotion Ezeekiel shows for each kind of answer (when the answer doesn't pick one itself)
   const MOOD_OF = {
-    greeting: 'happy', yes: 'happy', empty: 'thinking', tour: 'excited', where: 'thinking', laptop: 'excited', globe: 'excited',
-    help: 'happy', identity: 'excited', 'how-are-you': 'happy', thanks: 'love', bye: 'wink', nice: 'love', ack: 'happy',
-    close: 'wink', search: 'thinking', fallback: 'confused', project: 'happy', skill: 'happy', timeline: 'happy', credential: 'happy',
-    tag: 'happy', 'copy-email': 'happy', 'copy-discord': 'happy', 'intent:compliment': 'love', 'intent:personal': 'thinking',
-    'intent:site': 'excited', 'intent:contact': 'happy', 'intent:availability': 'happy'
+    greeting: 'delight', yes: 'happiness', no: 'contentment', empty: 'curiosity', tour: 'eagerness', where: 'interest', laptop: 'excitement',
+    globe: 'excitement', help: 'eagerness', identity: 'enthusiasm', 'how-are-you': 'happiness', thanks: 'gratitude', bye: 'bittersweet joy',
+    nice: 'gratitude', ack: 'happiness', close: 'cheekiness', search: 'interest', fallback: 'confusion', project: 'fascination',
+    skill: 'confidence', timeline: 'happy nostalgia', credential: 'pride', tag: 'interest', faq: 'happiness', 'game-hint': 'patience',
+    'copy-email': 'happiness', 'copy-discord': 'happiness', 'intent:compliment': 'gratitude', 'intent:personal': 'curiosity',
+    'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
+  // With ChatGPT on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
+  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
+    'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
+    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'party', 'uncolor', 'recolor', 'sing']);
 
-  /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects. */
-  function think(text) {
+  /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects.
+      aiFirst: only answer what must stay local (games, yes/no to our own question, page commands)
+      and return null for the rest, which then goes to ChatGPT. */
+  function think(text, aiFirst) {
+    const ball = game && game.kind === '8ball' ? game : null;
+    const r = understand(text, aiFirst);
+    // The 8-ball waits for one yes-or-no question. Talk about something else and it's put away,
+    // so a later "is he available?" gets a real answer, not "Don't count on it" from the ball.
+    if (ball && game === ball && !(r && r.why === 'game-hint')) game = null;
+    return r;
+  }
+  function understand(text, aiFirst) {
     let q = prep(text);
     const tag = (why, r) => r && Object.assign(r, { why, mood: r.mood || MOOD_OF[why] || 'neutral' });
     if (game) {                                 // a game is on: is this a move?
@@ -1151,15 +1464,21 @@
     if (g) {
       const rest = q.raw.slice(g[0].length).trim().split(' ').filter(Boolean);
       while (rest.length && FILLER.has(rest[0])) rest.shift();          // "hi there bro, ..."
-      if (!rest.length) return tag('greeting', hGreeting(q));
+      if (!rest.length) return aiFirst ? null : tag('greeting', hGreeting(q));
       q = prep(rest.join(' '));
     }
 
     for (const [why, re, fn] of COMMANDS) {
-      if (re.test(q.raw)) { const r = fn(q); if (r) return tag(why, r); }
+      if (!re.test(q.raw)) continue;
+      // "tell me more" continues our own list (projects, timeline...) but follows up on ChatGPT's own answers there
+      const local = LOCAL_ONLY.has(why) || (why === 'more' && ctx.last && ctx.last.kind !== 'ai');
+      if (aiFirst && !local) return null;
+      const r = fn(q);
+      if (r) return tag(why, r);
     }
-    const faq = matchFaq(q);
+    const faq = matchFaq(q);                    // your own answers always win
     if (faq) return tag('faq', faq);
+    if (aiFirst) return null;
 
     // Score every intent (earlier rows in INTENT_DEFS win ties)
     INTENTS.forEach((it) => {
@@ -1177,15 +1496,16 @@
     const proj = PROJECT_KEYS.findIndex((k) => k && q.str.includes(' ' + k + ' '));
     if (proj >= 0) cands.push([5, 'project', () => hProject(proj)]);
     if (findCredential(q) >= 0) cands.push([5, 'credential', () => hCreds(q)]);
-    const techHits = findIn(TECH_KEYS, q);
-    const techWords = new Set([].concat(...techHits.filter((h) => h[2].includes(' ')).map((h) => h[2].split(' '))));
-    const skills = uniq(findIn(SKILL_KEYS, q).filter((h) => !techWords.has(h[2])).map((h) => h[1]));   // "react native" isn't React
+    const techHits = findIn(TECH_KEYS, q), grp = findIn(GROUP_KEYS, q);
+    // a word inside a longer name isn't a skill of its own: "react native" isn't React, "Office & Admin" isn't Admin
+    const inNames = new Set([].concat(...techHits.concat(grp).filter((h) => h[2].includes(' ')).map((h) => h[2].split(' '))));
+    const skills = uniq(findIn(SKILL_KEYS, q).filter((h) => !inNames.has(h[2])).map((h) => h[1]));
     if (skills.length) cands.push([4.5, 'skill', () => hSkill(skills, q)]);
     const tl = findTimeline(q);
     if (tl >= 0) cands.push([4, 'timeline', () => hTimeline(tl)]);
     if (!skills.length) {
-      const grp = findIn(GROUP_KEYS, q);
-      if (grp.length) cands.push([3.5, 'group', () => hGroup(grp[0][1])]);
+      // a group named in full with several words ("Tools & Support") is specific: it beats the general skills topic
+      if (grp.length) cands.push([grp[0][2].includes(' ') ? 5.5 : 3.5, 'group', () => hGroup(grp[0][1])]);
       if (techHits.length) cands.push([3.5, 'tech', () => hTech(techHits[0][1])]);
       const tags = findIn(TAG_KEYS, q);
       if (tags.length) {
@@ -1206,10 +1526,15 @@
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     tour: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z" fill="currentColor"/></svg>',
-    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4.2h4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4.2h4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-8.5l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.2-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
   };
 
-  /* ---------- Ezeekiel's face: one circle, 13 moods ---------- */
+  /* ---------- Ezeekiel's face: one circle, 52 expressions ---------- */
   // Drawn on a 64×64 grid: eyes around (23, 29) and (41, 29), mouth around (32, 42)
   const line = (d, cls) => `<path class="ez-line${cls ? ' ' + cls : ''}" d="${d}"/>`;
   const ink = (d) => `<path class="ez-ink" d="${d}"/>`;
@@ -1217,20 +1542,57 @@
     `<circle class="ez-glint" cx="${(cx + rx * 0.36).toFixed(2)}" cy="${(cy - ry * 0.37).toFixed(2)}" r="1.2"/>`;
   const eyes = (inner) => `<g class="ez-eyes">${inner}</g>`;          // the part that blinks
   const openEyes = (rx, ry, dy = 0, dx = 0) => eyes(eye(23 + dx, 29 + dy, rx, ry) + eye(41 + dx, 29 + dy, rx, ry));
+  // big glossy eyes (awe, pleading): a large glint up top and a small one below
+  const bigEye = (cx, cy, rx = 4.5, ry = 5.4) => `<ellipse class="ez-ink" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>` +
+    `<circle class="ez-glint" cx="${(cx + rx * 0.3).toFixed(2)}" cy="${(cy - ry * 0.36).toFixed(2)}" r="${(rx * 0.38).toFixed(2)}"/>` +
+    `<circle class="ez-glint" cx="${(cx - rx * 0.36).toFixed(2)}" cy="${(cy + ry * 0.42).toFixed(2)}" r="${(rx * 0.2).toFixed(2)}"/>`;
+  const white = (cx, cy, r, dy = 0) => `<circle class="ez-white" cx="${cx}" cy="${cy}" r="${r}"/><circle class="ez-ink" cx="${cx}" cy="${cy + dy}" r="1.7"/>`;   // shocked, scared
+  // half-closed: the lower half of each pupil under a flat lid (annoyed, smug, disappointed); dx = looking sideways
+  const lid = (cx, cy, dx = 0) => `<path class="ez-ink" d="M${cx - 3.4 + dx} ${cy}h6.8a3.4 3.4 0 0 1-6.8 0z"/>` + line(`M${cx - 4.4} ${cy - 0.2}h8.8`);
+  const lids = (dx = 0, dy = 0) => eyes(lid(23, 29 + dy, dx) + lid(41, 29 + dy, dx));
+  const CLOSED = line('M19.5 30.5q3.5-4.4 7 0M37.5 30.5q3.5-4.4 7 0');               // ^ ^
   const CHEEKS = '<circle class="ez-cheek" cx="15.5" cy="37.5" r="3.6"/><circle class="ez-cheek" cx="48.5" cy="37.5" r="3.6"/>';
+  const CHEEKS_BIG = '<circle class="ez-cheek big" cx="15" cy="37" r="4.8"/><circle class="ez-cheek big" cx="49" cy="37" r="4.8"/>';
+  const BLUSH = line('M11.5 37.5l2.6-3.4M15.3 38.8l2.6-3.4M45.9 37.5l2.6-3.4M49.7 38.8l2.6-3.4', 'blush');
+  const SWEAT = '<path class="ez-sweat" d="M51.5 13.5c-1.9 3-3 4.6-3 5.9a3 3 0 0 0 6 0c0-1.3-1.1-2.9-3-5.9z"/>';
+  const TEAR = '<path class="ez-tear" d="M17.6 34c-1.6 2.6-2.6 4-2.6 5.2a2.6 2.6 0 0 0 5.2 0c0-1.2-1-2.6-2.6-5.2z"/>';
+  const STREAMS = '<path class="ez-tear" d="M20.6 32.5h3.6v12.8q-1.8 2.4-3.6 0z"/><path class="ez-tear" d="M39.8 32.5h3.6v12.8q-1.8 2.4-3.6 0z"/>';
+  const GLOOM = line('M22.5 6.5v6M27.2 5.2v7.6M32 4.8v8M36.8 5.2v7.6M41.5 6.5v6', 'gloom');
+  const VEIN = line('M45.2 10.6q2.6 1 2.6 3.6M53 10.6q-2.6 1-2.6 3.6M45.2 20.6q2.6-1 2.6-3.6M53 20.6q-2.6-1-2.6-3.6', 'vein');
+  const MONOCLE = '<circle class="ez-glass" cx="41" cy="29" r="6.8"/>' + line('M47.7 30q3.2 7-.6 14.5', 'thin');
   const heart = (cx, cy) => `<path class="ez-heart" d="M${cx} ${cy + 4.5}c-6-4.5-4.6-9.6 0-6.6c4.6-3 6 2.1 0 6.6z"/>`;
-  function star(cx, cy) {
+  function star(cx, cy, outer = 5.4, inner = 2.3) {
     let d = '';
     for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 2.3 : 5.4, a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 ? inner : outer, a = -Math.PI / 2 + (i * Math.PI) / 5;
       d += (i ? 'L' : 'M') + (cx + r * Math.cos(a)).toFixed(2) + ' ' + (cy + r * Math.sin(a)).toFixed(2);
     }
     return `<path class="ez-star" d="${d}z"/>`;
   }
+  const twinkle = (cx, cy, r) => `<path class="ez-sparkle" d="M${cx} ${cy - r}Q${cx} ${cy} ${cx + r} ${cy}Q${cx} ${cy} ${cx} ${cy + r}Q${cx} ${cy} ${cx - r} ${cy}Q${cx} ${cy} ${cx} ${cy - r}z"/>`;
   const spiral = (cx, cy) => line(`M${cx} ${cy}a1.1 1.1 0 0 1 2.2 0a2.2 2.2 0 0 1-4.4 0a3.3 3.3 0 0 1 6.6 0a4.4 4.4 0 0 1-8.8 0`, 'thin');
+  const BROWS = {
+    up: 'M18.5 20.5q4.5-3 9 0M36.5 20.5q4.5-3 9 0', high: 'M18.5 17.5q4.5-3 9 0M36.5 17.5q4.5-3 9 0',
+    sad: 'M18.5 23.5l8-2.5M45.5 23.5l-8-2.5', soft: 'M19 23q3.8-2.4 7.6-1.8M45 23q-3.8-2.4-7.6-1.8',
+    angry: 'M18.5 20.5l8 3.4M45.5 20.5l-8 3.4', focus: 'M18.5 22l8 1.8M45.5 22l-8 1.8', flat: 'M18.5 22.5h8M37.5 22.5h8',
+    skeptic: 'M18.5 23.5h8M37 21.5q4-3.4 8.5-.8', sly: 'M18.5 21.5l8 2.2M37 22.5q4-2.2 8.5-.4'
+  };
+  const brow = (k) => line(BROWS[k]);
   const SMILE = line('M25.5 40.5q6.5 5 13 0');
+  const SOFT = line('M27.5 41.5q4.5 3 9 0');
+  const WIDE = line('M23.5 39.5q8.5 7.5 17 0');
   const GRIN = ink('M24 38.5h16q-1 8.5-8 8.5t-8-8.5z');
+  const FLAT = line('M27 43h10');
+  const FROWN = line('M25.5 44.5q6.5-5 13 0');
+  const POUT = line('M28 44q4-2.8 8 0');
   const WAVY = line('M24.5 42q2.5-2.5 5 0t5 0 5 0');
+  const WOBBLE = line('M26.5 43.5q1.4-1.6 2.8 0t2.8 0 2.8 0 2.8 0');
+  const SMIRK = line('M26.5 42.6q6.5 2.2 11-2.8');
+  const SLANT = line('M27 44.2l10-2.2');
+  const O = (rx, ry, cx = 32, cy = 43) => `<ellipse class="ez-ink" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+  const TEETH = '<rect class="ez-teeth" x="23.5" y="38.6" width="17" height="7.6" rx="2.6"/>' + line('M24 42.4h16M28.2 38.8v7.2M32 38.8v7.2M35.8 38.8v7.2', 'thin');
+  const TONGUE = line('M25 40q7 5.6 14 0') + '<path class="ez-tongue" d="M30.6 43.2h7v2.6a3.5 3.5 0 0 1-7 0z"/>';
+
   const FACES = {
     neutral: openEyes(3.6, 4.6) + SMILE,
     happy: line('M19.5 30.5q3.5-5 7 0M37.5 30.5q3.5-5 7 0') + GRIN + CHEEKS,
@@ -1239,22 +1601,227 @@
     love: heart(23, 29) + heart(41, 29) + line('M25 40q7 6 14 0') + CHEEKS,
     wink: eyes(eye(23, 29)) + line('M37.5 30q3.5-4 7 0') + line('M26 40.5q7 5 12.5-1'),
     excited: star(23, 29) + star(41, 29) + GRIN + CHEEKS,
-    surprised: line('M18.5 20.5q4.5-3 9 0M36.5 20.5q4.5-3 9 0') + openEyes(4.2, 4.9, 0.5) + '<ellipse class="ez-ink" cx="32" cy="43" rx="3.6" ry="4.4"/>',
+    surprised: brow('up') + openEyes(4.2, 4.9, 0.5) + O(3.6, 4.4),
     thinking: line('M37 21q4-2.8 8.5-.5') + openEyes(3.3, 4.3, -1.6, 1.6) + line('M28 42.5q4.5-2 9-.5'),
     confused: line('M18.5 22.5l8 1.2M37.5 22l8-2.6') + eyes(eye(23, 29) + eye(41, 29.5, 2.8, 3.4)) + WAVY,
-    sad: line('M18.5 23.5l8-2.5M45.5 23.5l-8-2.5') + openEyes(3.4, 4.2, 1) + line('M25.5 44.5q6.5-5 13 0') +
-      '<path class="ez-tear" d="M17.6 34c-1.6 2.6-2.6 4-2.6 5.2a2.6 2.6 0 0 0 5.2 0c0-1.2-1-2.6-2.6-5.2z"/>',
-    sleepy: line('M19.5 30q3.5 3 7 0M37.5 30q3.5 3 7 0') + '<ellipse class="ez-ink" cx="32" cy="42.5" rx="2.4" ry="2.8"/>',
+    sad: brow('sad') + openEyes(3.4, 4.2, 1) + line('M25.5 44.5q6.5-5 13 0') + TEAR,
+    sleepy: line('M19.5 30q3.5 3 7 0M37.5 30q3.5 3 7 0') + O(2.4, 2.8, 32, 42.5),
     cool: ink('M15 25h34v3h-1.5c0 4.4-3 7.5-7 7.5s-7-3.1-7-7.5h-3c0 4.4-3 7.5-7 7.5s-7-3.1-7-7.5H15z') +
       line('M19.5 29.8l3.2-1.6M37 29.8l3.2-1.6', 'glint') + line('M27 41.5q6 3 11.5-1.5'),
-    dizzy: spiral(23, 29) + spiral(41, 29) + WAVY
+    dizzy: spiral(23, 29) + spiral(41, 29) + WAVY,
+    proud: CLOSED + WIDE + CHEEKS + twinkle(53, 15, 3.4) + twinkle(11.5, 19, 2.2),
+    relieved: line('M19.5 29.5q3.5 3 7 0M37.5 29.5q3.5 3 7 0') + SOFT + SWEAT,
+    curious: brow('skeptic') + openEyes(3.4, 4.4, -1, 0.9) + O(2, 2.4, 33.5, 43),
+    awe: brow('up') + eyes(bigEye(23, 29.5) + bigEye(41, 29.5)) + O(2.2, 2.7, 32, 44) + twinkle(10.5, 17, 3) + twinkle(53.5, 13, 2.4),
+    silly: eyes(eye(23, 29)) + line('M44.5 26l-6 3.2 6 3.2') + TONGUE + CHEEKS,
+    smirk: brow('sly') + lids(1.4) + SMIRK,
+    serious: brow('flat') + openEyes(3.1, 3.9) + MONOCLE + FLAT,
+    shocked: brow('high') + white(23, 29, 5.6) + white(41, 29, 5.6) + O(4.2, 6, 32, 45.5),
+    nervous: brow('soft') + openEyes(3.1, 4.1) + TEETH + SWEAT,
+    warm: CLOSED + SOFT + CHEEKS_BIG,
+    caring: brow('sad') + openEyes(3.2, 4.1, 0.6) + SOFT + CHEEKS,
+    worried: brow('sad') + openEyes(3.4, 4.4, 0.8) + WOBBLE,
+    calm: line('M19.5 30q3.5 2.6 7 0M37.5 30q3.5 2.6 7 0') + SOFT,
+    hopeful: brow('up') + openEyes(3.5, 4.5, -1.6) + SOFT + twinkle(53, 14, 2.8),
+    determined: brow('angry') + openEyes(3.6, 3.7, 0.6) + line('M26 42.6q6 2.2 12 0'),
+    disappointed: brow('soft') + lids(0, 1.2) + POUT,
+    wistful: brow('soft') + openEyes(3.2, 4.2, -1.8, -1.3) + SOFT,
+    cry: brow('sad') + line('M19.5 31q3.5-4 7 0M37.5 31q3.5-4 7 0') + STREAMS + ink('M24.5 47.5q7.5-9.5 15 0z'),
+    skeptical: brow('skeptic') + eyes(lid(23, 29.4) + eye(41, 29)) + SLANT,
+    awkward: brow('soft') + openEyes(3.1, 4.1, 0, 2.2) + FLAT + SWEAT,
+    embarrassed: brow('soft') + openEyes(3.2, 4.2, 1.2, -1.4) + CHEEKS_BIG + BLUSH + WOBBLE,
+    pleading: brow('sad') + eyes(bigEye(23, 30.5, 5.3, 6.1) + bigEye(41, 30.5, 5.3, 6.1)) + line('M29 44.5q3-2 6 0'),
+    annoyed: brow('flat') + line('M19 30h7.4M37.6 30h7.4') + FLAT,
+    frustrated: brow('angry') + line('M19.5 26l6 3.2-6 3.2M44.5 26l-6 3.2 6 3.2') + TEETH,
+    angry: brow('angry') + openEyes(3.3, 3.9, 0.8) + FROWN + VEIN,
+    scared: brow('soft') + white(23, 29.5, 5, 0.6) + white(41, 29.5, 5, 0.6) + WAVY + GLOOM,
+    disgusted: line('M18.5 22l8 2M37.5 21.5l8 2.4') + line('M19.5 30l7-1.6M44.5 30l-7-1.6') + WAVY +
+      '<path class="ez-tongue" d="M33 43.4h5v2.5a2.5 2.5 0 0 1-5 0z"/>',
+    suspicious: brow('focus') + lids(2.2) + line('M29 43.6h7.5'),
+    guilty: brow('sad') + openEyes(3.1, 3.9, 1.8, -1.6) + POUT + SWEAT,
+    bittersweet: CLOSED + SMILE + TEAR,
+    sneeze: brow('soft') + line('M19.5 26.6l6 2.8-6 2.8M44.5 26.6l-6 2.8 6 2.8') + ink('M27 41.4q5-2.6 10 0q.4 6.2-5 6.2t-5-6.2z') +
+      '<circle class="ez-tear" cx="47.2" cy="43.6" r="1.4"/><circle class="ez-tear" cx="50.4" cy="40" r="1"/><circle class="ez-tear" cx="49.6" cy="47.6" r="1.1"/>',
+    yawn: brow('soft') + line('M19.5 30q3.5 2.4 7 0M37.5 30q3.5 2.4 7 0') + O(3.8, 5.4, 32, 44.6) +
+      '<path class="ez-tear" d="M47 30.6c-1 1.6-1.6 2.5-1.6 3.2a1.6 1.6 0 0 0 3.2 0c0-.7-.6-1.6-1.6-3.2z"/>',
+    starry: star(23, 29, 6.6, 2.8) + star(41, 29, 6.6, 2.8) + O(2.8, 3.4, 32, 44.2) + twinkle(9.5, 15, 3) + twinkle(55, 18.5, 2.4) + twinkle(51.5, 7.5, 1.7),
+    whistle: brow('up') + openEyes(3.2, 4.2, -1.8, 1.8) + O(1.9, 2.1, 35.5, 43.5) +
+      '<ellipse class="ez-ink" cx="48.6" cy="45.4" rx="2" ry="1.5" transform="rotate(-20 48.6 45.4)"/>' + line('M50.4 44.8V38q2.6.6 3.4 3', 'thin'),
+    kiss: CLOSED + line('M30 40.2q3.8.2 1.8 2.5q3.2 1.3-.4 3.3') + CHEEKS + heart(50.5, 37),
+    pout: brow('angry') + openEyes(3.1, 3.9, 0.6, -2) + line('M28.6 44q3.4-2.6 6.8 0') + CHEEKS_BIG,
+    focused: brow('focus') + openEyes(3.1, 3.1, 0.4) + line('M27 42.4h8.6') + '<path class="ez-tongue" d="M33.6 42.6h4.4v2.2a2.2 2.2 0 0 1-4.4 0z"/>',
+    bored: brow('flat') + lids(-1.8, 0.4) + line('M27.5 43.4q4.5-1.2 9 .2') +
+      '<circle class="ez-ink" cx="47.5" cy="45.6" r="1"/><circle class="ez-ink" cx="51" cy="45.6" r="1"/><circle class="ez-ink" cx="54.5" cy="45.6" r="1"/>',
+    yum: line('M19.5 30.5q3.5-5 7 0M37.5 30.5q3.5-5 7 0') + line('M25.5 40.5q6.5 5 13 0') + '<path class="ez-tongue" d="M35.2 42.6q3.6-.6 4.4 2.4q-.6 2.6-3.2 1.6z"/>' + CHEEKS
   };
   const MOODS = Object.keys(FACES);
-  const FEELS = { happy: 'happy', laugh: 'laughing', love: 'in love', wink: 'playful', excited: 'excited', surprised: 'surprised',
-    thinking: 'thinking…', confused: 'confused', sad: 'a bit sad', sleepy: 'sleepy', cool: 'cool', dizzy: 'dizzy' };
-  const face = (mood, cls) => `<svg class="ez-svg${cls ? ' ' + cls : ''}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">` +
-    '<circle class="ez-body" cx="32" cy="32" r="29"/><ellipse class="ez-shine" cx="21" cy="16.5" rx="8.5" ry="5" transform="rotate(-28 21 16.5)"/>' +
-    `<g class="ez-look"><g class="ez-mood">${FACES[mood] || FACES.neutral}</g></g></svg>`;
+  // A wash of colour over his whole body for the strongest feelings
+  const TINT = { angry: 'hot', frustrated: 'hot', scared: 'cold', shocked: 'cold', disgusted: 'sick', embarrassed: 'blush' };
+  const FACE_EMOJI = { neutral: '🙂', happy: '😄', laugh: '😆', love: '😍', wink: '😉', excited: '🤩', surprised: '😮', thinking: '🤔',
+    confused: '😕', sad: '😢', sleepy: '😴', cool: '😎', dizzy: '😵‍💫', proud: '😌', relieved: '😮‍💨', curious: '👀', awe: '😲', silly: '😜',
+    smirk: '😏', serious: '🧐', shocked: '😱', nervous: '😬', warm: '🥰', caring: '🤗', worried: '😟', calm: '😌', hopeful: '🤞',
+    determined: '💪', disappointed: '😞', wistful: '💭', cry: '😭', skeptical: '🤨', awkward: '😅', embarrassed: '😳', pleading: '🥺',
+    annoyed: '😑', frustrated: '😤', angry: '😠', scared: '😨', disgusted: '🤢', suspicious: '😒', guilty: '😓', bittersweet: '🥲',
+    sneeze: '🤧', yawn: '🥱', starry: '🌟', whistle: '😗', kiss: '😘', pout: '😾', focused: '🎯', bored: '😶', yum: '😋' };
+  // How each face reads in the chat header ("feeling …") and the little move it comes with
+  const FACE_FEEL = { neutral: '', happy: 'happy', laugh: 'giggly', love: 'in love', wink: 'playful', excited: 'excited', surprised: 'surprised',
+    thinking: 'thoughtful', confused: 'confused', sad: 'a bit sad', sleepy: 'sleepy', cool: 'cool', dizzy: 'dizzy', proud: 'proud',
+    relieved: 'relieved', curious: 'curious', awe: 'amazed', silly: 'silly', smirk: 'smug', serious: 'very serious', shocked: 'shocked',
+    nervous: 'nervous', warm: 'warm and fuzzy', caring: 'caring', worried: 'worried', calm: 'calm', hopeful: 'hopeful', determined: 'determined',
+    disappointed: 'disappointed', wistful: 'wistful', cry: 'teary', skeptical: 'skeptical', awkward: 'awkward', embarrassed: 'embarrassed',
+    pleading: 'pleading', annoyed: 'annoyed', frustrated: 'frustrated', angry: 'grumpy', scared: 'scared', disgusted: 'grossed out',
+    suspicious: 'suspicious', guilty: 'guilty', bittersweet: 'bittersweet', sneeze: 'sneezy', yawn: 'drowsy', starry: 'starstruck',
+    whistle: 'innocent', kiss: 'sweet', pout: 'sulky', focused: 'focused', bored: 'bored', yum: 'hungry' };
+  const FACE_MOTION = { happy: 'pop', laugh: 'wobble', love: 'nuzzle', wink: 'tilt', excited: 'hop', surprised: 'pop', confused: 'tilt',
+    sad: 'droop', cool: 'nod', dizzy: 'dizzy', proud: 'puff', relieved: 'sigh', curious: 'tilt', awe: 'float', silly: 'wobble', smirk: 'lean',
+    serious: 'nod', shocked: 'pop', nervous: 'shiver', warm: 'nuzzle', caring: 'sway', worried: 'shrink', calm: 'breathe', hopeful: 'float',
+    determined: 'nod', disappointed: 'droop', wistful: 'sway', cry: 'droop', skeptical: 'tilt', awkward: 'shrink', embarrassed: 'shrink',
+    pleading: 'droop', annoyed: 'huff', frustrated: 'shake', angry: 'shake', scared: 'shiver', disgusted: 'recoil', suspicious: 'lean',
+    guilty: 'shrink', bittersweet: 'sway', sneeze: 'recoil', yawn: 'sigh', starry: 'pop', whistle: 'sway', kiss: 'nuzzle', pout: 'huff',
+    focused: 'nod', bored: 'sigh', yum: 'bounce' };
+  // His whole body takes on a colour for each face (palettes in HUES below)…
+  const FACE_HUE = { neutral: 'mint', happy: 'sun', laugh: 'sun', love: 'pink', wink: 'orange', excited: 'orange', surprised: 'ice', thinking: 'violet',
+    confused: 'lavender', sad: 'blue', sleepy: 'lavender', cool: 'ocean', dizzy: 'lavender', proud: 'gold', relieved: 'sky', curious: 'ocean', awe: 'ice',
+    silly: 'orange', smirk: 'violet', serious: 'indigo', shocked: 'ice', nervous: 'indigo', warm: 'pink', caring: 'peach', worried: 'indigo', calm: 'mint',
+    hopeful: 'sun', determined: 'orange', disappointed: 'gray', wistful: 'blue', cry: 'blue', skeptical: 'violet', awkward: 'peach', embarrassed: 'pink',
+    pleading: 'peach', annoyed: 'gray', frustrated: 'red', angry: 'red', scared: 'indigo', disgusted: 'lime', suspicious: 'violet', guilty: 'gray',
+    bittersweet: 'peach', sneeze: 'ice', yawn: 'lavender', starry: 'gold', whistle: 'mint', kiss: 'pink', pout: 'peach', focused: 'indigo', bored: 'gray',
+    yum: 'orange' };
+  // …and holds his arms a certain way (ride = both hands on the broomstick; the poses are in chatbot.css)
+  const FACE_POSE = { happy: 'cheer', laugh: 'cheer', excited: 'cheer', proud: 'cheer', starry: 'cheer', love: 'hug', warm: 'hug', kiss: 'hug',
+    caring: 'hug', pleading: 'hug', embarrassed: 'hug', nervous: 'hug', worried: 'hug', bittersweet: 'hug', yum: 'hug', hopeful: 'hug', sad: 'droop',
+    cry: 'droop', disappointed: 'droop', wistful: 'droop', sleepy: 'droop', bored: 'droop', yawn: 'droop', guilty: 'droop', thinking: 'chin',
+    curious: 'chin', skeptical: 'chin', suspicious: 'chin', serious: 'chin', focused: 'chin', surprised: 'shock', shocked: 'shock', awe: 'shock',
+    sneeze: 'shock', confused: 'shrug', awkward: 'shrug', angry: 'fists', frustrated: 'fists', determined: 'fists', annoyed: 'fists', pout: 'fists',
+    scared: 'flail', dizzy: 'flail', silly: 'flail', disgusted: 'push', wink: 'point', smirk: 'point' };
+
+  /* Emotions → [face, body move, particles, how it reads]. The families follow a practical vocabulary for
+     chatbots: show what the bot feels, and match the size of the reaction to the moment. */
+  const EMOTIONS = {
+    // joy and celebration
+    happiness: ['happy', 'pop', [], 'happy'], delight: ['happy', 'hop', ['✨'], 'delighted'],
+    excitement: ['excited', 'bounce', ['🎉'], 'excited'], enthusiasm: ['excited', 'hop', ['✨'], 'enthusiastic'],
+    elation: ['excited', 'jump', ['🎉', '🎊'], 'elated'], triumph: ['proud', 'jump', ['🏆', '🎉'], 'triumphant'],
+    relief: ['relieved', 'sigh', [], 'relieved'], pride: ['proud', 'puff', ['✨'], 'proud'],
+    // curiosity and discovery
+    interest: ['curious', 'lean', [], 'interested'], curiosity: ['curious', 'tilt', ['❓'], 'curious'],
+    intrigue: ['curious', 'lean', ['🔍'], 'intrigued'], fascination: ['awe', 'lean', ['✨'], 'fascinated'],
+    wonder: ['awe', 'float', ['✨', '🌟'], 'full of wonder'], awe: ['awe', 'float', ['🌟'], 'in awe'],
+    // humor and play
+    amusement: ['laugh', 'wobble', ['😆'], 'amused'], silliness: ['silly', 'wobble', ['🤪'], 'silly'],
+    whimsy: ['silly', 'spin', ['🎈'], 'whimsical'], mischief: ['smirk', 'lean', ['😈'], 'mischievous'],
+    cheekiness: ['smirk', 'tilt', [], 'cheeky'], 'playful disbelief': ['skeptical', 'tilt', [], 'playfully doubtful'],
+    'mock seriousness': ['serious', 'nod', ['🧐'], 'very serious'],
+    // surprise and suspense
+    surprise: ['surprised', 'pop', ['❗'], 'surprised'], astonishment: ['shocked', 'pop', ['❗'], 'astonished'],
+    amazement: ['awe', 'pop', ['🤯'], 'amazed'], anticipation: ['hopeful', 'bounce', [], 'expectant'],
+    eagerness: ['excited', 'bounce', [], 'eager'], 'nervous excitement': ['nervous', 'shiver', ['✨'], 'nervously excited'],
+    apprehension: ['worried', 'shrink', [], 'apprehensive'],
+    // warmth and connection
+    fondness: ['warm', 'nuzzle', ['💚'], 'fond'], affection: ['love', 'nuzzle', ['💕', '💚'], 'affectionate'],
+    appreciation: ['warm', 'nod', ['🙏'], 'appreciative'], gratitude: ['warm', 'bow', ['🙏', '💚'], 'grateful'],
+    tenderness: ['warm', 'sway', ['💚'], 'tender'], admiration: ['love', 'pop', ['🌟'], 'admiring'], trust: ['warm', 'nod', ['🤝'], 'trusting'],
+    // care and support
+    empathy: ['caring', 'sway', [], 'empathetic'], sympathy: ['caring', 'sway', [], 'sympathetic'],
+    compassion: ['caring', 'nuzzle', ['💚'], 'compassionate'], concern: ['worried', 'tilt', [], 'concerned'],
+    patience: ['calm', 'breathe', [], 'patient'], reassurance: ['caring', 'nod', ['🤗'], 'reassuring'],
+    encouragement: ['determined', 'hop', ['💪'], 'encouraging'],
+    // calm and comfort
+    calmness: ['calm', 'breathe', [], 'calm'], contentment: ['calm', 'sway', [], 'content'], serenity: ['calm', 'float', ['🍃'], 'serene'],
+    peacefulness: ['calm', 'breathe', ['🕊️'], 'peaceful'], ease: ['calm', 'sway', [], 'at ease'], satisfaction: ['proud', 'nod', [], 'satisfied'],
+    // hope and motivation
+    hope: ['hopeful', 'float', ['✨'], 'hopeful'], optimism: ['hopeful', 'hop', ['🌈'], 'optimistic'], confidence: ['cool', 'nod', [], 'confident'],
+    determination: ['determined', 'nod', ['🔥'], 'determined'], resolve: ['determined', 'nod', [], 'resolute'], courage: ['determined', 'puff', ['💪'], 'brave'],
+    // sadness and reflection
+    sadness: ['sad', 'droop', [], 'sad'], disappointment: ['disappointed', 'droop', [], 'disappointed'], regret: ['disappointed', 'droop', [], 'regretful'],
+    melancholy: ['wistful', 'droop', ['🌧️'], 'melancholy'], nostalgia: ['wistful', 'sway', ['📼'], 'nostalgic'], longing: ['wistful', 'sway', [], 'longing'],
+    wistfulness: ['wistful', 'sway', [], 'wistful'], heartbreak: ['cry', 'droop', ['💔'], 'heartbroken'],
+    // uncertainty and vulnerability
+    confusion: ['confused', 'tilt', ['❓'], 'confused'], doubt: ['skeptical', 'tilt', [], 'doubtful'], hesitation: ['awkward', 'shrink', [], 'hesitant'],
+    nervousness: ['nervous', 'shiver', [], 'nervous'], worry: ['worried', 'shrink', [], 'worried'],
+    embarrassment: ['embarrassed', 'shrink', [], 'embarrassed'], awkwardness: ['awkward', 'shrink', ['💦'], 'awkward'], remorse: ['pleading', 'droop', [], 'sorry'],
+    // frustration and disagreement (playful only)
+    annoyance: ['annoyed', 'huff', [], 'annoyed'], frustration: ['frustrated', 'shake', ['💢'], 'frustrated'], impatience: ['annoyed', 'tap', ['⏳'], 'impatient'],
+    indignation: ['angry', 'puff', ['💢'], 'indignant'], anger: ['angry', 'shake', ['💢'], 'angry'], exasperation: ['annoyed', 'sigh', ['💨'], 'exasperated'],
+    disapproval: ['skeptical', 'shake', [], 'disapproving'],
+    // fear and aversion (spooky stories and games)
+    unease: ['nervous', 'shrink', [], 'uneasy'], alarm: ['shocked', 'pop', ['❗'], 'alarmed'], dread: ['scared', 'shiver', [], 'full of dread'],
+    fear: ['scared', 'shiver', [], 'scared'], fright: ['scared', 'recoil', ['❗'], 'frightened'], horror: ['shocked', 'shiver', ['😱'], 'horrified'],
+    disgust: ['disgusted', 'recoil', [], 'disgusted'], revulsion: ['disgusted', 'recoil', ['🤢'], 'revolted'],
+    // social tension (inside stories, never aimed at the visitor)
+    envy: ['suspicious', 'lean', ['💚'], 'envious'], jealousy: ['suspicious', 'huff', [], 'jealous'], resentment: ['annoyed', 'huff', [], 'resentful'],
+    guilt: ['guilty', 'shrink', ['💦'], 'guilty'], shame: ['guilty', 'shrink', [], 'ashamed'], suspicion: ['suspicious', 'lean', ['👀'], 'suspicious'],
+    contempt: ['annoyed', 'turn', [], 'unimpressed'],
+    // mixed
+    'bittersweet joy': ['bittersweet', 'sway', [], 'bittersweet'], 'proud relief': ['relieved', 'sigh', ['✨'], 'proud and relieved'],
+    'amused disbelief': ['skeptical', 'wobble', ['😆'], 'amused'], 'cautious optimism': ['hopeful', 'tilt', [], 'cautiously optimistic'],
+    'happy nostalgia': ['wistful', 'sway', ['💚'], 'nostalgic'],
+    // play and energy
+    playfulness: ['wink', 'hop', ['✨'], 'playful'], glee: ['laugh', 'bounce', ['😆'], 'gleeful'], giddiness: ['silly', 'spin', ['✨'], 'giddy'],
+    goofiness: ['silly', 'wobble', ['🤪'], 'goofy'], cheerfulness: ['happy', 'hop', ['🌼'], 'cheerful'], friendliness: ['happy', 'wave', ['👋'], 'friendly'],
+    energy: ['excited', 'jump', ['⚡'], 'full of energy'], thrill: ['excited', 'bounce', ['🎢'], 'thrilled'], ticklishness: ['laugh', 'shiver', ['😆'], 'ticklish'],
+    // love and admiration
+    bliss: ['warm', 'float', ['🌸'], 'blissful'], adoration: ['love', 'nuzzle', ['💖'], 'adoring'], infatuation: ['kiss', 'float', ['💕'], 'smitten'],
+    sweetness: ['kiss', 'nuzzle', ['💕'], 'sweet'], starstruck: ['starry', 'pop', ['🌟', '✨'], 'starstruck'], kindness: ['caring', 'nod', ['💚'], 'kind'],
+    // cool and focused
+    coolness: ['cool', 'lean', ['😎'], 'cool'], smugness: ['smirk', 'puff', [], 'smug'], bravado: ['cool', 'puff', ['💪'], 'fearless'],
+    focus: ['focused', 'nod', [], 'focused'], concentration: ['focused', 'lean', ['💡'], 'concentrating'],
+    // sleepy, bored and peaceful
+    sleepiness: ['sleepy', 'droop', ['💤'], 'sleepy'], drowsiness: ['yawn', 'sway', [], 'drowsy'], boredom: ['bored', 'sigh', ['💤'], 'bored'],
+    tranquility: ['calm', 'float', ['🍃'], 'tranquil'],
+    // snacks
+    hunger: ['yum', 'bounce', ['🍪'], 'hungry'], craving: ['yum', 'lean', ['🍪', '🍩'], 'craving snacks'],
+    // innocent, shy and sulky
+    innocence: ['whistle', 'sway', ['🎵'], 'innocent'], shyness: ['embarrassed', 'shrink', ['💗'], 'shy'], flattery: ['embarrassed', 'nuzzle', ['💗'], 'flattered'],
+    sulkiness: ['pout', 'huff', [], 'sulky'], grumpiness: ['pout', 'huff', ['💢'], 'grumpy'], irritation: ['annoyed', 'tap', ['💢'], 'irritated'],
+    // lonely, startled and in a spin
+    loneliness: ['wistful', 'droop', [], 'lonely'], disbelief: ['shocked', 'recoil', ['❓'], 'in disbelief'], panic: ['scared', 'shake', ['❗', '💦'], 'panicking'],
+    dizziness: ['dizzy', 'dizzy', ['💫'], 'dizzy']
+  };
+  /** An emotion word or a face name → { face, motion, fx, label }. */
+  function feelOf(w) {
+    const e = EMOTIONS[w];
+    if (e) return { face: e[0], motion: e[1], fx: e[2], label: e[3] };
+    const f = FACES[w] ? w : 'neutral';
+    return { face: f, motion: FACE_MOTION[f] || '', fx: f === 'love' ? ['💚', '💕'] : [], label: FACE_FEEL[f] || '' };
+  }
+  const faceOf = (w) => feelOf(w).face;
+  const feelLabel = (w) => feelOf(w).label || 'calm';
+  /* The big Ezeekiel also has a body: a little robe and scarf, arms and legs, riding a broom. It hangs below his
+     head on the same 64-unit grid (the drawing spills out of the box), drawn facing right: CSS mirrors it when he
+     flies left. All of it sits behind his head except his arms, which can reach up in front of it (chin, cheer…).
+     His colours come from CSS variables, so the whole body can change colour with his mood. */
+  const RIG_BACK = '<g class="ez-rig ez-rig-back">' +
+    '<g class="ez-scarf-tail"><path class="ez-scarf" d="M22 60.4C16 60.6 11.4 63 7.6 67.4l2.6 2.2c2.8-3.4 6.4-5.4 11.6-5.8z"/>' +
+    '<path class="ez-scarf" d="M21 63.6c-4.6.8-8.2 3-10.6 6.6l2.8 1.6c2-3 4.8-4.8 8.4-5.4z"/></g>' +
+    '<path class="ez-robe" d="M25.4 55.5h13.2q3.6 0 4.6 5.2l2.6 13.6q.6 3.4-2.9 3.4H20.1q-3.5 0-2.9-3.4l2.6-13.6q1-5.2 4.6-5.2z"/>' +
+    '<path class="ez-scarf" d="M19.6 58.2q12.4 6.4 24.8 0l.8 4.6q-13.2 6.6-26.4 0z"/>' +
+    '<g class="ez-leg l"><path class="ez-limb leg" d="M26.5 76v8.6"/><path class="ez-shoe" d="M23.6 84.2h5.6q3.4 0 3.4 2.6t-3.4 2.4h-5.6q-1.6 0-1.6-2.5t1.6-2.5z"/></g>' +
+    '<g class="ez-leg r"><path class="ez-limb leg" d="M37.5 76v8.6"/><path class="ez-shoe" d="M34.6 84.2h5.6q3.4 0 3.4 2.6t-3.4 2.4h-5.6q-1.6 0-1.6-2.5t1.6-2.5z"/></g>' +
+    '<g class="ez-broom"><path class="ez-straw" d="M1.6 76.6L-5.4 75.2Q-12.6 73.6-19 71.4Q-17 79.6-19.4 87.6Q-12.4 85.4-5.4 83.6L1.6 82.2Z"/>' +
+    '<path class="ez-straw-line" d="M-3.6 77.4L-16.4 74.6M-3.6 79.4L-17.4 79.6M-3.6 81.4L-16.6 84.6"/>' +
+    '<path class="ez-stick" d="M-1 79.4L70 73.4"/><path class="ez-stick-hi" d="M4 78.4L66 73.2"/><path class="ez-band" d="M-.6 75.6l3.8-.4.6 7.2-3.8.4z"/></g></g>';
+  const RIG_FRONT = '<g class="ez-rig ez-rig-front">' +
+    '<g class="ez-arm l"><path class="ez-limb" d="M22 63v12.4"/><circle class="ez-hand" cx="22" cy="76.2" r="2.7"/></g>' +
+    '<g class="ez-arm r"><path class="ez-limb" d="M42 63v12.4"/><circle class="ez-hand" cx="42" cy="76.2" r="2.7"/></g></g>';
+  // His own gradients, coloured by his mood (the shared #ez-grad stays mint for the little faces in the chat)
+  const MAIN_DEFS = '<defs><radialGradient id="ez-grad-main" cx="38%" cy="30%" r="75%"><stop offset="0" class="ez-s1"/><stop offset=".45" class="ez-s2"/>' +
+    '<stop offset="1" class="ez-s3"/></radialGradient><linearGradient id="ez-robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ez-s3"/>' +
+    '<stop offset="1" class="ez-s4"/></linearGradient></defs>';
+  const face = (mood, cls) => {
+    const f = faceOf(mood), main = cls === 'ez-main';
+    return `<svg class="ez-svg${cls ? ' ' + cls : ''}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">${main ? MAIN_DEFS + RIG_BACK : ''}` +
+      `<circle class="ez-body" cx="32" cy="32" r="29"/><g class="ez-tint">${tintOf(f)}</g>` +
+      '<ellipse class="ez-shine" cx="21" cy="16.5" rx="8.5" ry="5" transform="rotate(-28 21 16.5)"/>' +
+      `<g class="ez-look"><g class="ez-mood">${FACES[f]}</g></g>${main ? RIG_FRONT : ''}</svg>`;
+  };
+  function tintOf(f) { return TINT[f] ? `<circle cx="32" cy="32" r="29" fill="url(#ez-${TINT[f]})"/>` : ''; }
+  // His big face can talk: it is drawn twice, once without the mouth area and once with only the mouth area,
+  // which JS squashes for each word he says (every one of the 52 mouths fits inside that little box).
+  // The clip sits inside the squashed group, so only what is in the box gets squashed (not his eyes too)
+  function talkFace(inner) {
+    return `<g clip-path="url(#ez-clip-face)">${inner}</g><g class="ez-mouth"><g clip-path="url(#ez-clip-mouth)">${inner}</g></g>`;
+  }
 
   const name = esc(BOT_NAME);
   const LABEL = `Chat with ${BOT_NAME}, the portfolio guide`;
@@ -1266,9 +1833,24 @@
       <radialGradient id="ez-grad" cx="38%" cy="30%" r="75%">
         <stop offset="0" stop-color="#e6fdf1"/><stop offset=".45" stop-color="#7ee8bf"/><stop offset="1" stop-color="#14b8a6"/>
       </radialGradient>
+      <linearGradient id="ez-hot" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ff2d2d" stop-opacity=".72"/><stop offset=".6" stop-color="#ff4d3d" stop-opacity=".2"/><stop offset="1" stop-color="#ff4d3d" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ez-cold" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4f46e5" stop-opacity=".66"/><stop offset=".55" stop-color="#60a5fa" stop-opacity=".2"/><stop offset="1" stop-color="#60a5fa" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ez-sick" x1="0" y1="1" x2="0" y2="0">
+        <stop offset="0" stop-color="#4d7c0f" stop-opacity=".62"/><stop offset=".55" stop-color="#a3a30d" stop-opacity=".2"/><stop offset="1" stop-color="#a3a30d" stop-opacity="0"/>
+      </linearGradient>
+      <radialGradient id="ez-blush" cx="50%" cy="64%" r="55%">
+        <stop offset="0" stop-color="#ff5c8a" stop-opacity=".55"/><stop offset="1" stop-color="#ff5c8a" stop-opacity="0"/>
+      </radialGradient>
+      <clipPath id="ez-clip-face"><path clip-rule="evenodd" d="M-20 -20H84V84H-20ZM20 36.5V52H44V36.5Z"/></clipPath>
+      <clipPath id="ez-clip-mouth"><rect x="20" y="36.5" width="24" height="15.5"/></clipPath>
     </defs></svg>
     <span class="ez-home" aria-hidden="true"></span>
-    <div class="ez">
+    <div class="ez-trail" aria-hidden="true"></div>
+    <div class="ez to-left" data-pose="ride">
       <div class="ez-bubble" role="status" aria-live="polite">
         <button type="button" class="ez-bubble-text"></button>
         <button type="button" class="ez-bubble-x" aria-label="Dismiss">${ICON.close}</button>
@@ -1296,22 +1878,27 @@
         <input class="chat-input" id="chat-input" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" spellcheck="false" placeholder="Ask me anything — e.g. “show projects”">
         <button type="submit" class="chat-send" aria-label="Send" disabled>${ICON.send}</button>
       </form>
-      <p class="chat-foot mono">runs in your browser · nothing is sent anywhere</p>
+      <p class="chat-foot mono">${AI_ON ? 'typed questions are answered by ChatGPT · please don\'t share private info' : 'runs in your browser · nothing is sent anywhere'}</p>
     </section>
-    <section class="chat-tour" aria-label="Guided tour">
-      <div class="chat-tour-top">
-        <span class="ez-slot sm" aria-hidden="true"></span>
-        <span class="chat-tour-step mono"></span>
-        <button type="button" class="chat-icon-btn" data-tour="end" aria-label="End the tour" title="End tour">${ICON.close}</button>
-      </div>
-      <div class="chat-tour-body" aria-live="polite">
-        <h3 class="chat-tour-title"></h3>
-        <div class="chat-tour-text chat-rich"></div>
-      </div>
-      <div class="chat-tour-bar"><span></span></div>
-      <div class="chat-tour-nav">
-        <button type="button" class="chat-tour-btn" data-tour="prev">← Back</button>
-        <button type="button" class="chat-tour-btn primary" data-tour="next">Next →</button>
+    <section class="chat-stage" data-mode="show" data-tail="left" tabindex="-1" aria-label="${name} is talking">
+      <div class="stage-card">
+        <div class="stage-top">
+          <span class="stage-step mono"></span>
+          <button type="button" class="chat-icon-btn" data-stage="chat" aria-label="Open the chat" title="Chat">${ICON.chat}</button>
+          <button type="button" class="chat-icon-btn" data-stage="close" aria-label="Close" title="Close">${ICON.close}</button>
+        </div>
+        <div class="stage-body" aria-live="polite">
+          <h3 class="stage-title"></h3>
+          <div class="stage-text chat-rich"></div>
+          <div class="stage-ask chat-rich"></div>
+        </div>
+        <div class="stage-chips"></div>
+        <div class="stage-foot">
+          <button type="button" class="chat-icon-btn" data-stage="prev" aria-label="Previous stop" title="Back">${ICON.prev}</button>
+          <button type="button" class="chat-icon-btn stage-play" data-stage="toggle"></button>
+          <button type="button" class="chat-icon-btn" data-stage="next" aria-label="Next stop" title="Next">${ICON.next}</button>
+          <div class="stage-bar" aria-hidden="true"><span></span></div>
+        </div>
       </div>
     </section>`;
   document.body.appendChild(root);
@@ -1320,8 +1907,10 @@
   const ezBtn = $('.ez-btn', ez);
   const ezSquash = $('.ez-squash', ez);
   const ezMood = $('.ez-main .ez-mood', ez);
+  const ezTint = $('.ez-main .ez-tint', ez);
   const ezLook = $('.ez-main .ez-look', ez);
   const fx = $('.ez-fx', ez);
+  const trailLayer = $('.ez-trail', root);           // sparkles, dust and fireflies from his broom tricks
   const bubbleText = $('.ez-bubble-text', ez);
   const homeEl = $('.ez-home', root);
   const panel = $('.chat-panel', root);
@@ -1331,16 +1920,34 @@
   const sendBtn = $('.chat-send', root);
   const feel = $('.chat-feel', panel);
   const headSlot = $('.chat-head .ez-slot', panel);
-  const tourEl = $('.chat-tour', root);
-  const tourSlot = $('.ez-slot', tourEl);
-  const tourNext = $('[data-tour="next"]', tourEl);
-  const tourPrev = $('[data-tour="prev"]', tourEl);
+  // His speech bubble: he explains things in it while the chat is folded away, during the tour, and as you scroll
+  const stage = $('.chat-stage', root);
+  const stageCard = $('.stage-card', stage);
+  const stageStep = $('.stage-step', stage);
+  const stageBody = $('.stage-body', stage);
+  const stageTitle = $('.stage-title', stage);
+  const stageText = $('.stage-text', stage);
+  const stageAsk = $('.stage-ask', stage);
+  const stageChips = $('.stage-chips', stage);
+  const stageBar = $('.stage-bar span', stage);
+  const stagePlay = $('[data-stage="toggle"]', stage);
+  const stagePrev = $('[data-stage="prev"]', stage);
   panel.inert = true;
-  tourEl.inert = true;
+  stage.inert = true;
+  ezMood.innerHTML = talkFace(FACES.neutral);   // his big face can move its mouth
 
   // State shared by the parts below
-  let touring = false, stop = 0;               // guided tour
-  let collapsed = false;                       // the chat folded away so the visitor can see where we went
+  let touring = false, tour = null;            // the self-playing guided tour
+  let staging = false;                         // he has something to say in his speech bubble…
+  let sayOn = false;                           // …and the bubble is out right now (it waits while he flies)
+  let sayHeld = false, sayFar = false;         // held back until he gets there / he's on a long flight
+  let sayW = 0, sayH = 0, saySide = '';        // the bubble's size and which side of him it hangs on
+  let saySec = '';                             // the section he's explaining as you scroll
+  let sayAuto = false, sayAutoTimer = 0;       // short notes go away by themselves once read
+  let typeQ = [], typeI = 0, typeTimer = 0, typeMs = 0, sayWords = 0;   // the words still to come out
+  let song = null;                             // the song he's singing right now (singing: near the end)
+  let quiet = false;                           // "be quiet": no explaining as you scroll
+  try { quiet = localStorage.getItem('portfolio-chat-quiet') === '1'; } catch (e) { /* private mode */ }
   let welcomed = false;
   let current = SECTIONS[0] || 'home';         // the section on screen
   const isOpen = () => root.classList.contains('open');
@@ -1370,14 +1977,21 @@
   let S = 60;                                  // his size in px (CSS --ez-size)
   let base = { x: 0, y: 0 };                   // the corner, where he sits untransformed
   const me = { x: 0, y: 0, s: 1, r: 0 };       // where he is now: top-left (px), scale, tilt (deg)
-  let mode = 'home';                           // home | docked | perched | peek | drag | fling
+  let mode = 'home';                           // home | docked | perched | peek | drag | fling | play (a broom trick)
   let homeAt = null;                           // a spot the visitor dropped him on (else the corner)
-  let dockSlot = null;                         // chat-header or tour-card seat he sits in
+  let dockSlot = null;                         // the chat-header seat he sits in
   let autoScrollUntil = 0;                     // we're scrolling the page ourselves: don't get dizzy
+  let facing = 'left';                         // which way his broom points (in his corner: into the page)
   function setMode(m) {
     if (mode === 'peek' && m !== 'peek') gazeHold = 0;       // stop staring at the page once he's out
+    if (mode === 'play' && m !== 'play') anticStop();        // anything else he's asked to do ends a trick
     mode = m;
     root.dataset.ez = m;
+  }
+  function setFacing(dir) {
+    if (dir === facing) return;
+    facing = dir;
+    ez.classList.toggle('to-left', dir === 'left');
   }
 
   function measure() {
@@ -1389,10 +2003,12 @@
     ez.style.transform = `translate3d(${(me.x - base.x).toFixed(1)}px, ${(me.y - base.y).toFixed(1)}px, 0)` +
       (me.r ? ` rotate(${me.r.toFixed(1)}deg)` : '') + (me.s !== 1 ? ` scale(${me.s.toFixed(3)})` : '');
     if (gaze) updateGaze();                    // keep his eyes on the pointer while he moves
+    if (sayOn) sayPlace(false);                // his speech bubble comes along
   }
   const navBottom = () => { const n = $('.nav'); return n ? Math.max(0, n.getBoundingClientRect().bottom) : 0; };   // keep off the menu bar
+  const below = () => S * 0.42;                // his body and broom hang this far below his head (CSS --ez-below)
   const clampX = (x) => Math.min(Math.max(x, 8), innerWidth - S - 8);
-  const clampY = (y) => Math.min(Math.max(y, 8), innerHeight - S - 8);
+  const clampY = (y) => Math.min(Math.max(y, 8), innerHeight - S - below() - 8);
   const homeSpot = () => (homeAt ? { x: clampX(homeAt.x), y: clampY(homeAt.y) } : { x: base.x, y: base.y });
 
   // Little body animations run on the graphics card (Web Animations on an HTML element)
@@ -1404,6 +2020,7 @@
   function stopMoving() {
     cancelAnimationFrame(anim);
     anim = 0;
+    ez.classList.remove('flying');
     if (flightDone) { const done = flightDone; flightDone = null; done(); }
   }
   /** Fly to a spot ({x, y, s}, or a function returning one for targets that move) with a little hop and lean. */
@@ -1416,8 +2033,18 @@
     const dist = Math.hypot(first.x - from.x, first.y - from.y);
     const ms = reduceMotion ? 0 : o.ms || Math.min(1000, 360 + dist * 0.8);
     const arc = o.arc != null ? o.arc : Math.min(80, dist * 0.16);
+    sayFar = ms > 0 && dist > 30;              // a real trip: his speech bubble waits until he lands
+    if (sayFar) sayCheck();
+    if (Math.abs(first.x - from.x) > 24) setFacing(first.x < from.x ? 'left' : 'right');   // broom first
+    if (ms && dist > 30) ez.classList.add('flying');                                      // legs kick, scarf flutters
     return new Promise((resolve) => {
-      const finish = () => { anim = 0; flightDone = null; me.r = 0; place(); if (!o.quiet && dist > 4) land(); resolve(); };
+      const finish = () => {
+        anim = 0; flightDone = null; me.r = 0; place();
+        ez.classList.remove('flying');
+        if (!o.quiet && dist > 4) land();
+        if (sayFar) { sayFar = false; sayCheck(); }
+        resolve();
+      };
       if (!ms || dist < 1) { const t = target(); me.x = t.x; me.y = t.y; me.s = t.s || 1; finish(); return; }
       flightDone = resolve;
       const t0 = performance.now();
@@ -1432,13 +2059,15 @@
       })(t0);
     });
   }
+  // Once he's at rest he turns to face into the page
+  const faceIn = () => setFacing(me.x + S / 2 > innerWidth / 2 ? 'left' : 'right');
   function goHome(o) {
     dockSlot = null;
     setMode('home');
-    return flyTo(homeSpot, o);
+    return flyTo(homeSpot, o).then(() => { if (mode === 'home' && !anim) faceIn(); });
   }
 
-  // Sitting in the chat header / tour card: follow the seat while its card slides in
+  // Sitting in the chat header: follow the seat while the panel slides in
   let glue = 0;
   function seatSpot(slot) {
     const r = slot.getBoundingClientRect();
@@ -1465,14 +2094,14 @@
     flyTo(() => seatSpot(slot)).then(() => stick(600));
   }
   const redock = () => { if (docked() && !anim) stick(0); };
-  function undock() {
-    cancelAnimationFrame(glue);
-    if (mode === 'docked') goHome();
-    dockSlot = null;
+  // Where he goes when he isn't showing anything: his seat in the open chat, or his corner
+  function rest() {
+    if (isOpen()) dock(headSlot);
+    else { cancelAnimationFrame(glue); goHome(); }
   }
 
   // Perching next to something he is showing you (when the chat is folded away)
-  let perchEl = null, perchY = null, perchTimer = 0;
+  let perchEl = null, perchTimer = 0;
   function anchorRect(el) {
     if (/^H[1-6]$/.test(el.tagName)) {                      // a heading: hug its text, not its full-width box
       const range = document.createRange();
@@ -1483,34 +2112,50 @@
     return el.getBoundingClientRect();
   }
   function perchSpot(el) {
-    const r = anchorRect(el), top = navBottom() + 8;        // stay below the nav bar
-    let x = r.right + 12, y = r.top + r.height / 2 - S / 2;               // beside it…
-    if (x + S > innerWidth - 8 || r.height > S * 2) { x = r.right - S * 0.6; y = r.top - S * 0.5; }   // …or on its top-right corner
+    const r = anchorRect(el), top = navBottom() + 8;        // stay below the nav bar…
+    const right = isOpen() && !sheet() ? panel.getBoundingClientRect().left - 8 : innerWidth - 8;   // …and off the open chat
+    // While he talks about it, he sits on whichever side leaves room for his speech bubble, so it doesn't cover the thing
+    const need = (sayW || 340) + SAY_GAP + S * 1.32 + 20;     // (his broom sticks out too)
+    let x, y;
+    if (staging && right - r.right < need && r.left - 8 >= need) {
+      x = r.left - 12 - S; y = r.top + r.height / 2 - S / 2;                        // beside it on the left…
+      if (r.height > S * 2) { x = r.left - S * 0.4; y = r.top - S * 0.5; }          // …or on its top-left corner
+    } else {
+      x = r.right + 12; y = r.top + r.height / 2 - S / 2;                           // beside it…
+      if (x + S > right || r.height > S * 2) { x = r.right - S * 0.6; y = r.top - S * 0.5; }   // …or on its top-right corner
+    }
     if (y < top) y = r.bottom - S * 0.5;
-    return { x: clampX(x), y: Math.max(top, clampY(y)) };
+    return { x: Math.min(clampX(x), Math.max(8, right - S)), y: Math.max(top, clampY(y)) };
   }
-  function clearPerch() { clearTimeout(perchTimer); perchEl = null; perchY = null; }
+  function clearPerch() { clearTimeout(perchTimer); perchEl = null; }
   const perched = () => mode === 'perched' && !!perchEl;
   function perch(el, ms = 9000) {
     if (!el || mode === 'drag' || mode === 'fling') return Promise.resolve();
+    const r = el.getBoundingClientRect();
+    if (staging && sheet()) {                       // phones: he talks from his corner, so his bubble never covers the thing
+      clearPerch();
+      lookAt(r.left + r.width / 2, r.top + r.height / 2, 4000);
+      return mode === 'home' ? Promise.resolve() : goHome();
+    }
     clearPerch();
     setMode('perched');
     perchEl = el;
     perchTimer = setTimeout(leavePerch, ms);
-    const r = el.getBoundingClientRect();
     lookAt(r.left + r.width / 2, r.top + r.height / 2, 3000);
-    // aim at where it is on every frame, then hold on while its reveal animation finishes
+    // aim at where it is on every frame, then hold on while its reveal animation finishes; he turns to it and points
     return flyTo(() => perchSpot(el)).then(() => {
       if (!perched()) return;
-      perchY = scrollY;
       glueTo(() => perchSpot(el), 900, perched);
+      const b = el.getBoundingClientRect();
+      setFacing(b.left + b.width / 2 < me.x + S / 2 ? 'left' : 'right');
+      setPose('point', 2400);
     });
   }
   function leavePerch() {
     if (mode !== 'perched') return;
     clearPerch();
     hideBubble();
-    goHome();
+    rest();
   }
 
   // Hiding: he peeks in from the right edge until clicked
@@ -1521,6 +2166,7 @@
     return flyTo({ x: innerWidth - S * 0.42, y }).then(() => {
       if (mode !== 'peek') return;
       me.r = -18;
+      setFacing('left');
       place();
       lookAt(0, y + S / 2, 1e9);
     });
@@ -1545,6 +2191,9 @@
       press.on = true;
       startDrag();
     }
+    const dx = e.clientX - (press.lx == null ? press.sx : press.lx);
+    press.lx = e.clientX;
+    if (Math.abs(dx) > 3) setFacing(dx < 0 ? 'left' : 'right');
     me.x = e.clientX - press.ox;
     me.y = e.clientY - press.oy;
     place();
@@ -1567,13 +2216,17 @@
   ezBtn.addEventListener('pointerup', endPress);
   ezBtn.addEventListener('pointercancel', endPress);
   function startDrag() {
+    const caught = mode === 'play';                   // grabbed in the middle of a trick
     stopMoving();
     clearPerch();
     hideBubble();
     wake(true);
     setMode('drag');
+    sayCheck();                                       // the speech bubble waits until he's put down
     me.r = 0;
-    setMood('excited');
+    setMood(caught ? 'laugh' : 'excited');
+    setPose('flail');                                 // arms and legs going
+    if (caught) shout(pick(['You caught me! 😆', 'Hey, I was flying! 😆', 'Caught! 😳']));
   }
   const bonk = () => moveFx([{ transform: 'scale(.86, 1.1)' }, { transform: 'none' }], { duration: 220 });
   function fling(vx, vy) {
@@ -1586,9 +2239,10 @@
       const k = Math.exp(-2.6 * dt);                  // air friction
       vx *= k; vy *= k;
       me.x += vx * dt; me.y += vy * dt;
-      const maxX = innerWidth - S - 6, maxY = innerHeight - S - 6;
+      const maxX = innerWidth - S - 6, maxY = innerHeight - S - below() - 6;
       if (me.x < 6 || me.x > maxX) { hard = hard || Math.abs(vx) > 1400; me.x = Math.min(Math.max(me.x, 6), maxX); vx *= -0.55; bonk(); }
       if (me.y < 6 || me.y > maxY) { hard = hard || Math.abs(vy) > 1400; me.y = Math.min(Math.max(me.y, 6), maxY); vy *= -0.55; bonk(); }
+      if (Math.abs(vx) > 120) setFacing(vx < 0 ? 'left' : 'right');
       me.r = Math.max(-22, Math.min(22, vx * 0.012));
       place();
       if (Math.hypot(vx, vy) > 50) anim = requestAnimationFrame(step);
@@ -1597,11 +2251,15 @@
   }
   function drop(dizzy) {
     me.r = 0;
+    setPose('');
     // dropped near his corner: back into it; anywhere else becomes his new spot (but never on the menu bar)
     const floor = navBottom() + 6;
     homeAt = Math.hypot(me.x - base.x, me.y - base.y) < 90 ? null : { x: me.x, y: Math.max(me.y, floor) };
     setMode('home');
-    if (homeAt && homeAt.y === me.y) { place(); land(); } else flyTo(homeSpot, { ms: 300, arc: 0 });
+    const spot = homeSpot();                          // (let go past an edge: back onto the screen)
+    if (homeAt && spot.x === me.x && spot.y === me.y) { place(); land(); sayFar = false; faceIn(); }
+    else flyTo(homeSpot, { ms: 300, arc: 0 }).then(() => { if (mode === 'home' && !anim) faceIn(); });
+    sayCheck();
     setMood(dizzy ? 'dizzy' : 'happy', dizzy ? 2400 : 1600);
     if (dizzy) puff(['💫', '⭐'], 3);
   }
@@ -1623,6 +2281,7 @@
   }
   addEventListener('pointermove', (e) => {
     activity();
+    if (e.pointerType === 'mouse') onPointer(e);       // waves when you linger near him, dizzy when you shake
     if (Date.now() < gazeHold || mode === 'drag') return;
     gaze = { x: e.clientX, y: e.clientY };
     if (!gazeRaf) gazeRaf = requestAnimationFrame(updateGaze);
@@ -1638,50 +2297,76 @@
     }, 2600 + Math.random() * 3600);
   })();
 
-  /* ---------- Moods ---------- */
-  let moodNow = 'neutral', moodTimer = 0, cycling = 0;
-  const REACT = {
-    happy: [[{ transform: 'none' }, { transform: 'scale(1.1)' }, { transform: 'none' }], 320],
-    laugh: [[{ transform: 'none' }, { transform: 'rotate(-8deg)' }, { transform: 'rotate(8deg)' }, { transform: 'rotate(-6deg)' }, { transform: 'rotate(5deg)' }, { transform: 'none' }], 650],
-    excited: [[{ transform: 'none' }, { transform: 'translateY(-12px) scale(1.05)' }, { transform: 'none' }], 420],
-    surprised: [[{ transform: 'none' }, { transform: 'scale(1.16)' }, { transform: 'none' }], 260],
-    love: [[{ transform: 'none' }, { transform: 'scale(1.12)' }, { transform: 'none' }, { transform: 'scale(1.07)' }, { transform: 'none' }], 760],
-    sad: [[{ transform: 'none' }, { transform: 'translateY(4px) scale(.97)' }, { transform: 'none' }], 900],
-    dizzy: [[{ transform: 'none' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-8deg)' }, { transform: 'none' }], 1000],
-    confused: [[{ transform: 'none' }, { transform: 'rotate(-10deg)' }, { transform: 'none' }], 700],
-    cool: [[{ transform: 'none' }, { transform: 'rotate(6deg) scale(1.05)' }, { transform: 'none' }], 500],
-    wink: [[{ transform: 'none' }, { transform: 'rotate(-6deg)' }, { transform: 'none' }], 420]
+  /* ---------- Moods: each emotion is a face, a little body move and sometimes particles ---------- */
+  let moodNow = 'neutral', moodTimer = 0, reel = 0;
+  const T = (transform, offset) => (offset == null ? { transform } : { transform, offset });
+  // Brief Web Animations on his body (the graphics card does the work; nothing keeps running afterwards)
+  const MOTIONS = {
+    pop: [[T('none'), T('scale(1.12)'), T('none')], 320],
+    hop: [[T('none'), T('translateY(-12px) scale(.96, 1.05)', 0.4), T('scale(1.06, .95)', 0.75), T('none')], 460],
+    bounce: [[T('none'), T('translateY(-10px)', 0.25), T('scale(1.06, .94)', 0.45), T('translateY(-5px)', 0.7), T('none')], 760],
+    jump: [[T('none'), T('translateY(-34px) scale(.94, 1.07)', 0.4), T('translateY(0) scale(1.14, .86)', 0.78), T('none')], 720],
+    tilt: [[T('none'), T('rotate(-12deg)', 0.3), T('rotate(-12deg)', 0.7), T('none')], 950],
+    lean: [[T('none'), T('translateX(5px) rotate(8deg)', 0.3), T('translateX(5px) rotate(8deg)', 0.72), T('none')], 1000],
+    float: [[T('none'), T('translateY(-9px) scale(1.04)', 0.5), T('none')], 1400],
+    wobble: [[T('none'), T('rotate(-8deg)'), T('rotate(8deg)'), T('rotate(-6deg)'), T('rotate(5deg)'), T('none')], 650],
+    spin: [[T('rotate(0deg)'), T('rotate(360deg)')], 700],
+    shiver: [[T('none')].concat(Array.from({ length: 8 }, (_, i) => T(`translateX(${i % 2 ? 1.8 : -1.8}px) scale(.97)`)), [T('none')]), 640],
+    shrink: [[T('none'), T('translateY(3px) scale(.86)', 0.3), T('translateY(3px) scale(.88)', 0.75), T('none')], 1100],
+    nuzzle: [[T('none'), T('rotate(-7deg) scale(1.05)'), T('rotate(6deg) scale(1.05)'), T('rotate(-4deg)'), T('none')], 1000],
+    bow: [[T('none'), T('translateY(5px) rotate(-16deg) scale(.96)', 0.4), T('translateY(5px) rotate(-16deg) scale(.96)', 0.65), T('none')], 1000],
+    sway: [[T('none'), T('rotate(-6deg)'), T('rotate(6deg)'), T('none')], 1600],
+    nod: [[T('none'), T('translateY(4px) scale(1.03, .97)'), T('none'), T('translateY(4px) scale(1.03, .97)'), T('none')], 700],
+    shake: [[T('none'), T('translateX(-5px) rotate(-4deg)'), T('translateX(5px) rotate(4deg)'), T('translateX(-4px) rotate(-3deg)'), T('translateX(4px) rotate(3deg)'), T('none')], 520],
+    breathe: [[T('none'), T('scale(1.05)', 0.45), T('none')], 1800],
+    huff: [[T('none'), T('scale(1.1, .92)', 0.25), T('scale(.97, 1.03)', 0.55), T('none')], 650],
+    droop: [[T('none'), T('translateY(5px) scale(1.03, .94)', 0.4), T('translateY(5px) scale(1.03, .94)', 0.8), T('none')], 1300],
+    puff: [[T('none'), T('scale(1.16)', 0.35), T('scale(1.16)', 0.7), T('none')], 950],
+    recoil: [[T('none'), T('translateX(9px) rotate(10deg) scale(.95)', 0.25), T('translateX(9px) rotate(10deg) scale(.95)', 0.7), T('none')], 900],
+    tap: [[T('none'), T('translateY(-4px)'), T('none'), T('translateY(-4px)'), T('none'), T('translateY(-4px)'), T('none')], 900],
+    turn: [[T('none'), T('translateX(4px) rotate(18deg)', 0.3), T('translateX(4px) rotate(18deg)', 0.75), T('none')], 1100],
+    sigh: [[T('none'), T('translateY(-3px) scale(1.07)', 0.3), T('translateY(3px) scale(.97)', 0.7), T('none')], 1300],
+    dizzy: [[T('none'), T('rotate(-14deg)'), T('rotate(12deg)'), T('rotate(-8deg)'), T('none')], 1000],
+    wave: [[T('none'), T('rotate(-7deg)'), T('rotate(5deg)'), T('rotate(-4deg)'), T('none')], 900]
   };
-  function showFace(m) {
-    if (!FACES[m]) return;
-    if (m !== moodNow) {
-      moodNow = m;
-      ezMood.innerHTML = FACES[m];
-      feel.textContent = FEELS[m] ? 'feeling ' + FEELS[m] : 'portfolio guide';
+  function showFace(m) {                           // m: an emotion word ("pride") or a face ("proud")
+    const f = feelOf(m);
+    if (f.face !== moodNow) {
+      moodNow = f.face;
+      ezMood.innerHTML = talkFace(FACES[f.face]);
+      ezTint.innerHTML = tintOf(f.face);
     }
-    const r = REACT[m];                              // replays even when the face stays the same
-    if (r) moveFx(r[0], { duration: r[1] });
-    if (m === 'love') puff(['💚', '💕'], 2);
+    paint(f.face);                                   // his colour…
+    posture();                                       // …and how he holds his arms
+    if (f.motion === 'wave') setPose('wave', 1600);
+    feel.textContent = f.label ? 'feeling ' + f.label : 'portfolio guide';
+    const mv = MOTIONS[f.motion];                    // replays even when the face stays the same
+    if (mv) moveFx(mv[0], { duration: mv[1], easing: 'ease-in-out' });
+    if (f.fx.length) puff(f.fx, f.fx.length + 1);
   }
-  /** Show a mood; after `ms` drift back to his resting face. */
+  /** Show an emotion; after `ms` drift back to his resting face. */
   function setMood(m, ms) {
     if (asleep && m !== 'sleepy') return;
     clearTimeout(moodTimer);
-    if (cycling) { clearInterval(cycling); cycling = 0; }
-    showFace(m);
+    stopReel();
+    showFace(m || 'neutral');
     if (ms) moodTimer = setTimeout(() => showFace(asleep ? 'sleepy' : 'neutral'), ms);
   }
-  function cycleMoods() {
+  const emote = (w, ms) => setMood(w, ms == null ? 5000 : ms);
+  // "Show me your emotions": a quick highlight reel, one feeling from most families
+  const REEL = ['delight', 'amusement', 'affection', 'awe', 'silliness', 'astonishment', 'pride', 'heartbreak', 'anger', 'fear',
+    'embarrassment', 'mischief', 'confidence'];
+  function stopReel() { if (reel) { clearInterval(reel); reel = 0; } }
+  function playReel() {
     clearTimeout(moodTimer);
-    clearInterval(cycling);
+    stopReel();
     let i = 0;
     const tick = () => {
-      clearTimeout(moodTimer);
-      if (i >= MOODS.length) { clearInterval(cycling); cycling = 0; setMood('happy', 2500); return; }
-      showFace(MOODS[i++]);
+      if (i >= REEL.length) { stopReel(); setMood('happiness', 2500); return; }
+      showFace(REEL[i++]);
     };
     tick();
-    cycling = setInterval(tick, 850);
+    reel = setInterval(tick, 900);
   }
 
   // Little floating hearts / notes / z's
@@ -1703,8 +2388,11 @@
   }
 
   /* ---------- Tricks ---------- */
-  const wave = () => moveFx([{ transform: 'none' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-10deg)' },
-    { transform: 'rotate(8deg)' }, { transform: 'none' }], { duration: 950 });
+  function wave() {
+    setPose('wave', 1500);
+    moveFx([{ transform: 'none' }, { transform: 'rotate(-9deg)' }, { transform: 'rotate(7deg)' }, { transform: 'rotate(-5deg)' },
+      { transform: 'rotate(4deg)' }, { transform: 'none' }], { duration: 950 });
+  }
   function dance() {
     setMood('excited', 3000);
     puff(['🎵', '🎶'], 4);
@@ -1726,6 +2414,599 @@
   }
   function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); }
 
+  /* ---------- His colours: his whole body follows his mood ----------
+     Each palette: highlight, middle, base, shade, glow, accent (scarf and shoes). They're CSS variables on
+     .ez-btn, registered in chatbot.css so that one colour fades into the next. */
+  const HUES = {
+    mint: ['#e6fdf1', '#7ee8bf', '#14b8a6', '#0f766e', 'rgba(45, 212, 191, .85)', '#fb7185'],
+    sun: ['#fffbe6', '#fde68a', '#f59e0b', '#b45309', 'rgba(251, 191, 36, .85)', '#8b5cf6'],
+    orange: ['#fff4e6', '#fdba74', '#f97316', '#c2410c', 'rgba(249, 115, 22, .8)', '#38bdf8'],
+    gold: ['#fffbeb', '#fcd34d', '#d97706', '#92400e', 'rgba(245, 158, 11, .85)', '#e11d48'],
+    pink: ['#fff0f7', '#f9a8d4', '#ec4899', '#9d174d', 'rgba(236, 72, 153, .85)', '#a78bfa'],
+    peach: ['#fff7ed', '#fed7aa', '#fb923c', '#c2410c', 'rgba(251, 146, 60, .75)', '#2dd4bf'],
+    red: ['#fff1f2', '#fca5a5', '#ef4444', '#991b1b', 'rgba(239, 68, 68, .9)', '#facc15'],
+    sky: ['#f0f9ff', '#7dd3fc', '#0ea5e9', '#0369a1', 'rgba(14, 165, 233, .8)', '#fb923c'],
+    blue: ['#eff6ff', '#93c5fd', '#3b82f6', '#1e40af', 'rgba(59, 130, 246, .85)', '#fde047'],
+    indigo: ['#eef2ff', '#a5b4fc', '#6366f1', '#3730a3', 'rgba(99, 102, 241, .85)', '#f472b6'],
+    violet: ['#f5f3ff', '#c4b5fd', '#8b5cf6', '#5b21b6', 'rgba(139, 92, 246, .85)', '#fbbf24'],
+    lavender: ['#faf5ff', '#e9d5ff', '#c084fc', '#7e22ce', 'rgba(192, 132, 252, .8)', '#34d399'],
+    ice: ['#ecfeff', '#a5f3fc', '#22d3ee', '#0e7490', 'rgba(34, 211, 238, .85)', '#f43f5e'],
+    ocean: ['#e0f2fe', '#5eead4', '#0d9488', '#134e4a', 'rgba(13, 148, 136, .85)', '#fbbf24'],
+    lime: ['#f7fee7', '#d9f99d', '#84cc16', '#3f6212', 'rgba(132, 204, 22, .8)', '#a855f7'],
+    gray: ['#f8fafc', '#cbd5e1', '#94a3b8', '#475569', 'rgba(148, 163, 184, .7)', '#60a5fa']
+  };
+  const HUE_VARS = ['--ez-c1', '--ez-c2', '--ez-c3', '--ez-c4', '--ez-glow', '--ez-acc'];
+  const PARTY = ['mint', 'sun', 'orange', 'red', 'pink', 'violet', 'indigo', 'blue', 'sky', 'ice', 'ocean', 'lime'];
+  let hueNow = '', hueHold = '', hueTimer = 0, party = 0;
+  function applyHue(h) {
+    if (!HUES[h] || h === hueNow) return;
+    hueNow = h;
+    HUE_VARS.forEach((k, i) => ezBtn.style.setProperty(k, HUES[h][i]));
+    ez.dataset.hue = h;
+  }
+  /** The colour that goes with a face, unless the visitor picked one ("turn blue") or it's party time. */
+  function paint(f) { if (!party && !hueHold) applyHue(FACE_HUE[f] || 'mint'); }
+  function holdHue(h, ms = 60000) {
+    stopParty();
+    clearTimeout(hueTimer);
+    hueHold = HUES[h] ? h : '';
+    applyHue(hueHold || FACE_HUE[moodNow] || 'mint');
+    if (hueHold) hueTimer = setTimeout(releaseHue, ms);
+  }
+  function releaseHue() { clearTimeout(hueTimer); stopParty(); hueHold = ''; paint(moodNow); }
+  function stopParty() { if (party) { clearInterval(party); party = 0; } }
+  function partyTime(ms = 9000) {                    // "party mode": every colour, one after another
+    releaseHue();
+    let i = PARTY.indexOf(hueNow) + 1;
+    const next = () => applyHue(PARTY[i++ % PARTY.length]);
+    next();
+    party = setInterval(next, reduceMotion ? 900 : 420);
+    puff(['🎉', '🎊', '🌈', '✨'], 6);
+    hueTimer = setTimeout(releaseHue, ms);
+  }
+  applyHue('mint');
+
+  /* ---------- His arms: a pose for each face (the shapes are in chatbot.css); a trick can hold one for a while ---------- */
+  let poseHold = '', poseTimer = 0;
+  function posture() {
+    const p = poseHold || (asleep ? 'droop' : FACE_POSE[moodNow]) || 'ride';
+    if (ez.dataset.pose !== p) ez.dataset.pose = p;
+  }
+  function setPose(p, ms) {
+    clearTimeout(poseTimer);
+    poseHold = p || '';
+    posture();
+    if (p && ms) poseTimer = setTimeout(() => { poseHold = ''; posture(); }, ms);
+  }
+
+  // A word that pops up over his head ("Wheee!"). It stays where he said it, like in a comic (so it doesn't
+  // spin along with him), and always fits on the screen.
+  function shout(text, ms = 1400) {
+    if (document.hidden) return;
+    $$('.ez-shout', root).forEach((s) => s.remove());
+    const s = document.createElement('span');
+    s.className = 'ez-shout';
+    s.textContent = text;
+    root.appendChild(s);
+    const w = s.offsetWidth, h = s.offsetHeight;
+    s.style.left = Math.min(Math.max(me.x + S / 2, w / 2 + 8), innerWidth - w / 2 - 8).toFixed(1) + 'px';
+    s.style.top = Math.max(me.y - 8, navBottom() + h + 8).toFixed(1) + 'px';     // its bottom edge, just over his head
+    if (reduceMotion || typeof s.animate !== 'function') { setTimeout(() => s.remove(), ms); return; }
+    const at = (y, sc) => `translate(-50%, -100%) translateY(${y}px) scale(${sc})`;
+    const a = s.animate([
+      { transform: at(8, 0.5), opacity: 0 },
+      { transform: at(-4, 1.08), opacity: 1, offset: 0.16 },
+      { transform: at(-8, 1), opacity: 1, offset: 0.8 },
+      { transform: at(-20, 0.95), opacity: 0 }
+    ], { duration: ms, easing: 'ease-out', fill: 'both' });
+    a.onfinish = a.oncancel = () => s.remove();
+  }
+
+  // What he leaves in the air behind him: sparkles off the end of his broom, dust when he sweeps, a heart he draws
+  let trailAt = 0, trailLive = 0;
+  function trail(now, kind) {
+    if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function') return;
+    if (trailLive > (kind === 'heart' ? 90 : 40) || now - trailAt < (kind === 'heart' ? 26 : kind === 'dust' ? 110 : 50)) return;
+    trailAt = now;
+    const back = kind === 'heart' ? 0 : facing === 'left' ? 0.77 : -0.77;
+    const a = (me.r * Math.PI) / 180, ox = back * S * me.s, oy = (kind === 'heart' ? 0.7 : 0.74) * S * me.s;
+    const x = me.x + S / 2 + ox * Math.cos(a) - oy * Math.sin(a) + (Math.random() - 0.5) * (kind === 'heart' ? 2 : 7);
+    const y = me.y + S / 2 + ox * Math.sin(a) + oy * Math.cos(a) + (Math.random() - 0.5) * (kind === 'heart' ? 2 : 7);
+    const p = document.createElement('span');
+    p.className = 'ez-spark' + (kind ? ' ' + kind : '');
+    if (kind !== 'dust') p.style.color = kind === 'heart' ? '#f472b6' : HUES[hueNow][1];
+    trailLayer.appendChild(p);
+    trailLive++;
+    const dust = kind === 'dust', drift = dust ? (back > 0 ? 1 : -1) * 16 : (Math.random() - 0.5) * 10;
+    const at = (dx, dy, sc) => `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) scale(${sc})`;
+    const an = p.animate([{ transform: at(0, 0, dust ? 0.5 : 1), opacity: 0.95 }, { transform: at(drift, dust ? -12 : 8, dust ? 1.6 : 0.2), opacity: 0 }],
+      { duration: kind === 'heart' ? 1800 : dust ? 900 : 650, easing: kind === 'heart' ? 'cubic-bezier(.7, 0, .9, .4)' : 'ease-out', fill: 'both' });
+    an.onfinish = an.oncancel = () => { p.remove(); trailLive--; };
+  }
+
+  /** Fly along a path: at(t) → { x, y, r } for t from 0 to 1. o: { keepFacing, trail: true | 'dust' | 'heart' }.
+      Like flyTo, stopMoving() cuts it short (the promise still resolves). */
+  function flyPath(at, ms, o = {}) {
+    stopMoving();
+    hideBubble();
+    return new Promise((resolve) => {
+      if (reduceMotion || !ms) { const p = at(1); me.x = p.x; me.y = p.y; me.r = 0; me.s = 1; place(); resolve(); return; }
+      flightDone = resolve;
+      ez.classList.add('flying');
+      const t0 = performance.now();
+      let px = me.x, push = 0;
+      (function step(now) {
+        const t = Math.min(1, (now - t0) / ms), p = at(t), dx = p.x - px;
+        px = p.x;
+        if (!o.keepFacing) {                         // he turns round once he's really heading the other way
+          if (dx && (dx < 0) !== (facing === 'left')) { push += Math.abs(dx); if (push > 14) { setFacing(dx < 0 ? 'left' : 'right'); push = 0; } } else push = 0;
+        }
+        me.x = p.x; me.y = p.y; me.r = p.r || 0; me.s = 1;
+        place();
+        if (o.trail) trail(now, o.trail === true ? '' : o.trail);
+        if (t < 1) anim = requestAnimationFrame(step);
+        else { anim = 0; flightDone = null; ez.classList.remove('flying'); resolve(); }
+      })(t0);
+    });
+  }
+
+  /* ---------- Broom tricks: now and then he takes off by himself (or when asked) ----------
+     Each one is a little flight plan that ends back in his corner (or his seat in the open chat). Grabbing him,
+     opening the chat, the tour or anything he has to show stops it on the spot (setMode → anticStop). */
+  let flyOn = BOT.flyAround !== false && !/[?&]still(?:[=&]|$)/.test(location.search);    // ?still: no tricks (tests)
+  try { if (localStorage.getItem(STILL_KEY) === '1') flyOn = false; } catch (e) { /* private mode */ }
+  let anticTok = 0, anticTimer = 0, anticLast = '', lastScrollAt = 0, firefly = null, ptr = null;
+  let ride = null;                                   // riding along while the visitor scrolls (below)
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), Math.max(a, b));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const towardMiddle = () => (me.x + S / 2 > innerWidth / 2 ? -1 : 1);
+  // Where he can fly: on screen, below the menu bar and off the open chat, with room for his broom
+  function area() {
+    const right = isOpen() && !sheet() ? panel.getBoundingClientRect().left - 8 : innerWidth - 8;
+    const l = 8 + S * 0.3, t = navBottom() + 12;
+    return { l, t, r: Math.max(l, right - S * 1.3), b: Math.max(t, innerHeight - S - below() - 8) };
+  }
+  const ANTICS = {
+    async loop(ok) {                                 // a loop-de-loop
+      const A = area(), dir = towardMiddle(), R = Math.min(S * 1.5, (A.b - A.t) / 2.6, 96);
+      const cx = clamp(me.x + dir * S * 1.8, A.l + R, A.r - R), cy = clamp(me.y - R * 1.6, A.t + R, A.b - R);
+      emote('excitement', 4500);
+      shout('Wheee!');
+      await flyTo({ x: cx, y: cy + R }, { arc: 30, quiet: true });
+      if (!ok()) return;
+      setFacing(dir > 0 ? 'right' : 'left');
+      setPose('cheer');
+      await flyPath((t) => { const a = ease(t) * Math.PI * 2; return { x: cx + dir * R * Math.sin(a), y: cy + R * Math.cos(a), r: (-dir * a * 180) / Math.PI }; },
+        1500, { keepFacing: true, trail: true });
+      if (!ok()) return;
+      setPose('');
+      emote('pride', 2600);
+      puff(['✨', '⭐'], 3);
+      shout('Ta-da!');
+      await wait(1100);
+    },
+    async zoom(ok) {                                 // zooms across the screen and back, leaving sparkles
+      const A = area(), x0 = me.x, y0 = clamp(me.y, A.t, A.b), dir = towardMiddle(), far = dir < 0 ? A.l : A.r;
+      const y1 = clamp(y0 - S * 2.2, A.t + S * 0.5, A.b);
+      emote('energy', 5000);
+      shout('Zoooom!');
+      await flyPath((t) => ({ x: lerp(x0, far, ease(t)), y: lerp(y0, y1, Math.min(1, t * 2)) + Math.sin(t * Math.PI * 3) * S * 0.3,
+        r: dir * 12 * Math.sin(Math.PI * t) }), 1500, { trail: true });
+      if (!ok()) return;
+      emote('coolness', 2200);
+      shout('Too fast? 😎');
+      await wait(900);
+      if (!ok()) return;
+      const x1 = me.x, y2 = me.y, back = clamp(x0, A.l, A.r);
+      await flyPath((t) => ({ x: lerp(x1, back, ease(t)), y: y2 - Math.sin(t * Math.PI) * S * 0.9, r: -dir * 12 * Math.sin(Math.PI * t) }), 1300, { trail: true });
+    },
+    async sweep(ok) {                                // sweeps the floor with his broom, whistling
+      const A = area(), x0 = clamp(me.x, A.l, A.r), dir = towardMiddle();
+      const x1 = clamp(x0 + dir * Math.min(S * 6, (A.r - A.l) * 0.55), A.l, A.r);
+      emote('innocence', 6500);
+      shout('Tidy time! 🧹');
+      await flyTo({ x: x0, y: A.b }, { arc: 0, quiet: true });
+      if (!ok()) return;
+      setFacing(dir > 0 ? 'right' : 'left');
+      ez.classList.add('sweeping');
+      setPose('sweep');
+      await flyPath((t) => ({ x: lerp(x0, x1, t), y: A.b - Math.abs(Math.sin(t * Math.PI * 5)) * 5, r: 0 }), 2800, { keepFacing: true, trail: 'dust' });
+      ez.classList.remove('sweeping');
+      if (!ok()) return;
+      setPose('');
+      emote('satisfaction', 2600);
+      puff(['✨'], 3);
+      shout('Spotless! ✨');
+      await wait(1100);
+    },
+    async heart(ok) {                                // draws a heart in the sky
+      const A = area(), k = Math.min(S * 0.12, (A.r - A.l + S) / 36, (A.b - A.t) / 30);
+      // the heart curve: x ±16k across, y from 12k above the centre (the bumps) to 17k below (the tip)
+      const cx = clamp(me.x + towardMiddle() * S * 2, A.l + 16 * k, A.r - 16 * k), cy = clamp(me.y - S * 1.4, A.t + 12 * k, A.b - 17 * k);
+      const at = (a) => ({ x: cx + 16 * k * Math.pow(Math.sin(a), 3), y: cy - k * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)), r: 0 });
+      emote('affection', 7000);
+      await flyTo(at(0), { arc: 24, quiet: true });
+      if (!ok()) return;
+      shout('Watch! 💚');
+      await flyPath((t) => at(t * Math.PI * 2), 2600, { trail: 'heart' });
+      if (!ok()) return;
+      puff(['💚', '💕', '💖'], 5);
+      emote('adoration', 3000);
+      shout('For you! 💚');
+      await wait(1400);
+    },
+    async spin(ok) {                                 // spins faster and faster until he's dizzy
+      const A = area(), x0 = clamp(me.x + towardMiddle() * S * 0.8, A.l, A.r), y0 = clamp(me.y - S * 1.2, A.t, A.b);
+      await flyTo({ x: x0, y: y0 }, { quiet: true });
+      if (!ok()) return;
+      emote('whimsy', 2500);
+      shout('Spin!');
+      await flyPath((t) => ({ x: x0, y: y0 - Math.sin(t * Math.PI) * S * 0.4, r: -t * t * 1440 }), 1900, { keepFacing: true });
+      if (!ok()) return;
+      emote('dizziness', 3400);
+      shout('Whoa… 😵‍💫');
+      await flyPath((t) => ({ x: x0 + Math.sin(t * Math.PI * 3) * S * 0.4 * (1 - t), y: y0 + Math.sin(t * Math.PI * 6) * 5 * (1 - t),
+        r: Math.sin(t * Math.PI * 5) * 16 * (1 - t) }), 2000, { keepFacing: true });
+      if (!ok()) return;
+      await wait(400);
+    },
+    async peekaboo(ok) {                             // dashes off one edge and pops back in from the other
+      const A = area(), y0 = clamp(me.y, A.t, A.b), right = towardMiddle() < 0;
+      emote('mischief', 2500);
+      shout('Bye! 🙈');
+      await flyTo({ x: right ? innerWidth + S * 1.5 : -S * 2.5, y: y0 - S * 0.4 }, { ms: 650, arc: 24, quiet: true });
+      if (!ok()) return;
+      await wait(1300);
+      if (!ok()) return;
+      const y = clamp(innerHeight * 0.45, A.t, A.b);
+      me.x = right ? -S * 2.5 : innerWidth + S * 1.5;
+      me.y = y;
+      place();
+      await flyTo({ x: right ? A.l : A.r, y }, { ms: 520, arc: 0 });
+      if (!ok()) return;
+      emote('glee', 2500);
+      setPose('wave', 1800);
+      shout('Peekaboo! 👋');
+      await wait(1700);
+    },
+    async firefly(ok) {                              // chases a firefly around the screen
+      const A = area(), w = A.r - A.l + S, h = A.b - A.t + S * 0.6;
+      const f = document.createElement('span');
+      f.className = 'ez-firefly';
+      trailLayer.appendChild(f);
+      firefly = f;
+      const s = [0, 1, 2, 3].map(() => Math.random() * 6);
+      const c = { x: A.l + w * 0.45, y: A.t + h * 0.45 };
+      const start = { x: me.x + S / 2 + towardMiddle() * S * 1.3, y: me.y + S * 0.3 };
+      const bug = (t) => {                           // it wanders on its own little path
+        const k = Math.min(1, t * 5);
+        return { x: lerp(start.x, c.x + w * 0.32 * Math.sin(t * 5.3 + s[0]) + w * 0.1 * Math.sin(t * 11.7 + s[1]), k),
+          y: lerp(start.y, c.y + h * 0.3 * Math.sin(t * 4.1 + s[2]) + h * 0.08 * Math.sin(t * 13.1 + s[3]), k) };
+      };
+      const put = (b) => { f.style.transform = `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)`; };
+      put(bug(0));
+      emote('curiosity', 3000);
+      shout('Ooh, a firefly! ✨');
+      await wait(600);
+      if (!ok()) return;
+      let hx = me.x, hy = me.y, last = performance.now();
+      await flyPath((t) => {
+        const b = bug(t), now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        put(b);
+        const side = b.x > hx + S / 2 ? 1 : -1;      // he reaches for it with his front hand
+        const tx = b.x - side * S * 0.27 - S / 2, ty = b.y - S * 0.66 - S / 2, k = 1 - Math.exp(-dt * 3.2);
+        hx += (tx - hx) * k;
+        hy += (ty - hy) * k;
+        return { x: clamp(hx, A.l, A.r), y: clamp(hy, A.t, A.b), r: clamp((tx - hx) * 0.06, -14, 14) };
+      }, 4600, {});
+      if (!ok()) return;
+      if (Math.random() < 0.6) {                     // caught it!
+        if (typeof f.animate === 'function') f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards' });
+        puff(['✨', '🌟'], 4);
+        emote('starstruck', 2800);
+        shout('Got it! ✨');
+      } else {                                       // …or it got away
+        const b = bug(1);
+        if (typeof f.animate === 'function') {
+          f.animate([{ transform: `translate(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px)` }, { transform: `translate(${(b.x + 90).toFixed(1)}px, -40px)` }],
+            { duration: 1300, easing: 'ease-in', fill: 'forwards' });
+        }
+        emote('sulkiness', 2800);
+        shout('Aww, it got away!');
+      }
+      await wait(1400);
+      f.remove();
+      if (firefly === f) firefly = null;
+    },
+    async surf(ok) {                                 // a surfing stunt that almost goes wrong
+      const A = area(), dir = towardMiddle(), x0 = clamp(me.x, A.l, A.r), y0 = clamp(me.y - S * 1.3, A.t + S * 0.6, A.b - S * 0.9);
+      const x1 = clamp(x0 + dir * Math.min(S * 5, (A.r - A.l) * 0.5), A.l, A.r);
+      await flyTo({ x: x0, y: y0 }, { quiet: true });
+      if (!ok()) return;
+      emote('coolness', 5000);
+      setPose('surf');
+      shout("Surf's up! 🏄");
+      await flyPath((t) => ({ x: lerp(x0, x1, t), y: y0 + Math.sin(t * Math.PI * 2) * S * 0.45, r: dir * Math.sin(t * Math.PI * 2) * 14 }), 2000, {});
+      if (!ok()) return;
+      emote('panic', 1600);                         // whoa — he wobbles and nearly falls off…
+      setPose('flail');
+      shout('Whoa whoa whoa!');
+      const xw = me.x, yw = me.y;
+      await flyPath((t) => ({ x: xw + Math.sin(t * Math.PI * 6) * 7, y: yw + t * t * S * 0.8, r: Math.sin(t * Math.PI * 7) * 30 }), 950, { keepFacing: true });
+      if (!ok()) return;
+      emote('bravado', 2600);                       // …and saves it
+      setPose('cheer');
+      shout('Nailed it! 😎');
+      await flyPath((t) => ({ x: xw, y: yw + S * 0.8 * (1 - ease(t)), r: 0 }), 600, { keepFacing: true });
+      if (!ok()) return;
+      await wait(900);
+    },
+    async sneeze(ok) {                               // a big sneeze blows him backwards
+      const A = area(), back = towardMiddle();
+      await flyTo({ x: clamp(me.x + back * S * 0.4, A.l, A.r), y: clamp(me.y - S, A.t, A.b) }, { quiet: true });
+      if (!ok()) return;
+      setFacing(back > 0 ? 'left' : 'right');        // he sneezes away from where he's blown
+      emote('drowsiness', 3000);
+      shout('Ah…', 900);
+      await wait(850);
+      if (!ok()) return;
+      shout('Ahh…', 900);
+      await wait(850);
+      if (!ok()) return;
+      setMood('sneeze', 2200);
+      shout('ACHOO!', 1300);
+      puff(['💦', '✨'], 4);
+      const x0 = me.x, y0 = me.y, x1 = clamp(x0 + back * S * 2.4, A.l, A.r);
+      await flyPath((t) => ({ x: lerp(x0, x1, 1 - Math.pow(1 - t, 3)), y: y0 - Math.sin(t * Math.PI) * S * 0.35, r: -back * Math.sin(t * Math.PI) * 24 }),
+        700, { keepFacing: true });
+      if (!ok()) return;
+      emote('embarrassment', 2600);
+      shout('Excuse me! 😳');
+      await wait(1500);
+    },
+    async hello(ok) {                                // flies over to say hi
+      const A = area(), p = ptr && performance.now() - ptr.t < 8000 ? ptr : { x: innerWidth * 0.5, y: innerHeight * 0.45 };
+      const side = p.x > innerWidth / 2 ? -1 : 1;    // beside the pointer, not on it
+      await flyTo({ x: clamp(p.x - S / 2 + side * S * 1.6, A.l, A.r), y: clamp(p.y - S * 0.9, A.t, A.b) }, { arc: 40 });
+      if (!ok()) return;
+      setFacing(me.x + S / 2 < p.x ? 'right' : 'left');
+      emote('friendliness', 3000);
+      setPose('wave', 2300);
+      shout(pick(['Hi there! 👋', 'Hello! 👋', 'Hey, you! 👋']));
+      await wait(2300);
+    }
+  };
+  const ANTIC_NAMES = Object.keys(ANTICS);
+  /** Do a trick (a name from ANTICS, or a surprise). Resolves true if he got to finish it. */
+  async function playAntic(name) {
+    if (reduceMotion || touring || press || mode === 'drag' || mode === 'fling') return false;
+    if (asleep) wake(true);
+    if (staging) stageHide();
+    clearPerch();
+    hideBubble();
+    rideOff();
+    const tok = ++anticTok;
+    setMode('play');
+    const ok = () => tok === anticTok && mode === 'play';
+    if (!ANTICS[name]) name = pick(ANTIC_NAMES.filter((n) => n !== anticLast));
+    anticLast = name;
+    try { await ANTICS[name](ok); } catch (err) { console.error('[chatbot]', err); }
+    if (!ok()) return false;                         // stopped: whatever stopped it has taken over
+    setPose('');
+    rest();                                          // back to his corner, or his seat in the open chat
+    return true;
+  }
+  function anticStop() {
+    anticTok++;
+    rideOff();
+    ez.classList.remove('flying', 'sweeping');
+    if (firefly) { firefly.remove(); firefly = null; }
+    if (poseHold) setPose('');
+    me.r = 0;
+  }
+  // Asked for one in the chat: on phones the chat folds away so you can watch
+  async function trick(name) {
+    if (reduceMotion || touring) return;
+    if (isOpen()) {
+      await wait(sheet() ? 700 : 450);
+      if (sheet() && isOpen()) close(false);
+    }
+    playAntic(name);
+    scheduleAntic(false);
+  }
+  // By himself: every 20–45 s (phones: 40–70 s), only while the visitor is around and nothing else is going on
+  function scheduleAntic(first) {
+    clearTimeout(anticTimer);
+    if (!flyOn || reduceMotion) return;
+    const ms = first ? 20000 + Math.random() * 15000 : sheet() ? 40000 + Math.random() * 30000 : 22000 + Math.random() * 23000;
+    anticTimer = setTimeout(anticMaybe, ms);
+  }
+  function anticMaybe() {
+    if (!flyOn || reduceMotion) return;
+    const busy = !root.classList.contains('ready') || mode !== 'home' || anim || isOpen() || touring || staging || asleep || press ||
+      document.hidden || root.classList.contains('talking') || document.documentElement.classList.contains('menu-open') || $('#lightbox.open') ||
+      Date.now() - lastActive > 40000 || performance.now() - lastScrollAt < 1500;
+    if (busy) { anticTimer = setTimeout(anticMaybe, 3000 + Math.random() * 4000); return; }
+    playAntic();
+    scheduleAntic(false);
+  }
+  function setFlyAround(on) {
+    flyOn = !!on && !reduceMotion;
+    try { if (on) localStorage.removeItem(STILL_KEY); else localStorage.setItem(STILL_KEY, '1'); } catch (e) { /* private mode */ }
+    if (flyOn) scheduleAntic(false);
+    else { clearTimeout(anticTimer); if (mode === 'play') rest(); }
+  }
+
+  /* ---------- Riding along while the visitor scrolls ----------
+     He takes off from his corner and rides down (or up) the side of the page with the scroll: how high he flies
+     follows how far down the page you are, like a little scroll bar on a broom. He leans into the scroll and sways,
+     leaves sparkles when it's fast, calls out each section as it comes up ("⭐ Skills!"), whoops at a fast fling and
+     at the very end, and lands once the scrolling stops (or flies over to explain the section you stopped on).
+     Phones: a smaller ride above his corner, and touches go through him to the page meanwhile.
+     "Stay still" (and ?still, and less motion) keeps him in his corner. */
+  const RIDE_CALL = { about: ['👋', 'friendliness'], skills: ['⭐', 'confidence'], projects: ['🚀', 'excitement'],
+    journey: ['🧭', 'happy nostalgia'], credentials: ['🏆', 'pride'], contact: ['💌', 'hope'] };
+  let rideBurst = 0, rideBurstAt = 0, rideHelloAt = -1e9, rideFlingAt = -1e9, rideEndAt = -1e9, rideTopAt = -1e9;
+  const rideCan = () => flyOn && !reduceMotion && mode === 'home' && !anim && !asleep && !press && !isOpen() && !touring && !staging &&
+    root.classList.contains('ready') && !root.classList.contains('talking') && !document.hidden &&
+    !document.documentElement.classList.contains('menu-open') && !$('#lightbox.open');
+  // From the scroll listener, for the visitor's own scrolling (and the menu's links): dy px down in dt ms
+  function rideScroll(dy, dt, now) {
+    if (ride) {
+      ride.last = now;
+      if (dt > 0 && dt < 250) ride.vIn = dy / dt;
+      return;
+    }
+    if (now - rideBurstAt > 450) rideBurst = 0;      // a new burst of scrolling: a little nudge (or one wheel click) isn't a ride yet
+    rideBurstAt = now;
+    rideBurst += Math.abs(dy);
+    if (rideBurst >= (sheet() ? 160 : 150) && rideCan()) rideStart(now);
+  }
+  function rideStart(now) {
+    clearPerch();
+    hideBubble();
+    const tok = ++anticTok;
+    setMode('play');
+    root.classList.add('riding');
+    ez.classList.add('flying');
+    ride = { tok, t0: now, at: now, last: now, vIn: 0, v: 0, sec: current, callAt: now, deep: scrollY > innerHeight, end: false, flings: 0 };
+    emote(pick(['glee', 'thrill', 'delight']), 2200);
+    setPose('surf');                                 // arms out for balance
+    if (now - rideHelloAt > 30000) { rideHelloAt = now; shout(pick(['Wheee! 🧹', "Let's ride! 🧹", 'Hop on! 🧹', 'Here we go! 🧹'])); }
+    anim = requestAnimationFrame(rideStep);
+  }
+  function rideStep(now) {
+    anim = 0;
+    const r = ride;
+    if (!r) return;
+    if (r.tok !== anticTok || mode !== 'play') { rideOff(); return; }
+    if (now - r.last > (sheet() ? 1500 : 1100)) { rideLand(); return; }      // the scrolling stopped: back down
+    const dt = Math.min(64, now - r.at);
+    r.at = now;
+    if (now - r.last > 120) r.vIn = 0;                                        // no new push: it fades
+    r.v += (r.vIn - r.v) * Math.min(1, dt / 160);                            // smoothed speed (px per ms, + is down the page)
+    const A = area(), home = homeSpot(), phone = sheet(), t = (now - r.t0) / 1000;
+    const side = home.x + S / 2 < innerWidth / 2 ? -1 : 1;                    // the side of the page he lives on
+    const max = document.documentElement.scrollHeight - innerHeight;
+    const prog = max > 0 ? clamp(scrollY / max, 0, 1) : 0;
+    const top = phone ? Math.max(A.t, innerHeight * 0.42) : A.t + S * 0.2, bottom = phone ? Math.min(A.b, home.y) : A.b - S * 0.25;
+    const col = side > 0 ? Math.min(A.r, home.x) : Math.max(A.l, home.x);
+    const tx = col - side * (S * (phone ? 0.15 : 0.35) + Math.sin(t * 1.9) * S * (phone ? 0.1 : 0.22));
+    const ty = lerp(top, bottom, prog) + Math.sin(t * 3.3) * (phone ? 3 : 5);
+    const lean = clamp(r.v / 2.2, -1, 1);                                     // nose down while going down the page
+    const tr = lean * 20 * (facing === 'left' ? -1 : 1) + Math.sin(t * 2.4) * 4;
+    const k = 1 - Math.exp(-dt / 170);
+    me.x += (tx - me.x) * k;
+    me.y += (ty - me.y) * k;
+    me.r += (tr - me.r) * Math.min(1, k * 1.6);
+    me.s = 1;
+    setFacing(side > 0 ? 'left' : 'right');                                  // into the page
+    place();
+    if (Math.abs(r.v) > 0.7) trail(now, '');
+    if (current !== r.sec) {                                                 // a new section comes up: he calls it out
+      r.sec = current;
+      const c = RIDE_CALL[current];
+      if (c && now - r.callAt > 900) {
+        r.callAt = now;
+        shout(`${c[0]} ${navLabel(current)}!`, 1300);
+        emote(c[1], 2000);
+      }
+    }
+    if (Math.abs(r.v) > 2.5 && now - rideFlingAt > 4000) {                   // a big fling of the wheel or a swipe (not one quick event)
+      rideFlingAt = now;
+      r.flings++;
+      moveFx(MOTIONS.spin[0], { duration: 700, easing: 'ease-in-out' });
+      shout(r.flings > 2 ? pick(["I'm getting dizzy! 😵‍💫", 'Too fast! 💫']) : pick(['Whoa! 💨', 'Zoom! 💨', 'Hold on tight! 😆', 'Wheee! 🌀']), 1200);
+      emote(r.flings > 2 ? 'dizziness' : 'thrill', 1600);
+    }
+    if (prog > 0.995 && max > innerHeight * 0.5 && !r.end) {                 // all the way down
+      r.end = true;
+      if (now - rideEndAt > 30000) {
+        rideEndAt = now;
+        shout('You made it to the end! 🎉', 1900);
+        puff(['🎉', '🎊', '✨'], 5);
+        emote('triumph', 2600);
+      }
+    } else if (prog < 0.98) r.end = false;
+    if (prog > 0.25) r.deep = true;
+    else if (prog < 0.005 && r.deep) {                                       // and all the way back up
+      r.deep = false;
+      if (now - rideTopAt > 30000) { rideTopAt = now; shout('Back to the top! 🚀', 1500); emote('glee', 2000); }
+    }
+    anim = requestAnimationFrame(rideStep);
+  }
+  function rideOff() {                               // the ride is over (whatever comes next takes him from here)
+    if (!ride) return;
+    ride = null;
+    root.classList.remove('riding');
+    ez.classList.remove('flying');
+  }
+  function rideLand() {
+    const r = ride;
+    rideOff();
+    if (!r || r.tok !== anticTok || mode !== 'play') return;
+    setPose('');
+    rest();                                          // back to his corner, with a little landing bounce
+  }
+
+  /* ---------- Little reactions to the visitor ---------- */
+  let lingerTimer = 0, lingerAt = -1e9, shakeDir = 0, shakeTurns = [], shakeAt = -1e9, hiddenAt = 0;
+  const nearMe = (x, y) => Math.hypot(x - (me.x + S / 2), y - (me.y + S * 0.7));
+  const idleHere = () => mode === 'home' && !anim && !asleep && !isOpen() && !touring && !staging && !press && !root.classList.contains('talking');
+  function onPointer(e) {
+    const now = performance.now(), mx = ptr ? e.clientX - ptr.x : 0;
+    ptr = { x: e.clientX, y: e.clientY, t: now };
+    if (!idleHere()) { clearTimeout(lingerTimer); lingerTimer = 0; return; }
+    const d = nearMe(e.clientX, e.clientY);
+    // the pointer rests near him (not on him) for a moment: he waves
+    if (d < 160 && d > S * 0.55) { if (!lingerTimer && now - lingerAt > 60000) lingerTimer = setTimeout(lingerWave, 1200); }
+    else { clearTimeout(lingerTimer); lingerTimer = 0; }
+    // the pointer is shaken back and forth right next to him: he gets dizzy
+    if (d < 240 && Math.abs(mx) > 8) {
+      const dir = mx < 0 ? -1 : 1;
+      if (dir !== shakeDir) { shakeDir = dir; shakeTurns.push(now); }
+      shakeTurns = shakeTurns.filter((t) => now - t < 900);
+      if (shakeTurns.length >= 6 && now - shakeAt > 8000) {
+        shakeAt = now;
+        shakeTurns = [];
+        clearTimeout(lingerTimer);
+        lingerTimer = 0;
+        emote('dizziness', 2600);
+        shout(pick(['Stop shaking! 😵‍💫', 'Whoa, whoa! 💫', "I'm getting dizzy! 😵‍💫"]));
+      }
+    }
+  }
+  function lingerWave() {
+    lingerTimer = 0;
+    if (!idleHere() || !ptr || nearMe(ptr.x, ptr.y) > 180) return;
+    lingerAt = performance.now();
+    emote('friendliness', 2400);
+    setPose('wave', 1900);
+    shout(pick(['Hi! 👋', 'Hey there! 👋', 'Need anything? 👀', 'Hello! 👋']));
+  }
+  // Back on this tab after a while: he's glad to see you
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    if (away < 15000) return;
+    activity();
+    setTimeout(() => {
+      if (asleep) wake(true);
+      if (mode !== 'home' || isOpen() || touring || staging) return;
+      emote('delight', 2600);
+      setPose('wave', 1800);
+      showBubble(pick(["You're back! 👋", 'Welcome back! 😄', 'Oh, hi again! 💚']), 3800);
+    }, 450);
+  });
+  // Copying something from the page
+  document.addEventListener('copy', () => {
+    if (!idleHere() || root.contains(document.activeElement)) return;
+    emote('playfulness', 1800);
+    shout('Good pick! 📋', 1200);
+  });
+
   /* ---------- Naps: 45 s without anything happening (or when asked) ---------- */
   let asleep = false, sleepAsked = false, zzz = 0, lastActive = Date.now();
   function sleep(asked) {
@@ -1745,8 +3026,9 @@
     asleep = false;
     clearInterval(zzz);
     ez.classList.remove('sleeping');
-    setMood('surprised', 700);
-    setTimeout(() => { if (!asleep && moodNow === 'surprised') setMood('happy', 1600); }, 700);
+    const first = force ? 'surprised' : 'yawn', ms = force ? 700 : 1200;   // woken up: startled; waking up: a big yawn
+    setMood(first, ms);
+    setTimeout(() => { if (!asleep && moodNow === first) setMood('happy', 1600); }, ms);
   }
   let aliveTimer = 0;
   function activity() {
@@ -1758,26 +3040,37 @@
     aliveTimer = setTimeout(() => ez.classList.remove('alive'), 6000);
   }
   setInterval(() => {
-    if (!asleep && mode === 'home' && !isOpen() && !touring && !press && !document.hidden && Date.now() - lastActive > 45000) sleep(false);
+    if (!asleep && mode === 'home' && !isOpen() && !touring && !staging && !press && !document.hidden && Date.now() - lastActive > 45000) sleep(false);
   }, 5000);
   ['keydown', 'pointerdown', 'wheel', 'touchstart'].forEach((t) => addEventListener(t, activity, { passive: true }));
 
   ezBtn.addEventListener('pointerenter', (e) => {
-    if (e.pointerType === 'mouse' && !asleep && mode !== 'docked' && moodNow === 'neutral') setMood('happy', 1600);
+    if (e.pointerType !== 'mouse' || asleep || mode === 'docked' || mode === 'play' || moodNow !== 'neutral') return;
+    setMood('happy', 1600);
+    setPose('wave', 1100);                            // a little wave hello
   });
 
-  // Scrolling: ride along while perched; a very fast fling of the page makes him dizzy
+  // Scrolling: he rides along on his broom (rideScroll); stays with what he's pointing at while perched; explains the
+  // section the visitor stops on; a very fast fling makes him dizzy
   let lastSY = scrollY, lastST = performance.now(), dizzyAt = 0;
+  const offScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom < navBottom() || r.top > innerHeight; };
   addEventListener('scroll', () => {
-    const now = performance.now(), dy = scrollY - lastSY, dt = now - lastST;
+    const now = performance.now(), dy = scrollY - lastSY, dt = now - lastST, ours = now <= autoScrollUntil;
     lastSY = scrollY;
     lastST = now;
+    if (!ours) lastScrollAt = now;                  // (no broom tricks while the visitor is scrolling)
     activity();
-    if (perched() && !anim) {                      // ride along with what he's pointing at, then head home
-      if (perchY !== null && Math.abs(scrollY - perchY) > 160) leavePerch();
+    if (!ours) rideScroll(dy, dt, now);
+    if (perched() && !anim) {                      // ride along with what he's pointing at, until it's scrolled off screen
+      if (!ours && offScreen(perchEl)) leavePerch();
       else { Object.assign(me, perchSpot(perchEl)); place(); }
     }
-    if (mode === 'home' && !asleep && now > autoScrollUntil && dt > 0 && dt < 120 && Math.abs(dy) / dt > 3 && now - dizzyAt > 5000) {
+    if (staging && !touring && !ours && stage.dataset.mode === 'show' && stageAnchor) {   // scrolled far from what he showed: he's done
+      const r = stageAnchor.getBoundingClientRect();
+      if (r.bottom < -innerHeight * 0.6 || r.top > innerHeight * 1.6) stageHide();
+    }
+    if (!ours) narrateSoon();
+    if (mode === 'home' && !asleep && !ours && dt > 0 && dt < 120 && Math.abs(dy) / dt > 3 && now - dizzyAt > 5000) {
       dizzyAt = now;
       setMood('dizzy', 1800);
     }
@@ -1786,13 +3079,13 @@
   /* ---------- Speech bubble ---------- */
   let bubbleTimer = 0, bubbleIsTip = false;
   function showBubble(text, ms, tip) {
-    if (isOpen() || touring || mode === 'docked' || mode === 'drag' || mode === 'fling') return;
+    if (isOpen() || touring || staging || mode === 'docked' || mode === 'drag' || mode === 'fling') return;
     bubbleText.textContent = text;
     bubbleIsTip = !!tip;
     const left = me.x - 18, right = innerWidth - (me.x + S) - 18;
     const onRight = right > left;                                     // talk toward the roomier side
     ez.classList.toggle('bubble-right', onRight);
-    ez.classList.toggle('bubble-down', me.y < 150);
+    ez.classList.toggle('bubble-down', me.y < 150);                  // (below: under his feet)
     ez.style.setProperty('--ez-bubble-max', Math.round(Math.max(150, Math.min(290, onRight ? right : left))) + 'px');
     root.classList.add('talking');
     clearTimeout(bubbleTimer);
@@ -1816,7 +3109,7 @@
       home: ['Psst! You can drag me around. 👀', window.PortfolioScene ? `${Tap} the floating laptop — it does a trick! 💻` : 'Psst! You can drag me around. 👀'],
       about: [`Want the short version? Ask me “who is ${FIRST}?”`],
       skills: ['Give the skills globe a spin — drag it! 🌐', `Ask me how good ${FIRST} is at any of these.`],
-      projects: [p0 ? `Ask me about “${p0.title}” — I'll take you right to it.` : 'Ask me about any project!'],
+      projects: [p0 ? `Ask me about “${p0.title}” — I'll take you right to it.` : PROJECTS.length ? 'Projects are coming soon — check back! 🚧' : 'Ask me about any project!'],
       journey: [work && work.place ? `Curious about ${work.place.split(' — ')[0]}? Ask me!` : 'Ask me about any step of the journey!'],
       credentials: [`${Tap} the front card to see it full-size. 🔍`],
       contact: [EMAIL ? `I can copy ${FIRST}'s email for you — just ask! 📋` : `Ask me how to reach ${FIRST}!`]
@@ -1825,8 +3118,8 @@
   }
   function scheduleRoam() { clearTimeout(roamTimer); roamTimer = setTimeout(roam, 35000 + Math.random() * 25000); }
   function roam() {
-    if (roamOff || roams >= 4 || reduceMotion || sheet()) return;
-    if (mode !== 'home' || isOpen() || touring || asleep || document.hidden || root.classList.contains('talking') ||
+    if (roamOff || quiet || roams >= 4 || reduceMotion || sheet()) return;
+    if (mode !== 'home' || isOpen() || touring || staging || asleep || document.hidden || root.classList.contains('talking') ||
       Date.now() - lastActive > 25000) { scheduleRoam(); return; }
     const el = current === 'home' ? $('.hero .eyebrow') : sectionTitle(current);
     const tip = tipFor(current), r = el && el.getBoundingClientRect();
@@ -1839,15 +3132,15 @@
   function onResize() {
     measure();
     if (mode === 'docked') redock();
-    else if (mode === 'perched') leavePerch();
+    else if (perched() && !anim) { Object.assign(me, perchSpot(perchEl)); place(); }   // (phones resize as their address bar slides)
     else if (mode === 'home' && !anim) { Object.assign(me, homeSpot()); place(); }
     else if (mode === 'peek' && !anim) { me.x = innerWidth - S * 0.42; me.y = clampY(innerHeight * 0.55); place(); }
+    sayW = 0;                                           // the bubble's width follows the screen's
+    if (sayOn) sayPlace(true);
   }
-  // His seat moves when the tour card or the panel changes size (both are anchored at the bottom)
   if ('ResizeObserver' in window) {
-    const ro = new ResizeObserver(() => redock());
-    ro.observe(tourEl);
-    ro.observe(panel);
+    new ResizeObserver(() => redock()).observe(panel);  // his seat moves when the panel changes size
+    new ResizeObserver(() => { sayW = 0; if (sayOn) sayPlace(false); }).observe(stageCard);   // new words, chips going
   }
   function appear() {
     onResize();
@@ -1865,11 +3158,17 @@
       case 'giggle': giggle(); break;
       case 'love': puff(['💚', '💕', '💖'], 4); break;
       case 'mood': setMood(a.mood, 5000); break;
-      case 'moods': cycleMoods(); break;
+      case 'moods': playReel(); break;
       case 'sleep': sleep(true); break;
       case 'wake': wake(true); break;
       case 'home': homeAt = null; if (mode === 'docked') wave(); else await goHome(); break;
       case 'peek': await peek(); break;
+      case 'trick': trick(a.name); break;            // (not awaited: the chat carries on while he flies)
+      case 'sing': sing(a.song); break;              // (not awaited either: a song takes a while)
+      case 'still': setFlyAround(false); break;
+      case 'fly-on': setFlyAround(true); trick(); break;
+      case 'hue': if (a.hue) holdHue(a.hue); else releaseHue(); break;
+      case 'party': partyTime(); dance(); break;
     }
   }
 
@@ -1895,10 +3194,10 @@
     row.setAttribute('aria-hidden', 'true');
     return row;
   }
-  const clearChips = () => $$('.chat-chips', log).forEach((c) => c.remove());
-  function addChips(list) {
+  const clearChips = () => { $$('.chat-chips', log).forEach((c) => c.remove()); stageChips.textContent = ''; };
+  function chipGroup(list) {
     list = (list || []).filter(Boolean).slice(0, 6);
-    if (!list.length) return;
+    if (!list.length) return null;
     const wrap = document.createElement('div');
     wrap.className = 'chat-chips';
     wrap.setAttribute('role', 'group');
@@ -1909,7 +3208,8 @@
         if (!SAFE_HREF.test(c.href)) return;
         el = document.createElement('a');
         el.href = c.href;
-        if (/^https?:/i.test(c.href) || /\.pdf$/i.test(c.href)) { el.target = '_blank'; el.rel = 'noopener'; el.classList.add('ext'); }
+        if (c.download) el.setAttribute('download', '');                  // a Word résumé: no empty tab
+        else if (/^https?:/i.test(c.href) || /\.(pdf|png|jpe?g|webp|gif|avif|svg)$/i.test(c.href)) { el.target = '_blank'; el.rel = 'noopener'; el.classList.add('ext'); }
       } else {
         el = document.createElement('button');
         el.type = 'button';
@@ -1919,60 +3219,230 @@
       el.textContent = c.label;
       wrap.appendChild(el);
     });
+    return wrap;
+  }
+  function addChips(list) {
+    const wrap = chipGroup(list);
+    if (!wrap) return;
     log.appendChild(wrap);
     scrollLog();
+  }
+  // All his faces in a little grid: tap one and he makes it
+  function addGallery() {
+    const wrap = document.createElement('div');
+    wrap.className = 'chat-faces';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', `${BOT_NAME}'s faces`);
+    MOODS.forEach((m) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chat-face';
+      b.title = FACE_FEEL[m] || 'just me';
+      b.setAttribute('aria-label', FACE_FEEL[m] || 'just me');
+      b.innerHTML = face(m);
+      b.addEventListener('click', () => setMood(m, 4000));
+      wrap.appendChild(b);
+    });
+    log.appendChild(wrap);
+    scrollLog();
+  }
+
+  /* ---------- ChatGPT brain: typed questions go through your own Worker (ai-proxy/worker.js) ---------- */
+  let aiFails = 0, aiNoted = false, briefText = '';
+  const aiReady = () => AI_ON && aiFails < 2;               // two failures in a row: built-in brain for the rest of the visit
+  const talk = [];                                          // the conversation so far, as ChatGPT sees it
+  const plain = (s) => String(s || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1');
+  function note(role, text) {
+    if (!AI_ON || !text) return;
+    talk.push({ role, content: clip(plain(text), role === 'user' ? 600 : 1000) });
+    if (talk.length > 14) talk.splice(0, talk.length - 14);
+  }
+  // What the page says about you, in a compact form ChatGPT answers from (all of it is public on the site anyway)
+  function brief() {
+    if (briefText) return briefText;
+    const L = [];
+    L.push(`OWNER: ${FULL} (first name: ${FIRST}). Role: ${ROLES.join(', ') || ROLE}.${LOCATION ? ` Based in ${LOCATION}.` : ''}${C.status ? ` Status: ${C.status}.` : ''}`);
+    if (C.tagline) L.push(`TAGLINE: ${C.tagline}`);
+    (C.about || []).forEach((p) => L.push(`ABOUT: ${p}`));
+    Object.keys(INFO).forEach((k) => L.push(`${k.toUpperCase()}: ${INFO[k]}`));
+    if (STATS.length) L.push('STATS: ' + STATS.map(statText).join('; '));
+    groupMap().forEach((list, g) => L.push(`SKILLS (${g}): ${list.map((s) => s.name + (isCore(s) ? ' (core skill)' : '')).join(', ')}`));
+    PROJECTS.forEach((p, i) => {
+      if (p && p.title) L.push(`PROJECT ${i + 1}: ${p.title} — ${p.description || ''}${(p.tags || []).length ? ` [${p.tags.join(', ')}]` : ''}${p.link && p.link.charAt(0) !== '#' ? ` (${p.link})` : ''}`);
+    });
+    TIMELINE.forEach((t, i) => {
+      if (t && t.title) L.push(`JOURNEY ${i + 1} (${t.type === 'work' ? 'work' : 'education'}): ${t.title}${t.place ? ', ' + t.place : ''}${t.year ? ', ' + t.year : ''}${t.description ? ' — ' + t.description : ''}`);
+    });
+    const n = credCounts(), titles = credItems('all').map((c) => c && (c.title || c.name)).filter(Boolean);
+    L.push(`CREDENTIALS: ${plural(n.certificates, 'certificate')}, ${plural(n.diplomas, 'diploma')}${titles.length ? ' — ' + titles.join('; ') : ''}`);
+    if (EMAIL) L.push(`EMAIL: ${EMAIL}`);
+    if (PHONE) L.push(`PHONE: ${PHONE_SHOWN}`);
+    SOCIALS.forEach((s) => L.push(`${platformName(s).toUpperCase()}: ${s.url || s.copy}`));
+    const cv = cvInfo();
+    if (cv) L.push(`RESUME: ${cv.href} (the Résumé button at the top of the page opens it; asking you for it opens it too)`);
+    (BOT.faq || []).forEach((f) => { if (f && f.answer) L.push(`FAQ: ${[].concat(f.ask || []).join(' / ')} → ${f.answer}`); });
+    L.push('THIS SITE: built with Three.js, custom GLSL shaders and plain JavaScript (no frameworks). The misty valley, waterfall, fireflies and floating laptop are generated in code; the skills globe places the skills on a Fibonacci sphere.');
+    L.push('PAGE SECTIONS, top to bottom: ' + SECTIONS.map((id) => `${id} ("${headingOf(id)}")`).join(', '));
+    briefText = L.join('\n').slice(0, 12000);
+    return briefText;
+  }
+  async function callAI() {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, Number(AI.timeout) || 20000);
+    try {
+      const res = await fetch(String(AI.endpoint).trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: talk.slice(-14), profile: brief(), page: { section: current } }),
+        credentials: 'omit',
+        signal: ctrl ? ctrl.signal : undefined
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const r = fromAI(await res.json());
+      if (!r) throw new Error('unexpected reply');
+      aiFails = 0;
+      return r;
+    } catch (err) {
+      aiFails++;
+      console.warn('[chatbot] ChatGPT unavailable, the built-in brain answers instead:', err && err.message);
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const GAMES = { rps: () => startRps(), guess: () => startGuess(), trivia: () => startTrivia(), '8ball': () => start8Ball(), coin: () => hCoin(), dice: () => hDice('') };
+  const TRICKS = { dance: [EZ('dance')], flip: [EZ('flip')], jump: [EZ('jump')], wave: [EZ('wave')], giggle: [EZ('giggle')], love: [EZ('love')],
+    sleep: [EZ('sleep')], hide: [{ do: 'close' }, EZ('peek')], 'spin-laptop': [{ do: 'laptop' }], 'spin-globe': [{ do: 'section', id: 'skills' }, { do: 'globe' }] };
+  Object.keys(TRICK_LINES).forEach((k) => { TRICKS[k] = [EZ('trick', { name: k })]; });    // broom tricks: loop, zoom, sweep, heart…
+  TRICKS.party = [EZ('party')];
+  // ChatGPT's answer { reply, emotion, action, target, followUp, chips } → one of our replies
+  function fromAI(d) {
+    if (!d || typeof d.reply !== 'string' || !d.reply.trim()) return null;
+    const word = String(d.emotion || '').toLowerCase();
+    const mood = EMOTIONS[word] || FACES[word] ? word : 'happiness';
+    const target = d.target == null ? '' : String(d.target).trim();
+    const game = d.action === 'game' && GAMES[target.toLowerCase()];
+    if (game) return Object.assign(game(), { why: 'ai' });     // games run here (they keep score), so start the real one
+    const chips = (Array.isArray(d.chips) ? d.chips : []).filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
+      .map((c) => ({ label: clip(c, 40), say: clip(c, 200), ai: true }));
+    const r = R(clip(d.reply.trim(), 1200), chips, aiActions(d.action, target), mood);
+    r.why = 'ai';
+    if (typeof d.followUp === 'string' && d.followUp.trim()) r.ask = { text: clip(d.followUp.trim(), 240), yes: null };
+    ctx.last = { kind: 'ai' };
+    return r;
+  }
+  function aiActions(action, target) {
+    const k = target.toLowerCase(), num = /^\d+$/.test(k) ? Number(k) - 1 : -1;
+    const find = (list, prop) => {
+      const name = (x) => String((x && x[prop]) || '').toLowerCase();
+      if (num >= 0 && name(list[num])) return num;
+      const i = list.findIndex((x) => name(x) && name(x) === k);
+      return i >= 0 || !k ? i : list.findIndex((x) => name(x) && (name(x).includes(k) || k.includes(name(x))));
+    };
+    switch (action) {
+      case 'go': return SECTIONS.includes(k) ? [{ do: 'section', id: k }] : [];
+      case 'contact': return [{ do: 'section', id: 'contact' }];
+      case 'project': { const i = find(PROJECTS, 'title'); return [i >= 0 ? { do: 'project', index: i } : { do: 'section', id: 'projects' }]; }
+      case 'timeline': { const i = find(TIMELINE, 'title'); return [i >= 0 ? { do: 'timeline', index: i } : { do: 'section', id: 'journey' }]; }
+      case 'skill': { const i = find(SKILLS, 'name'); return [i >= 0 ? { do: 'skill', name: SKILLS[i].name } : { do: 'section', id: 'skills' }]; }
+      case 'credentials': {
+        const filter = /diploma/.test(k) ? 'diplomas' : /certif/.test(k) ? 'certificates' : 'all';
+        const list = credItems('all');
+        const i = filter === 'all' && k.length > 3 ? list.findIndex((c) => c && String(c.title || '').toLowerCase().includes(k)) : -1;
+        return [{ do: 'cred', filter, open: i }];
+      }
+      case 'tour': return [{ do: 'tour' }];
+      case 'copy_email': return EMAIL ? [{ do: 'copy', text: EMAIL, what: 'email address' }] : [];
+      case 'trick': return TRICKS[k] || [];
+      default: return [];
+    }
+  }
+  async function askAI() {
+    const dots = addTyping();
+    setMood('thinking');
+    let r = null;
+    try { r = await callAI(); } finally { dots.remove(); }
+    if (r) r.instant = true;                         // we already waited for it
+    else if (!aiReady() && !aiNoted) {
+      aiNoted = true;
+      addBot("My ChatGPT brain isn't answering right now, so I'll use my built-in one. 🧠", 'awkwardness');
+    }
+    return r;
   }
 
   // One message at a time: replies (and their page actions) never overlap
   let queue = Promise.resolve();
   const enqueue = (fn) => (queue = queue.then(fn).catch((err) => console.error('[chatbot]', err)));
   const botSay = (r) => enqueue(() => render(r));
-  function converse(text, shown) {
+  /** Something the visitor said. With ChatGPT set up, typed messages go to it unless they're a page command, a game
+      move or an answer to our own question; `local` (our own suggestion buttons) always uses the built-in brain. */
+  function converse(text, shown, local) {
     return enqueue(async () => {
       clearChips();
       addUser(shown || text);
+      note('user', text);
       wake(true);
-      let r;
-      try { r = think(text); } catch (err) { console.error('[chatbot]', err); r = hFallback(EMPTY); }
-      await render(r);
+      const ai = !local && aiReady();
+      let r = null;
+      try { r = think(text, ai); } catch (err) { console.error('[chatbot]', err); }
+      if (!r && ai) r = await askAI();
+      if (!r) { try { r = think(text); } catch (err) { console.error('[chatbot]', err); } }
+      await render(r || hFallback(EMPTY));
     });
   }
   function onChip(c) {
-    if (c.say) return converse(c.say, c.label);
+    if (c.sing || (c.say && SING_RE.test(normalize(c.say)))) audioUnlock();   // a song: sound on, right in the tap
+    if (c.say) return converse(c.say, c.label, !c.ai);
     return enqueue(async () => {
       clearChips();
       addUser(c.label);
+      note('user', c.label);
       wake(true);
       await render(c.reply ? c.reply() : R(null, [], [c.act]));
     });
   }
 
+  /* Show and tell: say it → go there and point at it → ask a follow-up question → offer next steps.
+     When the chat has to fold away to show the thing, he keeps talking from the stage card. */
+  let showing = null;                                // the reply whose page actions are running
   async function render(r) {
     if (!r) return;
     if (r.text) {
-      const dots = addTyping();
-      setMood('thinking');
-      await wait(reduceMotion ? 150 : Math.min(950, 320 + r.text.length * 4));
-      dots.remove();
+      if (!r.instant) {
+        const dots = addTyping();
+        setMood('thinking');
+        await wait(reduceMotion ? 150 : Math.min(950, 320 + r.text.length * 4));
+        dots.remove();
+      }
       addBot(r.text, r.mood);
-      setMood(r.mood || 'neutral', 5000);
+      note('assistant', r.text);
+      emote(r.mood);
     }
     for (const m of r.more || []) {                  // follow-ups, e.g. a punchline after a pause
       const dots = addTyping();
       await wait(reduceMotion ? 300 : m.delay || 1600);
       dots.remove();
       addBot(m.text, m.mood || r.mood);
-      setMood(m.mood || r.mood || 'neutral', 5000);
-      if (m.mood === 'laugh') puff(['😂', '🤣', '😆'], 3);
+      note('assistant', m.text);
+      emote(m.mood || r.mood);
+    }
+    if (r.gallery) addGallery();
+    showing = r;
+    await run(r.actions);
+    showing = null;
+    ctx.pending = (r.ask && r.ask.yes) || null;      // "yes" now answers this question
+    if (r.ask && r.ask.text) {
+      if (isOpen() && r.text) {                      // a beat after arriving, then the question
+        const dots = addTyping();
+        await wait(reduceMotion ? 120 : 700);
+        dots.remove();
+      }
+      addBot(r.ask.text, r.mood);
+      note('assistant', r.ask.text);
     }
     addChips(r.chips);
-    collapsed = false;
-    await run(r.actions);
-    if (collapsed && r.text) {
-      root.classList.add('unread');
-      const first = r.text.split('\n')[0].replace(/\*\*/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s*:\s*$/, '');
-      showBubble(clip(first, 80) + ` · ${tap} to keep chatting`, 7000);
-    }
+    // The chat is folded away (he talks from the stage card): show what he said there
+    if (!isOpen() && !touring && !r.staged && (r.text || (r.ask && r.ask.text))) stageReply(r);
   }
 
   /* ---------- Moving around the page ---------- */
@@ -1980,9 +3450,21 @@
     autoScrollUntil = performance.now() + 1500;
     return P.scrollTo ? P.scrollTo(el, block) : el.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block });
   }
+  // Scroll so `el` sits in the middle of the free space: under the nav bar (and on phones, above his speech bubble,
+  // which sits over him in his corner there)
+  function scrollIntoArea(el) {
+    const r = el.getBoundingClientRect(), top = navBottom() + 12;
+    if (staging && sheet() && !sayW) sayMeasure();
+    const floor = staging && sheet() ? homeSpot().y - SAY_GAP - sayH - 12 : innerHeight - 12;
+    const room = (floor - top > 120 ? floor : innerHeight - 12) - top;
+    const y = scrollY + r.top - top - (r.height < room ? (room - r.height) / 2 : 0);
+    autoScrollUntil = performance.now() + 1500;
+    window.scrollTo({ top: Math.max(0, Math.round(y)), behavior: reduceMotion ? 'auto' : 'smooth' });
+    return new Promise((resolve) => settle(resolve));
+  }
   const textOf = (el) => (el ? el.textContent.trim().toLowerCase() : '');
   const sectionTitle = (id) => $(`#${id} .section-head h2`);
-  const skillRow = (n) => $$('#skill-groups .skill-row').find((r) => textOf($('.skill-meta span', r)) === String(n).toLowerCase());
+  const skillRow = (n) => $$('#skill-groups .skill-row').find((r) => textOf($('.skill-name', r)) === String(n).toLowerCase());
   const groupCard = (g) => $$('#skill-groups .skill-group').find((c) => textOf($('h3', c)) === String(g).toLowerCase());
   const projectCard = (i) => $$('#projects-grid .project-card')[i];
   const tlCard = (i) => { const it = $$('#timeline .tl-item')[i]; return it ? $('.tl-card', it) || it : null; };
@@ -1996,7 +3478,9 @@
       const y = window.scrollY, t = performance.now() - t0;
       still = Math.abs(y - last) < 0.5 ? still + 1 : 0;
       last = y;
-      if ((t > 150 && still >= 5) || t > 2400) cb(); else requestAnimationFrame(check);
+      autoScrollUntil = Math.max(autoScrollUntil, performance.now() + 150);   // our own scrolling, not the visitor's
+      if ((t > 150 && still >= 5) || t > 2400) cb();
+      else requestAnimationFrame(check);
     })();
   }
   function spotlight(el) {
@@ -2015,15 +3499,33 @@
     const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
     return w > 0 && h > 0 && (w * h) / Math.max(1, a.width * a.height) > 0.2;
   }
-  function fold() { close(false); collapsed = true; }
+  /** Show something: scroll to it, light it up and send him over to point at it. Desktop with the chat open: he hops
+      out to it and back to his seat. Otherwise (phones, tablets, or when the chat would cover it) the chat folds away
+      and he explains it in his speech bubble, right beside it. */
+  function fold() { stageReply(showing); close(false); }
+  function showAt(target, spot) {
+    sayHold(true);                                    // he says it once he's there
+    return scrollIntoArea(spot || target).then(() => {
+      stageAnchor = spot || target;
+      let trip = null;
+      if (spot) { spotlight(spot); trip = perch(spot, 60000); }
+      sayHold(false);
+      return trip;
+    });
+  }
   function go(target, spot, block) {
     if (!target) return Promise.resolve();
-    if (isOpen() && collapsible()) fold();          // phones/tablets: get out of the way first
+    if (touring) endTour(true);                       // asked about something mid-tour: the visitor took the wheel
+    if (!isOpen() || collapsible()) {
+      sayHold(true);
+      if (isOpen()) fold(); else stageReply(showing);
+      return showAt(target, spot);
+    }
     scrollToEl(target, block || 'start');
     return new Promise((resolve) => settle(() => {
-      if (hiddenByPanel(spot)) fold();              // desktop: step aside only if we'd cover it
+      if (hiddenByPanel(spot)) { fold(); showAt(target, spot).then(resolve); return; }
       if (spot) spotlight(spot);
-      if (collapsed && spot && !touring) perch(spot).then(resolve);   // chat folded: fly over and point at it
+      if (spot && !reduceMotion) perch(spot, 2600).then(resolve);       // a quick visit, then back to his seat
       else resolve();
     }));
   }
@@ -2052,12 +3554,21 @@
         case 'laptop': if (window.PortfolioScene) window.PortfolioScene.spin(); break;
         case 'copy': {
           const ok = a.text && P.copyText ? await P.copyText(a.text) : false;
-          addBot(ok ? `Copied ✓ **${a.text}** is on your clipboard.` : `Couldn't copy automatically — here it is: **${a.text}**`, 'happy');
+          const said = ok ? `Copied ✓ **${a.text}** is on your clipboard.` : `Couldn't copy automatically — here it is: **${a.text}**`;
+          addBot(said, ok ? 'delight' : 'awkwardness');
+          note('assistant', said);
+          emote(ok ? 'delight' : 'awkwardness');
+          if (!isOpen() && !touring) stageShow({ mode: 'show', step: '📋 Copied', text: said, auto: true });
           break;
         }
+        case 'resume': if (P.resume) P.resume.open(); break;
+        case 'quiet': setQuiet(true); break;
+        case 'unquiet': setQuiet(false); break;
         case 'ez': await ezDo(a); break;
-        case 'tour': startTour(); break;
+        case 'tour': startTour(a.at); break;
         case 'tour-stop': endTour(true); break;
+        case 'tour-pause': pauseTour('user'); break;
+        case 'tour-resume': resumeTour(); break;
         case 'clear': clearChat(); break;
         case 'close': await wait(reduceMotion ? 300 : 900); close(); break;
       }
@@ -2070,20 +3581,24 @@
   const remembered = () => { try { return sessionStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; } };
 
   function welcomeReply() {
-    ctx.pending = () => R(null, [], [{ do: 'tour' }]);     // "yes" → start the tour
     const here = current !== 'home' ? `\n📍 You're on **${navLabel(current)}** right now.` : '';
-    return R(`Hey! 👋 I'm **${BOT_NAME}**, ${FIRST}'s portfolio guide. I can show you around, answer questions about skills and projects — or keep you company with jokes and games.${here}\nWant a quick tour?`,
-      [CHIP.tour, CHIP.projects, CHIP.skills, CHIP.contact, funChip()], [], 'happy');
+    const hi = VISIT.back ? `${helloLine()} ${backLine()}` : `${helloLine()} I'm **${BOT_NAME}**, ${FIRST}'s portfolio guide.`;
+    return withAsk(R(`${hi} Ask me about anything here and I'll fly you to it and explain it` +
+      `${AI_ON ? ' — or ask me just about anything else' : ''}. I do jokes and games too!${here}`,
+    [CHIP.projects, CHIP.skills, CHIP.contact, funChip()], [], 'delight'),
+    "Want the full tour? I'll do all the flying and explaining — you just sit back. 🧭", () => R(null, [], [{ do: 'tour' }]), '🧭 Yes, show me around');
   }
   function clearChat() {
     log.innerHTML = '';
     ctx.last = null;
+    ctx.pending = null;
     game = null;
+    talk.length = 0;
     botSay(welcomeReply());
   }
 
   function open() {
-    if (touring) endTour(true);
+    if (touring && !tour.suspended) suspendTour();   // the tour waits while you chat
     hideBubble();
     wake(true);
     root.classList.add('open', 'seen');
@@ -2094,6 +3609,7 @@
     document.documentElement.classList.toggle('chat-lock', sheet());
     fitViewport();
     remember();
+    if (staging) stageHide();                        // everything the stage card said is in the chat too
     dock(headSlot);                                  // he hops into the chat header
     if (!welcomed) { welcomed = true; botSay(welcomeReply()); }
     // phones: don't pop the keyboard up uninvited
@@ -2107,16 +3623,22 @@
     ezBtn.setAttribute('aria-expanded', 'false');
     ezBtn.setAttribute('aria-label', LABEL);
     document.documentElement.classList.remove('chat-lock');
-    if (dockSlot === headSlot) undock();
-    if (hadFocus && refocus) ezBtn.focus({ preventScroll: true });
+    if (touring && tour.suspended) { tour.suspended = false; showBeat(true); }   // the paused tour comes back
+    if (dockSlot === headSlot) { if (mode === 'docked') rest(); else dockSlot = null; }
+    if (hadFocus && refocus) (staging ? stage : ezBtn).focus({ preventScroll: true });
   }
 
   ezBtn.addEventListener('click', () => {
     if (dragged) return;
     if (asleep) { wake(true); return; }              // napping: the first click just wakes him up
-    if (mode === 'docked') { giggle(); return; }     // sitting in the header: tickle!
     if (mode === 'peek') { comeOut(); return; }
-    if (isOpen()) close(); else open();
+    if (isOpen()) {
+      if (mode === 'docked') giggle();               // sitting in the header: tickle!
+      else if (mode === 'perched') leavePerch();     // out showing something: come back
+      else close();
+      return;
+    }
+    open();                                          // from his corner, a perch or the stage card
   });
   ezBtn.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && isOpen()) { e.stopPropagation(); close(); }
@@ -2140,6 +3662,7 @@
     if (!text) return;
     input.value = '';
     sendBtn.disabled = true;
+    if (SING_RE.test(normalize(text))) audioUnlock();   // asked for a song: sound on now, while it's the visitor's own key or tap
     converse(text);
   });
   // In-page links inside messages: move there (and fold away on small screens)
@@ -2177,134 +3700,843 @@
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver((entries) => {
       entries.forEach((e) => { if (e.isIntersecting) current = e.target.id; });
+      // the visitor moved on to another section: he stops explaining the last one
+      if (staging && stage.dataset.mode === 'narrate' && current !== saySec && performance.now() > autoScrollUntil) stageHide();
       welcomeBubble();
     }, { rootMargin: '-45% 0px -50% 0px' });
     SECTIONS.forEach((id) => io.observe(byId(id)));
   }
 
   // First visit: he says hi once, a few seconds in. Phones wait until the visitor
-  // scrolls past the hero, so the bubble never covers its buttons.
+  // scrolls past the hero, so the bubble never covers its buttons. (Past the hero he
+  // says hi as he explains the section instead.)
   let welcomeDue = false;
   function welcomeBubble() {
-    if (!welcomeDue || root.classList.contains('seen') || isOpen() || touring || mode !== 'home') return;
+    if (!welcomeDue || root.classList.contains('seen') || isOpen() || touring || staging || mode !== 'home') return;
     if (sheet() && current === 'home') return;
+    if (!quiet && current !== 'home') return;
     welcomeDue = false;
     wave();
     setMood('happy', 3000);
-    showBubble(`Hi! I'm ${BOT_NAME} 👋 I can show you around — ${tap} me to chat!`, 9000);
+    const Tap = tap.charAt(0).toUpperCase() + tap.slice(1);
+    showBubble(VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.`
+      : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`, 9000);
   }
 
-  /* ---------- Guided tour ---------- */
-  function narrate(id) {
-    const n = credCounts(), p0 = PROJECTS.find((p) => p && p.title);
-    switch (id) {
-      case 'home': return {
-        title: 'Welcome 👋', mood: 'happy',
-        text: `This is the portfolio of **${FULL}** — ${ROLE}${LOCATION ? ` based in ${LOCATION}` : ''}. I'll walk you through each section: use **Next** or your arrow keys.`,
-        after: () => window.PortfolioScene && window.PortfolioScene.spin(5)
-      };
-      case 'about': return {
-        title: headingOf(id), mood: 'neutral',
-        text: `${clip((C.about || [])[0] || C.tagline || '', 170)}${STATS.length ? '\n' + STATS.map((s) => `**${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}`).join(' · ') : ''}`
-      };
-      case 'skills': return {
-        title: headingOf(id), mood: 'excited',
-        text: `**${plural(SKILLS.filter((s) => s && s.name).length, 'skill')}** — strongest: ${joinList(topSkills(3).map((s) => s.name))}. Drag the globe to give it a spin!`,
-        after: () => P.sphere && P.sphere.kick(5)
-      };
-      case 'projects': return {
-        title: headingOf(id), mood: 'cool',
-        text: p0 ? `${plural(PROJECTS.filter((p) => p && p.title).length, 'featured project')}, starting with **${p0.title}** — ${clip(p0.description, 110)}` : 'Projects are coming soon.'
-      };
-      case 'journey': return {
-        title: headingOf(id), mood: 'thinking',
-        text: TIMELINE.filter((t) => t && t.title).slice(0, 3).map(tlLine).join('\n') || 'The timeline is coming soon.'
-      };
-      case 'credentials': {
-        const st = statFind(/certif/i);
-        return {
-          title: headingOf(id), mood: 'excited',
-          text: n.certificates + n.diplomas
-            ? `${joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean))} — click the front card to see one full-size.`
-            : `${st ? `**${st.value}${st.suffix || ''} ${String(st.label).toLowerCase()}** earned — ` : ''}the gallery is still being filled in.`
-        };
-      }
-      case 'contact': return {
-        title: headingOf(id), mood: 'love',
-        text: `Like what you see? Reach ${FIRST} at **${EMAIL || 'the contact section'}**${SOCIALS.length ? ` or on ${joinList(SOCIALS.map(platformName))}` : ''}.`
-      };
-      default: return { title: headingOf(id), text: '' };
+  /* ---------- His speech bubble: where he explains things (show and tell, the tour, and as you scroll) ----------
+     It hangs beside him with its tail pointing at him, on whichever side has room and doesn't cover what he's
+     talking about. The words come out one at a time while his mouth moves. It waits while he flies somewhere
+     and pops back out when he lands. */
+  let stageAnchor = null;                            // what he's talking about: kept uncovered (scroll far from it and he's done)
+  let flapA = null;
+  const SAY_GAP = 14;                                // room for the tail
+  // His broom sticks out behind him (and a little in front): the bubble leaves room for it
+  const broomOut = (side) => S * me.s * ((side === 'right') === (facing === 'left') ? 0.32 : 0.13);
+  const SIDES = ['right', 'left', 'above', 'above-r', 'below', 'below-r'];         // where it hangs, best first…
+  const SIDES_PHONE = ['above', 'above-r', 'below', 'below-r', 'left', 'right'];   // …and on phones, where it's nearly full-width
+  function sayMeasure() { sayW = stageCard.offsetWidth; sayH = stageCard.offsetHeight; }
+  // The spot for the bubble on one side of him ({ x, y, tail, at, side }), or null if it doesn't fit on screen there
+  function sayAt(side, b) {
+    const top = navBottom() + 8, bottom = innerHeight - 8, cx = (b.l + b.r) / 2, cy = (b.t + b.b) / 2;
+    const across = (toRight) => Math.max(8, Math.min(toRight ? cx - 40 : cx - sayW + 40, innerWidth - 8 - sayW));
+    const beside = Math.max(top, Math.min(cy - 34, bottom - sayH));
+    const p = side === 'right' ? { x: b.r + SAY_GAP + broomOut('right'), y: beside, tail: 'left' }
+      : side === 'left' ? { x: b.l - SAY_GAP - broomOut('left') - sayW, y: beside, tail: 'right' }
+        : side.startsWith('above') ? { x: across(side === 'above-r'), y: b.t - SAY_GAP - sayH, tail: 'bottom' }
+          : { x: across(side === 'below-r'), y: b.b + SAY_GAP, tail: 'top' };
+    if (p.x < 8 || p.x + sayW > innerWidth - 8 || p.y < top || p.y + sayH > bottom) return null;
+    p.at = p.tail === 'left' || p.tail === 'right' ? Math.max(18, Math.min(sayH - 18, cy - p.y)) : Math.max(22, Math.min(sayW - 22, cx - p.x));
+    p.side = side;
+    return p;
+  }
+  // Nowhere fits (a tiny screen): above or below him, squeezed onto the screen
+  function saySqueeze(b) {
+    const top = navBottom() + 8, cx = (b.l + b.r) / 2, up = b.t - top > innerHeight - b.b;
+    const x = Math.max(8, Math.min(cx - sayW / 2, innerWidth - 8 - sayW));
+    const y = Math.max(top, up ? b.t - SAY_GAP - sayH : Math.min(b.b + SAY_GAP, innerHeight - 8 - sayH));
+    return { x, y, tail: up ? 'bottom' : 'top', at: Math.max(22, Math.min(sayW - 22, cx - x)), side: '' };
+  }
+  /** Hang the bubble beside him. rechoose: pick the best side again (new words, or he landed somewhere new);
+      otherwise it keeps its side while it follows him, so it doesn't flip around while the page scrolls. */
+  function sayPlace(rechoose) {
+    if (!sayW) sayMeasure();
+    const s = S * (me.s || 1), cx = me.x + S / 2, cy = me.y + S / 2;
+    const b = { l: cx - s / 2, t: cy - s / 2, r: cx + s / 2, b: cy + s / 2 + below() * (me.s || 1) };   // his head (and body) on screen
+    let p = !rechoose && saySide ? sayAt(saySide, b) : null;
+    if (!p) {
+      const a = stageAnchor && stageAnchor.isConnected ? stageAnchor.getBoundingClientRect() : null;
+      let cost = Infinity;
+      (sheet() ? SIDES_PHONE : SIDES).forEach((side, i) => {
+        const q = sayAt(side, b);
+        if (!q) return;
+        let c = i * 400 - (side === saySide ? 900 : 0);                              // the usual order, and no flipping around
+        if (a) {                                                                     // don't cover what he's talking about
+          const w = Math.min(q.x + sayW, a.right) - Math.max(q.x, a.left), h = Math.min(q.y + sayH, a.bottom) - Math.max(q.y, a.top);
+          if (w > 0 && h > 0) c += (3000 * w * h) / (sayW * sayH);
+        }
+        if (c < cost) { cost = c; p = q; }
+      });
+      if (!p) p = saySqueeze(b);
+      saySide = p.side;
+    }
+    stage.style.transform = `translate3d(${Math.round(p.x)}px, ${Math.round(p.y)}px, 0)`;
+    if (stage.dataset.tail !== p.tail) stage.dataset.tail = p.tail;
+    stage.style.setProperty('--tail', Math.round(p.at) + 'px');
+  }
+  // Out, or waiting: it waits while he flies off somewhere, is dragged or hides, and while we hold it back
+  function sayCheck() {
+    const show = staging && !sayHeld && !sayFar && !isOpen() && (mode === 'home' || mode === 'perched');
+    if (show === sayOn) return;
+    sayOn = show;
+    if (show) {
+      sayPlace(true);
+      root.classList.add('saying');
+      typeOn();
+    } else {
+      root.classList.remove('saying');
+      typeStop();
     }
   }
-  function renderStop() {
-    const id = SECTIONS[stop], s = narrate(id);
-    const body = $('.chat-tour-body', tourEl);
-    body.classList.remove('swap');
-    void body.offsetWidth;                          // replay the fade-in for each stop
-    body.classList.add('swap');
-    $('.chat-tour-step', tourEl).textContent = `Guided tour · ${stop + 1} / ${SECTIONS.length}`;
-    $('.chat-tour-title', tourEl).textContent = s.title;
-    $('.chat-tour-text', tourEl).innerHTML = format(s.text);
-    $('.chat-tour-bar span', tourEl).style.width = ((stop + 1) / SECTIONS.length) * 100 + '%';
-    tourPrev.disabled = stop === 0;
-    tourNext.textContent = stop === SECTIONS.length - 1 ? 'Finish ✓' : 'Next →';
-    setMood(s.mood || 'happy', 6000);
-    scrollToEl(byId(id), 'start');
-    settle(() => {
-      if (!touring || SECTIONS[stop] !== id) return;         // visitor already moved on
-      if (id !== 'home') spotlight(sectionTitle(id));
-      if (s.after) s.after();
+  function sayHold(on) { sayHeld = on; sayCheck(); }
+
+  // Talking: the words come out one at a time, and his mouth moves with each one
+  const ASK = {};                                    // in the queue: a little pause, then his question
+  function wordsIn(el) {                             // each word in a span that shows up when he says it
+    const words = [], texts = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) texts.push(walk.currentNode);
+    texts.forEach((t) => {
+      const frag = document.createDocumentFragment();
+      t.nodeValue.split(/(\s+)/).forEach((part) => {
+        if (!part) return;
+        if (!part.trim()) { frag.appendChild(document.createTextNode(part)); return; }
+        const w = document.createElement('span');
+        w.className = 'w';
+        w.textContent = part;
+        frag.appendChild(w);
+        words.push(w);
+      });
+      t.parentNode.replaceChild(frag, t);
     });
+    return words;
+  }
+  // A word's turn: a beat after a sentence, a shorter one after a comma
+  const wordMs = (w) => (/[.!?…]["”’)]*$/.test(w) ? 340 : /[,;:—–]["”’)]*$/.test(w) ? 170 : 64 + Math.min(70, w.length * 6));
+  function sayPrep(instant) {
+    typeStop();
+    typeQ = wordsIn(stageText);
+    sayWords = typeQ.length;
+    if (!stageAsk.hidden) {
+      const more = wordsIn(stageAsk);
+      typeQ = typeQ.concat(ASK, more);
+      sayWords += more.length;
+    }
+    typeI = 0;
+    typeMs = typeQ.reduce((n, w) => n + (w === ASK ? 420 : wordMs(w.textContent)), 0);
+    stage.classList.remove('asking', 'said');
+    if (instant || reduceMotion) typeAll();
+  }
+  function typeOn() {                                // (re)start the words while the bubble is out
+    if (!sayOn || typeTimer || song) return;         // (a song brings its words out on the beat: singFrame)
+    if (typeI >= typeQ.length) typeEnd();
+    else typeTimer = setTimeout(typeStep, typeI ? 60 : 160);    // the first word once the bubble has popped out
+  }
+  function typeStep() {
+    typeTimer = 0;
+    if (!sayOn) return;
+    const w = typeQ[typeI++];
+    if (!w) { typeEnd(); return; }
+    let ms = 420;
+    if (w === ASK) stage.classList.add('asking');
+    else { w.classList.add('on'); ms = wordMs(w.textContent); flap(ms); }
+    typeTimer = setTimeout(typeStep, ms);
+  }
+  function typeStop() {
+    clearTimeout(typeTimer);
+    typeTimer = 0;
+    if (flapA) { flapA.cancel(); flapA = null; }
+  }
+  function typeAll() {                               // all of it at once: a click on the words, or reduced motion
+    typeStop();
+    typeQ.forEach((w) => { if (w !== ASK) w.classList.add('on'); });
+    typeI = typeQ.length;
+    stage.classList.add('asking', 'said');
+    if (sayOn) typeEnd();
+  }
+  function typeEnd() {                               // he's said it all: out come the buttons; short notes go by themselves
+    typeStop();
+    stage.classList.add('asking', 'said');
+    if (sayAuto && !sayAutoTimer) sayAutoTimer = setTimeout(sayAutoHide, Math.min(9000, Math.max(3500, 1800 + sayWords * 140)));
+  }
+  function sayAutoHide() {
+    sayAutoTimer = 0;
+    if (!staging || !sayAuto) return;
+    // not while the mouse is on it, or the keyboard is on one of its buttons (a click on the words focuses the
+    // bubble itself, and a tap leaves :hover stuck on phones: neither should keep it up for good)
+    const f = document.activeElement;
+    if ((!isTouch && stage.matches(':hover')) || (f && f !== stage && stage.contains(f))) { sayAutoTimer = setTimeout(sayAutoHide, 2500); return; }
+    stageHide();
+  }
+  function flap(ms) {                                // his mouth closes and opens again: one word
+    const m = reduceMotion ? null : $('.ez-mouth', ezMood);
+    if (!m || typeof m.animate !== 'function') return;
+    if (flapA) flapA.cancel();
+    flapA = m.animate([{ transform: 'none' }, { transform: 'scaleY(.35)', offset: 0.45 }, { transform: 'none' }],
+      { duration: Math.max(90, Math.min(220, ms - 20)), easing: 'ease-in-out' });
+  }
+
+  /** Say something in the bubble. o: { mode: show | tour | narrate, step, title, text, ask, chips,
+      sec (narrate: the section), auto (goes away by itself once read), instant (all at once) } */
+  function stageShow(o) {
+    if (song && o.mode !== 'sing') stopSong();       // something else to say: the song stops
+    if (mode === 'play') rest();                     // explaining comes first: the trick stops
+    stage.dataset.mode = o.mode;
+    stageStep.textContent = o.step || '';
+    stageTitle.textContent = o.title || '';
+    stageTitle.hidden = !o.title;
+    stageText.innerHTML = format(o.text || '');
+    stageAsk.innerHTML = o.ask ? format(o.ask) : '';
+    stageAsk.hidden = !o.ask;
+    stageChips.textContent = '';
+    const chips = chipGroup(o.chips);
+    if (chips) stageChips.appendChild(chips);
+    stageBody.scrollTop = 0;
+    saySec = o.sec || '';
+    sayAuto = o.mode === 'narrate' || !!o.auto;
+    clearTimeout(sayAutoTimer);
+    sayAutoTimer = 0;
+    sayPrep(o.instant);
+    sayMeasure();                                    // new words, new size (where he perches depends on it)
+    hideBubble();
+    if (!staging) {
+      staging = true;
+      root.classList.add('staging', 'seen');
+      stage.inert = false;
+      remember();
+    }
+    if (sayOn) {                                     // already out: the new words come out of the same bubble
+      sayPlace(true);
+      if (!reduceMotion && typeof stageCard.animate === 'function') {
+        stageCard.animate([{ transform: 'scale(.95)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+      }
+      typeOn();
+    } else requestAnimationFrame(sayCheck);          // out on the next frame, unless he's flying off somewhere first
+  }
+  const SECTION_OF = { skill: 'skills', group: 'skills', project: 'projects', timeline: 'journey', info: 'about', cred: 'credentials' };
+  function stageReply(r) {
+    if (!r || touring || !(r.text || (r.ask && r.ask.text))) return;
+    r.staged = true;
+    const a = (r.actions || []).find((x) => x.do === 'section' || x.do === 'el' || SECTION_OF[x.do]);
+    const id = !a ? current : a.do === 'section' ? a.id : a.do === 'el' ? a.section : SECTION_OF[a.do];
+    stageShow({ mode: 'show', step: r.brief ? '💬 ' + BOT_NAME : '📍 ' + navLabel(id), text: r.text, ask: r.ask && r.ask.text,
+      chips: r.chips, auto: r.brief });
+  }
+  function stageHide() {
+    if (song) stopSong();                            // (× on his bubble, the chat opening…: the song stops)
+    if (!staging) return;
+    const hadFocus = stage.contains(document.activeElement);
+    staging = false;
+    sayHeld = false;
+    stageAnchor = null;
+    saySec = '';
+    clearTimeout(sayAutoTimer);
+    sayAutoTimer = 0;
+    sayCheck();                                      // the bubble goes
+    root.classList.remove('staging');
+    stage.inert = true;
+    if (mode === 'perched') leavePerch();
+    if (hadFocus) ezBtn.focus({ preventScroll: true });
+  }
+  stage.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-stage]');
+    if (!b) {                                        // a click on the words: say it all at once (not a song's)
+      if (!song && typeI < typeQ.length && !e.target.closest('a, button')) typeAll();
+      return;
+    }
+    const k = b.dataset.stage;
+    if (k === 'chat') open();
+    else if (k === 'close') { if (touring) endTour(true); else stageHide(); }
+    else if (k === 'toggle') toggleTour();
+    else if (k === 'next') tourGo(1);
+    else if (k === 'prev') tourGo(-1);
+  });
+
+  /* ---------- Explaining each section as the visitor scrolls to it ----------
+     Once they stop on a section he hasn't explained yet, he flies to its title and says what it is (once each per
+     visit). "Be quiet" (or 🤫 in the bubble) turns it off and "talk to me again" back on; the choice is remembered. */
+  const QUIET_KEY = 'portfolio-chat-quiet';
+  const narrated = new Set();
+  let narrateTimer = 0;
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const yearOf = (y) => { const m = String(y || '').match(/\b(?:19|20)\d{2}\b(?:.*\b(?:19|20)\d{2}\b)?/); return m ? m[0] : ''; };
+  // What he says about each section (short: it comes out word by word)
+  const SAY_ABOUT = {
+    about: () => {
+      const bits = [INFO.Education && `studying **${INFO.Education}**`, INFO.Focus && `focused on **${INFO.Focus}**`,
+        LOCATION && `based in ${LOCATION.split(',')[0]}`].filter(Boolean);
+      const nums = STATS.slice(0, 3).map((s) => `**${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}`);
+      return { mood: 'fondness', text: `This is **${headingOf('about')}**, where you meet ${FIRST}!` +
+        (bits.length ? ` ${cap(joinList(bits))}.` : '') + (nums.length ? ` So far: ${joinList(nums)}.` : '') };
+    },
+    skills: () => {
+      const all = SKILLS.filter((s) => s && s.name), groups = Array.from(groupMap().keys()), top = topSkills(3);
+      if (!all.length) return null;
+      return { mood: 'enthusiasm', text: `Here are ${FIRST}'s **${plural(all.length, 'skill')} & tools**` +
+        `${groups.length > 1 ? `, grouped into ${joinList(groups)}` : ''}.` +
+        (top.length ? ` The strongest: ${joinList(top.map((s) => `**${s.name}**`))}.` : '') +
+        (P.sphere ? ' Every word on that spinning globe is a skill — give it a drag!' : '') };
+    },
+    projects: () => {
+      const real = PROJECTS.filter((p) => p && p.title), st = statFind(/project/i), p0 = real[0];
+      if (!p0) return PROJECTS.length ? { mood: 'anticipation', text: `${FIRST}'s **${headingOf('projects')}** are on the way 🚧 — ` +
+        `${plural(PROJECTS.length, 'numbered slot')} ready and waiting for them.` } : null;
+      return { mood: 'excitement', text: `${FIRST}'s **${headingOf('projects')}**: ${plural(real.length, 'project')} here` +
+        `${st ? `, out of **${statText(st)}**` : ''}. First up, **${p0.title}**${p0.description ? `: ${clip(p0.description, 140)}` : '.'}` };
+    },
+    journey: () => {
+      const steps = TIMELINE.filter((t) => t && t.title).slice(0, 4);
+      if (!steps.length) return null;
+      const one = (t) => `**${t.title}${t.type === 'work' && t.place ? ` at ${t.place.split(' — ')[0]}` : ''}**` +
+        `${yearOf(t.year) ? ` (${yearOf(t.year)})` : ''}`;
+      return { mood: 'happy nostalgia', text: `**${headingOf('journey')}**, newest first: ${joinList(steps.map(one))}. Each card has the details.` };
+    },
+    credentials: () => {
+      const n = credCounts(), total = n.certificates + n.diplomas, cst = statFind(/certif/i);
+      const have = joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean));
+      return { mood: 'pride', text: `**${headingOf('credentials')}**: ` + (total
+        ? `${have} so far. ${cap(tap)} the front card to see one full-size, or drag to browse.`
+        : `${cst ? `**${statText(cst)}** earned — ` : ''}the gallery is still being filled in.`) };
+    },
+    contact: () => ({ mood: 'hope',
+      text: `Like what you see? ${EMAIL ? `Reach ${FIRST} at **${EMAIL}**` : `Reach ${FIRST} through the links here`}` +
+        `${SOCIALS.length ? ` or on ${joinList(SOCIALS.map(platformName))}` : ''}.${C.status ? ` ${FIRST} is **${lowerFirst(C.status)}**!` : ''}`,
+      ask: EMAIL ? 'Want me to copy the email for you? 📋' : '' })
+  };
+  function sayAbout(id) {
+    const make = SAY_ABOUT[id], said = make && make();
+    if (!said) return false;
+    narrated.add(id);
+    const p = dayPart();                             // his first words on this visit: hello (or welcome back)
+    const hello = root.classList.contains('seen') ? '' : VISIT.back ? `${helloLine(p)} ` : `${p.hello}! I'm **${BOT_NAME}** ${p.emoji} `;
+    const title = sectionTitle(id), r = title && title.getBoundingClientRect();
+    const chips = id === 'contact' ? [copyChip(EMAIL, 'email address', '📋 Copy the email'), resumeChip('📄 Résumé')] : [{ label: '🧭 Walk me through it', act: { do: 'tour', at: id } }];
+    chips.push({ label: '🤫 Quiet please', reply: hQuiet });
+    stageAnchor = title || byId(id);
+    stageShow({ mode: 'narrate', sec: id, step: '📍 ' + navLabel(id), text: hello + said.text, ask: said.ask, chips });
+    emote(said.mood, Math.max(5000, typeMs + 2000));
+    if (r && r.top > navBottom() && r.bottom < innerHeight - S) { spotlight(title); perch(title, 60000); }   // over to its title
+    return true;
+  }
+  const inView = (el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > navBottom() && r.top < innerHeight; };
+  function narrate() {
+    // jumped there from the menu: that section (the last one may never reach the middle of the screen)
+    const asked = navAsk && performance.now() - navAsk.t < 8000 && inView(sectionTitle(navAsk.id) || byId(navAsk.id)) ? navAsk.id : '';
+    const id = asked || current;
+    if (quiet || touring || isOpen() || asleep || (narrated.has(id) && !asked) || !SAY_ABOUT[id]) return;
+    if (!root.classList.contains('ready') || performance.now() < autoScrollUntil) { narrateSoon(); return; }   // not yet
+    if ($('#lightbox.open') || document.documentElement.classList.contains('menu-open')) return;
+    if (staging && stage.dataset.mode !== 'narrate') return;      // he's busy answering a question
+    if (staging && saySec === id) return;                          // already explaining this one
+    if (mode !== 'home' && mode !== 'perched' && mode !== 'play') return;   // being dragged, hiding… (a trick stops for it)
+    navAsk = null;
+    sayAbout(id);
+  }
+  // A link to a section (the menu, the hero's buttons, the logo): once the page gets there he explains it, even if
+  // he already did on this visit (scrolling there by hand explains each part once)
+  let navAsk = null;
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || root.contains(a) || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const id = a.getAttribute('href').slice(1);
+    if (!SECTIONS.includes(id)) return;
+    navAsk = { id, t: performance.now() };
+    if (touring && !tour.paused) pauseTour('scroll');              // the visitor took the wheel
+    narrateSoon();
+  });
+  // The visitor scrolled: once they stop for a moment, explain where they stopped
+  function narrateSoon() {
+    clearTimeout(narrateTimer);
+    if (!quiet && !touring) narrateTimer = setTimeout(narrate, 700);
+  }
+  function setQuiet(on) {
+    quiet = !!on;
+    try { if (quiet) localStorage.setItem(QUIET_KEY, '1'); else localStorage.removeItem(QUIET_KEY); } catch (e) { /* private mode */ }
+    clearTimeout(narrateTimer);
+    if (quiet && staging && stage.dataset.mode === 'narrate') stageHide();
+  }
+  function hQuiet() {
+    return Object.assign(R(`Okay, I'll stay quiet while you scroll. 🤫 I'm right here — ${tap} me anytime, or say “talk to me again”.`,
+      [], [{ do: 'quiet' }], 'contentment'), { brief: true });
+  }
+  function hUnquiet() {
+    return Object.assign(R(quiet ? "Yay! 😄 I'll explain each part as you scroll to it." : "I'm already explaining each part as you scroll to it! 😄 Say “be quiet” if it's too much.",
+      [], [{ do: 'unquiet' }], 'delight'), { brief: true });
+  }
+
+  /* ---------- The guided tour: it plays by itself ----------
+     He flies from one thing to the next and explains each one; a bar shows how long until he moves on.
+     Pause / back / next on the card (or Space and the arrow keys); scrolling yourself pauses it, and so does
+     opening the chat (it offers to carry on afterwards). */
+  function tourBeats() {
+    const B = [];
+    let sec = 'home';                                // the section each stop is in ("walk me through it" starts there)
+    const beat = (el, title, text, emotion, extra) => { if (text) B.push(Object.assign({ el: typeof el === 'function' ? el : () => $(el), title, text, emotion, sec }, extra)); };
+    const real = PROJECTS.map((p, i) => [p, i]).filter(([p]) => p && p.title);
+    const steps = TIMELINE.map((t, i) => [t, i]).filter(([t]) => t && t.title);
+    const top = topSkills(3), n = credCounts();
+    const p = dayPart();
+    beat('#home .hero-title', 'Welcome 👋', `${p.hello}! ${p.emoji} This is the portfolio of **${FULL}** — ${ROLE}${LOCATION ? ` from ${LOCATION}` : ''}. ` +
+      "Sit back: I'll fly you through everything and explain as we go. No clicking needed!", 'excitement',
+    { after: () => window.PortfolioScene && window.PortfolioScene.spin(5) });
+    if (C.tagline) beat('#hero-tagline', 'In one line', `“${C.tagline}”${C.status ? `\nAnd right now ${FIRST} is **${lowerFirst(C.status)}**.` : ''}`, 'admiration');
+    const cv = cvInfo();
+    if (cv) beat('.hero-cta .btn-cv', 'The résumé 📄', `Want everything on one page? This button ${cv.type === 'doc' ? 'downloads' : 'opens'} ` +
+      `${FIRST}'s **résumé**${cv.inViewer ? ' right here' : ''} — and it's up in the menu too.`, 'pride');
+    sec = 'about';
+    const intro = (C.about || [])[0];
+    beat(() => sectionTitle('about'), headingOf('about'), intro ? `In ${FIRST}'s own words: “${clip(intro, 190)}”` : `Here's who ${FIRST} is.`, 'fondness');
+    if (STATS.length) beat('#stats', 'By the numbers', STATS.map((s) => `**${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}`).join(' · '), 'pride');
+    const facts = ['Education', 'Focus', 'Languages'].filter((k) => INFO[k]).map((k) => `• **${k}:** ${INFO[k]}`);
+    if (facts.length) beat('#info-list', 'Quick facts', facts.join('\n'), 'interest');
+    sec = 'skills';
+    if (top.length) {
+      beat(() => sectionTitle('skills'), headingOf('skills'), `**${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools** across ` +
+        `${joinList(Array.from(groupMap().keys()))}. See that spinning globe? Every word on it is a skill — give it a drag later!`, 'enthusiasm',
+      { after: () => P.sphere && P.sphere.kick(5) });
+      beat(() => skillRow(top[0].name), 'The strongest ones', top.map((s) => `• ${starred(s)}**${s.name}**`).join('\n') +
+        (top.some(isCore) ? '\nOn the page, the glowing tiles with a ★ are the core skills.' : ''), 'confidence',
+        { after: () => P.sphere && P.sphere.focus(top[0].name) });
+    }
+    sec = 'projects';
+    if (real.length) {
+      const st = statFind(/project/i);
+      beat(() => sectionTitle('projects'), headingOf('projects'), `${plural(real.length, 'featured project')}${st ? ` (${statText(st)} overall)` : ''}. Let's look at them up close.`, 'excitement');
+      real.slice(0, 3).forEach(([p, i], k) => beat(() => projectCard(i), p.title,
+        `${clip(p.description, 170)}${(p.tags || []).length ? `\nBuilt with ${joinList(p.tags.map((x) => `**${x}**`))}.` : ''}`, ['fascination', 'pride', 'enthusiasm'][k % 3]));
+    } else if (PROJECTS.length) {
+      beat(() => sectionTitle('projects'), headingOf('projects'), `${plural(PROJECTS.length, 'numbered slot')} ready and waiting — ` +
+        `${FIRST}'s featured projects are coming soon. 🚧`, 'anticipation');
+    }
+    sec = 'journey';
+    if (steps.length) {
+      beat(() => sectionTitle('journey'), headingOf('journey'), `The road so far — ${plural(steps.length, 'milestone')}. Let's walk it together.`, 'happy nostalgia');
+      steps.slice(0, 4).forEach(([t, i]) => beat(() => tlCard(i), t.title,
+        `${[t.place, t.year].filter(Boolean).join(' · ')}${t.description ? `\n${clip(t.description, 150)}` : ''}`, t.type === 'work' ? 'pride' : 'nostalgia'));
+    }
+    sec = 'credentials';
+    const total = n.certificates + n.diplomas, cst = statFind(/certif/i);
+    beat(() => sectionTitle('credentials'), headingOf('credentials'), total
+      ? `${joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean))} so far — ${tap} the front card to see one full-size, or drag to browse.`
+      : `${cst ? `**${statText(cst)}** earned — ` : ''}the gallery is still being filled in.`, 'pride');
+    sec = 'contact';
+    beat(() => $('#contact-email') || sectionTitle('contact'), headingOf('contact'),
+      `Like what you see? Reach ${FIRST} at **${EMAIL || 'the contact section'}**${SOCIALS.length ? ` or on ${joinList(SOCIALS.map(platformName))}` : ''}.` +
+      `${C.status ? ` ${FIRST} is ${lowerFirst(C.status)}!` : ''}`, 'hope');
+    return B.filter((b) => b.el());
+  }
+  // Long enough to read it while looking at the page
+  const readMs = (b) => Math.min(12000, Math.max(4200, 1400 + (b.title + ' ' + b.text).split(/\s+/).length * 260));
+  function barAnim(ms) {
+    if (typeof stageBar.animate === 'function') {
+      return stageBar.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: ms, easing: 'linear', fill: 'forwards' });
+    }
+    let id = 0, left = ms, t0 = 0;                   // no Web Animations: a timer that can pause
+    const a = {
+      onfinish: null,
+      play() { t0 = Date.now(); clearTimeout(id); id = setTimeout(() => a.onfinish && a.onfinish(), left); },
+      pause() { clearTimeout(id); left -= Date.now() - t0; },
+      cancel() { clearTimeout(id); }
+    };
+    a.play();
+    return a;
+  }
+  const tourStep = (t) => `Tour · ${t.i + 1}/${t.beats.length}${t.paused ? ' · paused' : ''}`;
+  function setPlaying(on) {
+    stagePlay.innerHTML = on ? ICON.pause : ICON.play;
+    stagePlay.setAttribute('aria-label', on ? 'Pause the tour' : 'Continue the tour');
+    stagePlay.title = on ? 'Pause' : 'Play';
+    stage.classList.toggle('paused', !on);
+    if (tour) stageStep.textContent = tourStep(tour);
+  }
+  function showBeat(instant) {
+    const t = tour, b = t.beats[t.i];
+    stageShow({ mode: 'tour', step: tourStep(t), title: b.title, text: b.text, instant });
+    stagePrev.disabled = t.i === 0;
+    setPlaying(!t.paused);
+  }
+  async function playBeat() {
+    const t = tour;
+    if (!t) return;
+    const b = t.beats[t.i], token = ++t.token;
+    if (t.bar) { t.bar.cancel(); t.bar = null; }
+    t.paused = false;
+    t.why = '';
+    sayHold(true);                                   // he says it once he's there
+    showBeat();
+    const ms = Math.max(readMs(b), typeMs + 2400);   // time to say it all, and for you to take it in
+    emote(b.emotion, ms + 2500);                     // he feels it for the whole stop
+    const el = b.el();
+    stageAnchor = el;
+    if (el) {
+      perch(el, 120000);                             // he flies along while the page scrolls there
+      await scrollIntoArea(el);
+    }
+    if (tour !== t || token !== t.token) return;     // skipped ahead or ended meanwhile
+    sayHold(false);
+    if (el) spotlight(el);
+    if (b.after) b.after();
+    t.bar = barAnim(ms);
+    t.bar.onfinish = () => { if (tour === t && token === t.token && !t.paused) tourGo(1); };
+    if (t.paused) t.bar.pause();                     // paused while we were on our way
+  }
+  function pauseTour(why) {
+    const t = tour;
+    if (!t || t.paused) return;
+    t.paused = true;
+    t.why = why || 'user';
+    if (t.bar) t.bar.pause();
+    setPlaying(false);
+  }
+  function resumeTour() {
+    const t = tour;
+    if (!t) return;
+    if (isOpen()) close(false);                      // brings the tour back
+    const el = t.beats[t.i].el(), r = el && el.getBoundingClientRect();
+    const inView = r && r.bottom > navBottom() && r.top < innerHeight;
+    if (t.bar && t.paused && inView && (perched() || sheet())) {   // still right there: carry on
+      t.paused = false;
+      t.why = '';
+      setPlaying(true);
+      t.bar.play();
+    } else playBeat();                               // the visitor wandered off: take them back to it
+  }
+  const toggleTour = () => { if (tour && tour.paused) resumeTour(); else pauseTour('user'); };
+  function tourGo(d) {
+    const t = tour;
+    if (!t) return;
+    const i = t.i + d;
+    if (i < 0) return;
+    if (i >= t.beats.length) { endTour(false); return; }
+    t.i = i;
+    playBeat();
   }
   function startTour(at) {
     if (!SECTIONS.length) return;
+    const beats = tourBeats();
+    if (!beats.length) return;
+    if (tour) endTour(true);
     welcomed = true;
     hideBubble();
+    remember();
     if (isOpen()) close(false);
     touring = true;
-    stop = Math.max(0, Math.min(SECTIONS.length - 1, Number(at) || 0));
+    clearTimeout(narrateTimer);
+    const from = SECTIONS.indexOf(at);               // a section ("walk me through it") or a stop number
+    const k = from >= 0 ? beats.findIndex((b) => SECTIONS.indexOf(b.sec) >= from) : Number(at) || 0;
+    tour = { beats, i: Math.max(0, Math.min(beats.length - 1, k)), paused: false, why: '', token: 0, bar: null, suspended: false };
     root.classList.add('touring', 'seen');
-    tourEl.inert = false;
-    remember();
-    dock(tourSlot);                                  // he rides along in the tour card
-    renderStop();
-    setTimeout(() => tourNext.focus({ preventScroll: true }), 80);
+    playBeat();
+    setTimeout(() => { if (touring && staging) stagePlay.focus({ preventScroll: true }); }, 80);
   }
-  function tourStep(d) {
-    if (!touring) return;
-    if (stop + d >= SECTIONS.length) { endTour(false); return; }
-    if (stop + d < 0) return;
-    stop += d;
-    renderStop();
+  function suspendTour() {
+    pauseTour('chat');
+    tour.suspended = true;
+    stageHide();
+    botSay(R('Tour paused ⏸ — ask me anything about what you just saw.', [{ label: '▶ Continue the tour', act: { do: 'tour-resume' } },
+      { label: 'End the tour', reply: () => R('Tour ended — ask me anything! 🙂', mainChips(), [{ do: 'tour-stop' }], 'contentment') }], [], 'patience'));
   }
   function endTour(silent) {
-    if (!touring) return;
-    const hadFocus = tourEl.contains(document.activeElement);
+    const t = tour;
+    if (!t) return;
     touring = false;
+    tour = null;
+    t.token++;
+    if (t.bar) t.bar.cancel();
     root.classList.remove('touring');
-    tourEl.inert = true;
-    if (dockSlot === tourSlot) undock();
-    if (!silent) {
-      open();
-      botSay(R("That's the tour! 🎉 Thanks for looking around. What would you like to dive into?", [CHIP.projects, CHIP.skills, emailChip(), funChip()], [], 'excited'));
-    } else if (hadFocus) ezBtn.focus({ preventScroll: true });
+    stage.classList.remove('paused');
+    stageHide();
+    if (mode === 'perched') leavePerch();
+    if (silent) return;
+    open();                                          // the grand finale
+    puff(['🎉', '🎊', '✨'], 6);
+    botSay(withAsk(R(`That's the tour! 🎉 Thanks for flying with me — now you've seen all of ${FIRST}'s portfolio.`,
+      [CHIP.projects, CHIP.skills, emailChip(), funChip()], [], 'triumph'), 'Which part caught your eye? Ask me anything about it! 👀', null));
   }
-  tourEl.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tour]');
-    if (!b) return;
-    if (b.dataset.tour === 'next') tourStep(1);
-    else if (b.dataset.tour === 'prev') tourStep(-1);
-    else endTour(true);
-  });
   document.addEventListener('keydown', (e) => {
-    if (!touring || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-    const t = e.target;
-    if (t && t.closest && t.closest('input, textarea, .carousel, .lightbox')) return;
-    if ($('#lightbox.open')) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); tourStep(1); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); tourStep(-1); }
-    else if (e.key === 'Escape') endTour(true);
+    if (!staging || isOpen() || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target, inside = (sel) => t && t.closest && t.closest(sel);
+    if (inside('input, textarea, select, [contenteditable], .carousel, .lightbox') || $('#lightbox.open')) return;
+    if (e.key === 'Escape') { if (touring) endTour(true); else stageHide(); return; }
+    if (!touring) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); tourGo(1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); tourGo(-1); }
+    else if (e.key === ' ' && !inside('button, a')) { e.preventDefault(); toggleTour(); }
+    else if (/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End)$/.test(e.key)) pauseTour('scroll');
   });
+  // The visitor scrolls the page themselves: pause (▶ takes them back to where we were)
+  const tookOver = (e) => {
+    if (!touring || tour.paused || performance.now() < autoScrollUntil) return;
+    if (e.target && e.target.closest && e.target.closest('.chat')) return;       // scrolling the card itself is fine
+    pauseTour('scroll');
+  };
+  addEventListener('wheel', tookOver, { passive: true });
+  addEventListener('touchmove', tookOver, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (!touring) return;
+    if (document.hidden) { if (!tour.paused) pauseTour('hidden'); } else if (tour.paused && tour.why === 'hidden' && !tour.suspended) resumeTour();
+  });
+
+  /* ---------- Singing: little songs of his own, on a tiny synth (Web Audio), the words in his speech bubble ----------
+     One note per word: each word lights up in his bubble as he sings it and his mouth moves with it, while he sways
+     to the beat, changes colour line by line and puffs out music notes. A browser only lets a page make a sound
+     right after a click, tap or key, so the sound is switched on the moment the visitor asks (audioUnlock); without
+     that he still sings, silently. The × on his bubble, opening the chat or leaving the tab stops the song. */
+  const F1 = String(FIRST).split(/\s+/)[0], B1 = BOT_NAME.split(/\s+/)[0];      // one word each, so they fit one note
+  // [the words, the tune: a note and its length in beats for each word]; one chord per bar of 4 beats
+  const SONGS = [
+    { title: 'Broom Ride', emoji: '🧹', bpm: 126, chords: 'C G Am F C G F C', lines: [
+      ['Up on my broom, I zoom through the sky,', 'E4/.5 G4/.5 A4/1 C5/2 B4/.5 D5/1 B4/.5 A4/.5 G4/1.5'],
+      ['Over the pixels, waving hi!', 'A4/1 C5/.5 E5/2.5 D5/1.5 C5/2.5'],
+      ['Loop-de-loop and round I go,', 'E5/1.5 D5/.5 C5/2 B4/1 D5/3'],
+      ['Thanks for watching my little show!', 'A4/.5 A4/.5 C5/1.5 D5/.5 E5/1 C5/4']] },
+    { title: 'Scroll On Down', emoji: '📜', bpm: 116, chords: 'G D Em C G D C G', lines: [
+      ['Scroll on down and take a look,', 'B4/.5 B4/.5 D5/1 B4/.5 A4/.5 G4/1 A4/4'],
+      [`${F1}'s work is an open book!`, 'B4/1.5 G4/.5 E4/.5 G4/.5 B4/1 C5/4'],
+      ['Skills and projects, side by side,', 'D5/1 B4/.5 D5/2.5 F#5/1 E5/1 D5/2'],
+      ["Hop on board, I'll be your guide!", 'E5/.5 E5/.5 E5/1 D5/.5 C5/.5 B4/1 G4/4']] },
+    { title: 'Kumusta Ka', emoji: '👋', bpm: 112, chords: 'F C Dm Bb F C Bb F', lines: [
+      ['Kumusta ka, kaibigan ko?', 'A4/1.5 C5/.5 F5/2 E5/4'],
+      [`Ako si ${B1}, gabay mo!`, 'D5/1 C5/.5 A4/2.5 Bb4/1.5 D5/2.5'],
+      ["Tara na't libutin natin", 'C5/1 A4/1 C5/2 G4/4'],
+      [`Ang portfolio ni ${F1}!`, 'F4/1 Bb4/2 D5/1 F5/4']] },
+    { title: 'Bug Blues', emoji: '🐛', bpm: 104, chords: 'Am Dm Am E Am Dm E Am', lines: [
+      ['I wrote some code, it ran just fine,', 'E4/.5 A4/.5 A4/.5 C5/1.5 B4/.5 A4/.5 C5/1 A4/3'],
+      ['Then came a bug on line ninety-nine…', 'E5/.5 E5/.5 D5/.5 C5/1.5 B4/.5 A4/.5 G#4/4'],
+      ['I fixed it once, I fixed it twice,', 'A4/.5 C5/.5 A4/.5 E5/1.5 D5/.5 C5/.5 A4/.5 D5/3.5'],
+      ["Now it compiles, oh, that's nice!", 'E5/1 D5/.5 B4/1.5 G#4/1 C5/1 A4/3']] }
+  ];
+  const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const acc = (s) => (s === '#' ? 1 : s === 'b' ? -1 : 0);
+  const midiOf = (n) => { const m = /^([A-G])([#b]?)(\d)$/.exec(n || ''); return m ? 12 * (+m[3] + 1) + PITCH[m[1]] + acc(m[2]) : 72; };
+  const mhz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  function chordOf(name) {                           // 'Am' → a bass note and three notes to strum
+    const m = /^([A-G])([#b]?)(m?)/.exec(name || 'C') || ['', 'C', '', ''];
+    const pc = (PITCH[m[1]] + acc(m[2]) + 12) % 12;
+    const bass = 48 + pc > 56 ? 36 + pc : 48 + pc;   // A2…G#3: low, but a phone speaker still plays it
+    const root = 55 + ((pc + 5) % 12);               // G3…F#4: the middle of the keyboard
+    return { bass, pad: [root, root + (m[3] ? 3 : 4), root + 7] };
+  }
+  function buildSong(def) {
+    const spb = 60 / def.bpm, words = [];
+    let beat = 4;                                    // a bar of music before he starts
+    def.lines.forEach(([text, tune], line) => {
+      const ns = tune.split(/\s+/).map((x) => x.split('/'));
+      text.split(/\s+/).filter(Boolean).forEach((w, k) => {
+        const n = ns[k] || ns[ns.length - 1], beats = ns[k] ? Number(n[1]) || 1 : 0.5;   // (a longer name: quick extra notes)
+        words.push({ at: beat * spb, dur: beats * spb, midi: midiOf(n[0]), line, first: k === 0 });
+        beat += beats;
+      });
+    });
+    const bars = Math.ceil(beat / 4) + 1;            // and a last chord to end on
+    return { spb, words, bars, chords: def.chords.split(' '), end: bars * 4 * spb + 0.2, lyrics: def.lines.map((l) => l[0]).join('\n') };
+  }
+
+  let actx = null, noiseBuf = null, audioRestTimer = 0, songTok = 0;
+  function audioUnlock() {                           // inside the visitor's click, tap or key press
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!actx) actx = new AC();
+      clearTimeout(audioRestTimer);
+      if (actx.state !== 'running' && actx.resume) actx.resume().catch(() => {});
+      const b = actx.createBuffer(1, 1, 22050), s = actx.createBufferSource();   // older iPhones: a silent blip unmutes it
+      s.buffer = b;
+      s.connect(actx.destination);
+      s.start(0);
+    } catch (e) { actx = null; }
+  }
+  // The sound engine sleeps a little after the song, so an idle page keeps no audio running
+  const audioRest = () => { clearTimeout(audioRestTimer); audioRestTimer = setTimeout(() => { if (!song && actx && actx.state === 'running') actx.suspend().catch(() => {}); }, 2500); };
+  function tone(s, at, f, dur, type, vol, dest, o = {}) {
+    const osc = actx.createOscillator(), g = actx.createGain(), a = o.attack || 0.012, rel = Math.min(o.release || 0.07, dur * 0.5);
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, at);
+    if (o.vibrato) {                                 // a little wobble on his longer notes
+      const lfo = actx.createOscillator(), depth = actx.createGain();
+      lfo.frequency.value = 5.5;
+      depth.gain.value = f * 0.007;
+      lfo.connect(depth);
+      depth.connect(osc.frequency);
+      lfo.start(at + Math.min(0.15, dur * 0.4));
+      lfo.stop(at + dur + 0.05);
+      s.nodes.push(lfo);
+    }
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + a);
+    g.gain.setValueAtTime(vol, Math.max(at + a, at + dur - rel));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(dest);
+    osc.start(at);
+    osc.stop(at + dur + 0.03);
+    s.nodes.push(osc);
+  }
+  function hat(s, at, dest) {                        // a soft tick of noise on the off-beats
+    if (!noiseBuf) {
+      noiseBuf = actx.createBuffer(1, Math.floor(actx.sampleRate * 0.05), actx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = actx.createBufferSource(), hp = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = noiseBuf;
+    hp.type = 'highpass';
+    hp.frequency.value = 7000;
+    g.gain.setValueAtTime(0.028, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.045);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(dest);
+    src.start(at);
+    src.stop(at + 0.05);
+    s.nodes.push(src);
+  }
+  // The whole song is scheduled at once on the audio clock: his voice (a soft square wave), an oom-pah bass,
+  // chord stabs on beats 2 and 4, and a tick on every off-beat
+  function playSong(s, t0) {
+    const sg = s.sg, spb = sg.spb;
+    s.master = actx.createGain();
+    s.master.gain.value = 0.42;
+    s.master.connect(actx.destination);
+    const voice = actx.createBiquadFilter();
+    voice.type = 'lowpass';
+    voice.frequency.value = 2300;
+    voice.connect(s.master);
+    sg.words.forEach((w) => tone(s, t0 + w.at, mhz(w.midi), Math.max(0.09, w.dur * 0.9), 'square', 0.075, voice, { vibrato: w.dur > 0.45 }));
+    for (let k = 0; k < sg.bars; k++) {
+      const last = k === sg.bars - 1, c = chordOf(last ? sg.chords[sg.chords.length - 1] : sg.chords[Math.max(0, k - 1) % sg.chords.length]);
+      const at = t0 + k * 4 * spb, fifth = c.bass + 7 > 57 ? c.bass - 5 : c.bass + 7;
+      if (last) {                                    // the big finish: one long chord
+        tone(s, at, mhz(c.bass), 3 * spb, 'triangle', 0.2, s.master, { release: 0.6 });
+        c.pad.forEach((m) => tone(s, at, mhz(m), 3.4 * spb, 'triangle', 0.05, s.master, { attack: 0.03, release: 1 }));
+        break;
+      }
+      tone(s, at, mhz(c.bass), 1.4 * spb, 'triangle', 0.2, s.master);
+      tone(s, at + 2 * spb, mhz(fifth), 0.9 * spb, 'triangle', 0.15, s.master);
+      [1, 3].forEach((b) => c.pad.forEach((m) => tone(s, at + b * spb, mhz(m), 0.45 * spb, 'triangle', 0.04, s.master)));
+      [0.5, 1.5, 2.5, 3.5].forEach((b) => hat(s, at + b * spb, s.master));
+    }
+  }
+  const SING_FEEL = ['happiness', 'delight', 'excitement', 'affection'];
+  const SING_POSE = ['', 'wave', 'cheer', 'hug'];
+  const SING_HUE = ['sun', 'pink', 'sky', 'lime'];
+  const songClock = (s) => (s.audio ? actx.currentTime - s.t0 : (performance.now() - s.p0) / 1000);
+  async function sing(k) {
+    const tok = ++songTok;
+    stopSong();
+    if (touring) endTour(true);                      // asked for a song mid-tour: the song wins
+    if (isOpen()) {                                  // he comes out of the chat to sing
+      await wait(sheet() ? 700 : 450);
+      if (tok !== songTok) return;
+      if (isOpen()) close(false);
+    }
+    if (asleep) wake(true);
+    if (mode === 'play' || mode === 'peek' || mode === 'perched') { clearPerch(); goHome(); }
+    for (let i = 0; i < 30 && (anim || mode === 'docked'); i++) {      // until he's back in his corner
+      await wait(60);
+      if (tok !== songTok) return;
+    }
+    if (tok !== songTok || mode === 'drag' || mode === 'fling') return;
+    songAt = (k >= 0 ? k : 0) % SONGS.length;        // ("another song" goes on from this one)
+    const def = SONGS[songAt], sg = buildSong(def);
+    const s = { tok, sg, def, i: 0, bar: -1, raf: 0, cur: null, nodes: [], audio: false };
+    song = s;                                        // (first: his bubble leaves a song's words to singFrame)
+    stageShow({ mode: 'sing', step: `🎤 ${BOT_NAME} sings`, title: `${def.emoji} ${def.title}`, text: sg.lyrics, instant: reduceMotion,
+      chips: [{ label: '🎵 Another song', reply: () => hSing(), sing: true }, sayChip('💃 Dance!', 'Dance'), sayChip('😄 Tell me a joke', 'Tell me a joke')] });
+    root.classList.add('singing');
+    clearTimeout(audioRestTimer);
+    await wait(380);                                 // his bubble pops out first
+    if (song !== s) return;
+    s.audio = !!actx && actx.state === 'running';    // no sound allowed (yet): he sings silently
+    if (s.audio) {
+      s.t0 = actx.currentTime + 0.08;
+      try { playSong(s, s.t0); } catch (err) { console.error('[chatbot]', err); s.audio = false; }
+    }
+    if (!s.audio) s.p0 = performance.now();
+    singFrame();
+  }
+  function singFrame() {
+    const s = song;
+    if (!s) return;
+    s.raf = 0;
+    const t = songClock(s), W = s.sg.words;
+    while (s.i < W.length && t >= W[s.i].at) {      // the words he's got to: each lights up as he sings it
+      const w = W[s.i], el = typeQ[s.i];
+      if (s.cur) s.cur.classList.remove('now');
+      if (el && el !== ASK) {
+        el.classList.add('on', 'now');
+        s.cur = el;
+        const b = stageBody.getBoundingClientRect(), r = el.getBoundingClientRect();   // keep the line he's on in view
+        if (r.bottom > b.bottom - 4) stageBody.scrollTop += r.bottom - b.bottom + 8;
+      }
+      flap(w.dur * 1000);
+      if (w.first) {                                 // a new line: a new feeling, pose and colour
+        const ms = (((W.find((x) => x.line === w.line + 1) || { at: s.sg.end }).at) - w.at) * 1000;
+        emote(SING_FEEL[w.line % 4], ms + 400);
+        setPose(SING_POSE[w.line % 4], ms);
+        holdHue(SING_HUE[w.line % 4], 60000);
+      }
+      typeI = ++s.i;
+    }
+    const bar = Math.floor(t / (4 * s.sg.spb));
+    if (bar !== s.bar && bar >= 0 && bar < s.sg.bars - 1) {   // every bar: a sway to the beat and a note in the air
+      s.bar = bar;
+      const d = bar % 2 ? 7 : -7;
+      moveFx([{ transform: 'none' }, { transform: `rotate(${d}deg) translateY(-3px)` }, { transform: 'none' }],
+        { duration: 4 * s.sg.spb * 1000, easing: 'ease-in-out' });
+      puff(['🎵', '🎶', '♪'], 2);
+    }
+    if (t >= s.sg.end) { singDone(s); return; }
+    s.raf = requestAnimationFrame(singFrame);
+  }
+  function singDone(s) {                             // the end: a bow, applause, and what next
+    if (song !== s) return;
+    song = null;
+    root.classList.remove('singing');
+    if (s.cur) s.cur.classList.remove('now');
+    typeQ.forEach((w) => { if (w !== ASK) w.classList.add('on'); });
+    typeI = typeQ.length;
+    setPose('');
+    setMood('gratitude', 3500);
+    moveFx(MOTIONS.bow[0], { duration: MOTIONS.bow[1], easing: 'ease-in-out' });
+    puff(['👏', '💚', '✨'], 4);
+    shout(pick(['Thank you, thank you! 🙇', 'Encore? 🎤', "You've been a great audience! 💚"]), 1800);
+    stageStep.textContent = '🎤 Thank you!';
+    sayAuto = true;                                  // the bubble goes by itself once you've had a look
+    typeEnd();
+    setTimeout(() => { if (!song) releaseHue(); }, 1500);
+    audioRest();
+  }
+  function stopSong() {
+    const s = song;
+    if (!s) return;
+    song = null;
+    cancelAnimationFrame(s.raf);
+    root.classList.remove('singing');
+    if (s.cur) s.cur.classList.remove('now');
+    if (s.master && actx) {                          // a quick fade, then everything still to come is called off
+      const now = actx.currentTime;
+      try {
+        s.master.gain.cancelScheduledValues(now);
+        s.master.gain.setValueAtTime(s.master.gain.value, now);
+        s.master.gain.linearRampToValueAtTime(0.0001, now + 0.12);
+      } catch (e) { /* already gone */ }
+      s.nodes.forEach((n) => { try { n.stop(now + 0.15); } catch (e) { /* already stopped */ } });
+      setTimeout(() => { try { s.master.disconnect(); } catch (e) { /* already gone */ } }, 400);
+    }
+    setPose('');
+    releaseHue();
+    audioRest();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && song) stageHide(); });
 
   /* ---------- He pops in once the intro loader is gone ---------- */
   function whenLoaded(cb) {
@@ -2319,6 +4551,7 @@
   whenLoaded(() => {
     setTimeout(() => { root.classList.add('ready'); appear(); }, reduceMotion ? 0 : 600);
     scheduleRoam();
+    scheduleAntic(true);                             // his first broom trick, a little while in
     if (remembered()) { root.classList.add('seen'); return; }
     setTimeout(() => { welcomeDue = true; welcomeBubble(); }, 4000);
   });
@@ -2327,11 +4560,24 @@
   window.PortfolioBot = {
     open,
     close: () => close(),
-    ask: (text) => think(text),                   // what the bot would answer (no page actions)
+    ask: (text) => think(text),                   // what the built-in brain would answer (no page actions)
     say: (text) => { open(); return converse(text); },
-    tour: (at) => startTour(at),
-    mood: (m) => setMood(m, 6000),                // e.g. PortfolioBot.mood('love')
+    tour: (at) => startTour(at),                  // from the start, a stop number or a section, e.g. 'skills'
+    narrate: (id) => sayAbout(id || current),     // explain a section now, e.g. PortfolioBot.narrate('skills')
+    quiet: (on) => setQuiet(on !== false),        // no explaining as you scroll (false: back on)
+    visit: () => Object.assign({ part: dayPart().key }, VISIT),   // { back, n, away (ms), part of the day }
+    mood: (m) => setMood(m, 6000),                // a face or an emotion, e.g. PortfolioBot.mood('nostalgia')
     act: (act, extra) => ezDo(EZ(act, extra)),    // e.g. PortfolioBot.act('dance')
-    moods: MOODS.slice()
+    trick: (name) => playAntic(name),             // a broom trick, e.g. PortfolioBot.trick('loop'); resolves true if he finished it
+    tricks: ANTIC_NAMES.slice(),                  // loop, zoom, sweep, heart, spin, peekaboo, firefly, surf, sneeze, hello
+    flyAround: (on) => setFlyAround(on !== false),   // tricks by himself now and then, and riding along as you scroll (false: he stays put)
+    riding: () => !!ride,                         // is he riding along with the scroll right now?
+    sing: (i) => { audioUnlock(); return sing(i >= 0 ? i : 0); },   // a song by number, e.g. PortfolioBot.sing(2) (sound needs a click first)
+    singing: () => (song ? { title: song.def.title, word: song.i, of: song.sg.words.length, sound: song.audio } : null),
+    songs: SONGS.map((s) => s.title),
+    color: (hue) => (hue ? holdHue(hue) : releaseHue()),   // e.g. PortfolioBot.color('blue'); no name: his mood's colour
+    moods: MOODS.slice(),                         // his 52 faces
+    emotions: Object.keys(EMOTIONS),              // the 130+ emotions they express
+    ai: () => ({ on: AI_ON, ready: aiReady() })   // is the AI brain set up / answering?
   };
 })();

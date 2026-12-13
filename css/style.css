@@ -135,6 +135,13 @@ main { overflow-x: clip; }
   content: ''; position: absolute; left: 50%; bottom: 2px; width: 4px; height: 4px;
   margin-left: -2px; border-radius: 50%; background: var(--a1);
 }
+/* Résumé: an outlined pill that stands apart from the section links */
+.nav-links a.nav-cv {
+  display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; padding: 7px 13px;
+  color: var(--a1); border: 1px solid rgba(110, 231, 183, .45);
+  transition: color .3s, background .3s, border-color .3s;
+}
+.nav-links a.nav-cv:hover { color: #06130e; background: var(--grad); border-color: transparent; }
 .nav-toggle { display: none; width: 40px; height: 40px; position: relative; }
 .nav-toggle span { position: absolute; left: 8px; right: 8px; height: 2px; background: var(--text); transition: transform .35s var(--ease); }
 .nav-toggle span:first-child { top: 15px; }
@@ -164,6 +171,11 @@ main { overflow-x: clip; }
 .btn-primary:hover::before { opacity: 1; }
 .btn-ghost { border: 1px solid var(--border); background: rgba(255, 255, 255, 0.03); }
 .btn-ghost:hover { border-color: var(--a1); color: var(--a1); }
+/* The résumé buttons (hero and menu): hidden until there is a résumé (app.js → initResume) */
+.btn[hidden] { display: none; }
+.cv-ico { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn-cv { gap: 8px; }
+.btn-cv .cv-ico { margin-left: -4px; }
 
 .round-btn {
   width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--border);
@@ -275,26 +287,52 @@ main { overflow-x: clip; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 .sphere-item {
-  position: absolute; left: 50%; top: 50%; white-space: nowrap;
+  position: absolute; left: 50%; top: 50%;
+  width: max-content; max-width: 12.5em; text-align: center; line-height: 1.2; text-wrap: balance;   /* long names: two lines */
   padding: 6px 14px; border-radius: 999px; font-family: var(--font-head); font-weight: 500; font-size: 0.95rem;
   background: rgba(8, 20, 15, .75); border: 1px solid var(--border);
   will-change: transform, opacity; transition: color .2s, border-color .2s, background .2s;
 }
 .sphere-item:hover { color: var(--bg); background: var(--a1); border-color: var(--a1); }
 .sphere-item.is-focus { color: var(--bg); background: var(--a1); border-color: var(--a1); box-shadow: 0 0 34px rgba(110, 231, 183, .65); }
+.sphere-item .nw { white-space: nowrap; }
 .hint { color: var(--muted); font-size: 0.75rem; letter-spacing: 0.15em; }
 .skill-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.skill-group.wide { grid-column: 1 / -1; }   /* an odd one out spans the row (set in app.js) */
 .skill-group { padding: 22px; }
 .skill-group h3 { font-family: var(--font-head); font-size: 1.05rem; margin-bottom: 14px; color: var(--a1); }
-.skill-row { margin-bottom: 12px; }
-.skill-meta { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 6px; }
-.skill-meta .mono { color: var(--muted); font-size: 0.75rem; }
-.skill-bar { height: 5px; border-radius: 5px; background: rgba(255, 255, 255, .06); overflow: hidden; }
-.skill-bar span {
-  display: block; height: 100%; width: var(--w); border-radius: inherit; background: var(--grad);
-  transform: scaleX(0); transform-origin: 0 50%; transition: transform 1.4s var(--ease) .3s;
+/* Icon tiles: no levels shown. Core skills (85+ in profile.js) glow and carry a ★ */
+.skill-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
+.skill-row {
+  --td: calc(var(--d, 0s) + .3s + var(--i, 0) * 70ms);          /* the tiles arrive one after another */
+  display: flex; align-items: center; gap: 12px; min-width: 0;
+  padding: 8px 12px 8px 8px; border-radius: 12px; font-size: .9rem; line-height: 1.3;
+  background-color: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .06);
+  opacity: 0; translate: 0 10px;
+  transition: opacity .7s var(--ease) var(--td), translate .7s var(--ease) var(--td),
+    transform .35s var(--ease), border-color .3s, background-color .3s, box-shadow .3s;
 }
-.skill-group.in .skill-bar span { transform: scaleX(1); }
+.skill-group.in .skill-row { opacity: 1; translate: 0 0; }
+@media (hover: hover) {
+  .skill-row:hover { transform: translateY(-2px); border-color: rgba(110, 231, 183, .32); background-color: rgba(110, 231, 183, .05); }
+}
+.skill-ico {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: var(--a1);
+  background: linear-gradient(145deg, rgba(110, 231, 183, .16), rgba(45, 212, 191, .05));
+  border: 1px solid rgba(110, 231, 183, .16);
+}
+.skill-ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.skill-name { flex: 1; min-width: 0; }
+.skill-star { flex: none; color: var(--a3); font-size: .9rem; line-height: 1; text-shadow: 0 0 10px rgba(190, 242, 100, .7); }
+.skill-row.is-core {
+  border-color: rgba(110, 231, 183, .3);
+  background-image: linear-gradient(120deg, rgba(110, 231, 183, .11), rgba(45, 212, 191, .02) 70%);
+  box-shadow: 0 0 26px -10px rgba(110, 231, 183, .6);
+}
+.skill-row.is-core .skill-ico { color: var(--bg); background: var(--grad); border-color: transparent; box-shadow: 0 0 16px -2px rgba(110, 231, 183, .55); }
+.skill-legend { grid-column: 1 / -1; justify-self: end; color: var(--muted); font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; }
+.skill-legend .skill-star { font-size: .8rem; margin-right: 4px; }
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }   /* for screen readers only */
 
 /* ---------- Projects ---------- */
 .projects-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 22px; perspective: 1200px; }
@@ -430,6 +468,7 @@ main { overflow-x: clip; }
 .lb-close:hover { color: var(--a3); transform: rotate(90deg); }
 .lb-nav { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--border); font-size: 1.2rem; transition: border-color .3s, color .3s; }
 .lb-nav:hover { border-color: var(--a1); color: var(--a1); }
+.lightbox.single .lb-nav { visibility: hidden; }     /* just one thing to show (the résumé) */
 
 /* ---------- Contact ---------- */
 .contact { min-height: 80vh; }
@@ -487,6 +526,12 @@ main { overflow-x: clip; }
   .about-grid, .skills-grid { grid-template-columns: 1fr; gap: 56px; }
   .skill-groups { grid-template-columns: 1fr 1fr; }
 }
+/* Tablets just above the phone menu: the links (and the Résumé pill) sit a little closer so they clear the logo */
+@media (min-width: 769px) and (max-width: 900px) {
+  .nav-links { gap: 2px; }
+  .nav-links a { padding: 8px 11px; }
+  .nav-links a.nav-cv { padding: 7px 11px; }
+}
 @media (max-width: 768px) {
   .nav-toggle { display: block; z-index: 2; }
   .nav-links {
@@ -496,6 +541,7 @@ main { overflow-x: clip; }
   }
   .nav-links.open { clip-path: circle(150% at calc(100% - 40px) 40px); }
   .nav-links a { font-size: 1.6rem; font-family: var(--font-head); }
+  .nav-links a.nav-cv { margin: 12px 0 0; padding: 10px 26px; }
   .section { padding: 110px 6vw 70px; min-height: auto; }
   .skill-groups { grid-template-columns: 1fr; }
   .timeline-line { left: 8px; }
@@ -521,6 +567,8 @@ main { overflow-x: clip; }
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; }
   html { scroll-behavior: auto; }
   .reveal { translate: none !important; }
+  .skill-row { translate: none !important; }
+  .skill-row:hover { transform: none !important; }
 }
 
 /* =====================================================================

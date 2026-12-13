@@ -9,3 +9,6 @@ Desktop.ini
 deploy.ps1
 serve.ps1
 assets/*/PUT-*-HERE.txt
+
+# the optional AI helper (a Cloudflare Worker, set up separately; not part of the website)
+ai-proxy/

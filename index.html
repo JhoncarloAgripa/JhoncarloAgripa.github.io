@@ -85,6 +85,9 @@
         <li><a href="#journey" data-nav="journey">Journey</a></li>
         <li><a href="#credentials" data-nav="credentials">Credentials</a></li>
         <li><a href="#contact" data-nav="contact">Contact</a></li>
+        <!-- ★ RÉSUMÉ (menu): appears by itself once a file is in assets/resume/ -->
+        <li class="nav-cv-item" hidden><a href="#" class="nav-cv" data-resume>
+          <svg class="cv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>Résumé</span></a></li>
       </ul>
     </nav>
     <button class="nav-toggle" id="nav-toggle" aria-label="Open menu" aria-expanded="false">
@@ -108,6 +111,9 @@
         <div class="hero-cta reveal" style="--d:.5s">
           <a href="#projects" class="btn btn-primary magnetic"><span>View my work</span></a>
           <a href="#contact" class="btn btn-ghost magnetic"><span>Get in touch</span></a>
+          <!-- ★ RÉSUMÉ BUTTON: appears by itself once a file is in assets/resume/ (see config/profile.js → resume) -->
+          <a href="#" class="btn btn-ghost btn-cv magnetic" data-resume hidden>
+            <svg class="cv-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg><span>Résumé</span></a>
         </div>
       </div>
       <a href="#about" class="scroll-hint" aria-label="Scroll down">

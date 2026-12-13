@@ -3,6 +3,7 @@
    ---------------------------------------------------------------------
    Edit the text below, save, and refresh the browser.
    - Profile picture  -> put it in  assets/profile/
+   - Resume (PDF)     -> put it in  assets/resume/
    - Certificates     -> put them in assets/certificates/
    - Diplomas         -> put them in assets/diplomas/
    Then double-click  update-gallery.bat  so the site finds the files.
@@ -26,16 +27,14 @@ window.PORTFOLIO_CONFIG = {
   tagline: "I turn ideas into interactive, thoughtful digital experiences — blending clean code with creative design.",
 
   about: [
-    "Hi! I'm a passionate developer who loves building things for the web. I enjoy crafting interfaces that feel alive — where design, motion and code meet.",
-    "I'm always learning new technologies, collecting certifications, and taking on projects that push me outside my comfort zone."
+    "I am a motivated and detail-oriented individual with a passion for web development and technology. I enjoy creating user-friendly websites, learning new skills, and improving my work.",
+    "I am also capable of handling administrative tasks such as data entry, document management, basic troubleshooting, and general office support. I am always willing to learn, adapt, and take on new challenges."
   ],
 
-  // Animated counters. value = number, suffix = text after the number
-  stats: [
-    { value: 10, suffix: "+", label: "Projects built" },
-    { value: 5,  suffix: "+", label: "Certificates" },
-    { value: 3,  suffix: "",  label: "Years learning" }
-  ],
+  // Animated counters in the About section. Empty = no boxes. To show some, add lines like:
+  //   { value: 10, suffix: "+", label: "Projects built" },
+  // (value = number, suffix = text after the number)
+  stats: [],
 
   // Shown in the About section (leave a value "" to hide that row)
   info: {
@@ -47,52 +46,40 @@ window.PORTFOLIO_CONFIG = {
     "Focus": "Web & Software Development"
   },
 
-  // Skills: shown on the 3D globe AND in grouped bars. level = 0–100
+  // Skills: shown on the 3D globe AND as icon tiles in grouped boxes (each gets a fitting icon by its name).
+  // level (0–100) is never shown as a number: 85 or more makes it a core skill (its tile glows and gets
+  // a ★), and Ezeekiel names the highest ones when asked for the strongest skills.
   skills: [
-    { name: "HTML",        level: 90, group: "Frontend" },
-    { name: "CSS",         level: 85, group: "Frontend" },
-    { name: "JavaScript",  level: 80, group: "Frontend" },
-    { name: "React",       level: 65, group: "Frontend" },
-    { name: "Three.js",    level: 55, group: "Frontend" },
-    { name: "Python",      level: 75, group: "Backend" },
-    { name: "Java",        level: 70, group: "Backend" },
-    { name: "PHP",         level: 60, group: "Backend" },
-    { name: "MySQL",       level: 70, group: "Backend" },
-    { name: "Git",         level: 75, group: "Tools" },
-    { name: "Figma",       level: 65, group: "Tools" },
-    { name: "VS Code",     level: 90, group: "Tools" },
-    { name: "Linux",       level: 55, group: "Tools" },
-    { name: "Algorithms",  level: 70, group: "Concepts" },
-    { name: "OOP",         level: 75, group: "Concepts" },
-    { name: "UI/UX",       level: 70, group: "Concepts" }
+    { name: "AI-Assisted Development",          level: 90, group: "AI" },
+    { name: "Prompt Engineering",               level: 85, group: "AI" },
+    { name: "AI Integration & Automation",      level: 75, group: "AI" },
+    { name: "Web Development",                  level: 85, group: "Development" },
+    { name: "Backend & API Integration",        level: 70, group: "Development" },
+    { name: "AI-Assisted Full-Stack Developer", level: 80, group: "Development" },
+    { name: "Basic Editing",                    level: 65, group: "Tools & Support" },
+    { name: "Basic Troubleshooting",            level: 70, group: "Tools & Support" },
+    { name: "Canva",                            level: 65, group: "Tools & Support" },
+    { name: "Data Entry",                       level: 80, group: "Office & Admin" },
+    { name: "Administrative Tasks",             level: 75, group: "Office & Admin" },
+    { name: "Microsoft Office",                 level: 80, group: "Office & Admin" }
   ],
 
-  // Projects. image is optional (e.g. "assets/projects/my-app.png"), link is optional
+  // Projects. image is optional (e.g. "assets/projects/my-app.png"), link is optional.
+  // A project with no title and no description shows only its number (a slot for later).
+  // For now every card shows just its number. To fill one in, give it a title, description,
+  // tags and link, e.g. (the text that was here before):
+  //   { title: "3D Portfolio",
+  //     description: "This website — an interactive 3D portfolio with a shader-driven network globe, particle physics and a Fibonacci-sphere skills globe.",
+  //     tags: ["Three.js", "GLSL", "JavaScript"], link: "#home" },
+  //   { title: "Project Two", description: "Describe what you built, the problem it solves and what you learned along the way.",
+  //     tags: ["Python", "MySQL"], link: "" },
+  //   { title: "Project Three", description: "A short, punchy summary. Mention your role and the impact of the project.",
+  //     tags: ["React", "API"], link: "" },
   projects: [
-    {
-      title: "3D Portfolio",
-      description: "This website — an interactive 3D portfolio with a shader-driven network globe, particle physics and a Fibonacci-sphere skills globe.",
-      tags: ["Three.js", "GLSL", "JavaScript"],
-      link: "#home"
-    },
-    {
-      title: "Project Two",
-      description: "Describe what you built, the problem it solves and what you learned along the way.",
-      tags: ["Python", "MySQL"],
-      link: ""
-    },
-    {
-      title: "Project Three",
-      description: "A short, punchy summary. Mention your role and the impact of the project.",
-      tags: ["React", "API"],
-      link: ""
-    },
-    {
-      title: "Project Four",
-      description: "Add as many projects as you like — the grid adapts automatically.",
-      tags: ["Java", "OOP"],
-      link: ""
-    }
+    { title: "", description: "", tags: [], link: "" },
+    { title: "", description: "", tags: [], link: "" },
+    { title: "", description: "", tags: [], link: "" },
+    { title: "", description: "", tags: [], link: "" }
   ],
 
   // Timeline: education & experience (newest first)
@@ -127,6 +114,11 @@ window.PORTFOLIO_CONFIG = {
     "01_senior-high-school-diploma.jpg": { title: "Senior High School Diploma (Academic Track, HUMSS)", issuer: "Mabini Colleges, Inc.", date: "June 2023" },
   },
 
+  // Résumé: put the file in assets/resume/ (a PDF works best) and double-click update-gallery.bat.
+  // A "Résumé" button then appears in the hero and the menu, and Ezeekiel opens it when asked.
+  // Prefer a link instead (e.g. Google Drive)? Paste it here; it's used instead of the file.
+  resume: "",
+
   contact: {
     lead: "Have a project, an opportunity, or just want to say hi? My inbox is always open.",
     email: "Jhoncarloastilleroagripa028@gmail.com",
@@ -152,14 +144,28 @@ window.PORTFOLIO_CONFIG = {
 
   /* ==================================================================
      CHATBOT — Ezeekiel, the little round guide in the bottom-right corner
-     He runs in the visitor's browser and only answers from the content
-     in this file (nothing is sent to any server). Visitors can chat with
-     him, drag him around, and he tells jokes, fun facts and plays games.
+     Visitors ask him about anything on the page and he flies there,
+     explains it and asks a follow-up question; "give me the tour" makes
+     him explain the whole portfolio by himself. He rides along on his
+     broom while visitors scroll, explains each part they jump to,
+     tells jokes, plays games, sings little songs, shows over a hundred
+     emotions (his colour changes with his mood) and does broom tricks.
+     His built-in brain answers from the content in this file, right in
+     the visitor's browser. To make ChatGPT his brain for typed questions,
+     set ai.endpoint below (setup steps: ai-proxy/worker.js).
      ================================================================== */
   chatbot: {
     enabled: true,          // false = hide the chatbot
     name: "Ezeekiel",       // the bot's name
-    resume: "",             // optional, e.g. "assets/resume.pdf" (adds a "download résumé" answer)
+    flyAround: true,        // he rides his broom: tricks now and then, and along with the page as visitors scroll (false = only when asked)
+
+    // ChatGPT brain (optional). Paste the address of your Cloudflare Worker here, e.g.
+    // "https://ezeekiel-brain.yourname.workers.dev". Empty = built-in brain only.
+    // When set, typed questions — plus the public content of this file, so he can answer
+    // about you — go to OpenAI through the Worker. Your OpenAI key stays in the Worker.
+    ai: {
+      endpoint: ""
+    },
 
     // Your own answers. "ask" = words or phrases that trigger it, "answer" = what the bot replies.
     // You can use **bold** and [link text](https://...) in answers.

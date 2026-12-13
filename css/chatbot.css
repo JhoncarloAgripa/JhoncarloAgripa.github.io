@@ -8,10 +8,19 @@
    the rest of the site it also avoids backdrop-filter: blurring the live 3D
    scene behind a panel costs a lot on every frame.
    ===================================================================== */
+/* His colours follow his mood (JS sets them on .ez-btn). Registered as colours so one fades into the next. */
+@property --ez-c1 { syntax: '<color>'; inherits: true; initial-value: #e6fdf1; }
+@property --ez-c2 { syntax: '<color>'; inherits: true; initial-value: #7ee8bf; }
+@property --ez-c3 { syntax: '<color>'; inherits: true; initial-value: #14b8a6; }
+@property --ez-c4 { syntax: '<color>'; inherits: true; initial-value: #0f766e; }
+@property --ez-glow { syntax: '<color>'; inherits: true; initial-value: rgba(45, 212, 191, .85); }
+@property --ez-acc { syntax: '<color>'; inherits: true; initial-value: #fb7185; }
+
 .chat {
   --chat-r: max(24px, calc(env(safe-area-inset-right) + 12px));
   --chat-b: max(24px, calc(env(safe-area-inset-bottom) + 12px));
   --ez-size: 60px;
+  --ez-below: calc(var(--ez-size) * .42);     /* his body and broom hang below his head */
   --chat-surface: linear-gradient(165deg, rgb(19, 47, 36), rgb(6, 15, 11) 58%);   /* opaque: text stays crisp over the 3D scene */
   --chat-line: rgba(110, 231, 183, .2);
 }
@@ -23,9 +32,10 @@
 .ez-defs { position: absolute; width: 0; height: 0; overflow: hidden; }   /* the shared gradient (display:none would drop it) */
 
 /* ---------- Ezeekiel ---------- */
-/* .ez-home marks his corner; .ez sits there too and JS moves it with a transform */
+/* .ez-home marks his corner; .ez sits there too and JS moves it with a transform. The box is his head:
+   his body hangs below it, and his broom's bristles stick out past its right edge when he faces the page */
 .ez-home, .ez {
-  position: fixed; right: var(--chat-r); bottom: var(--chat-b);
+  position: fixed; right: calc(var(--chat-r) + var(--ez-size) * .1); bottom: calc(var(--chat-b) + var(--ez-below));
   width: var(--ez-size); height: var(--ez-size);
 }
 .ez-home { visibility: hidden; pointer-events: none; }
@@ -41,16 +51,18 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   position: absolute; inset: 0; display: block; padding: 0; border: 0; border-radius: 50%;
   background: none; color: inherit; cursor: grab;
   touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+  transition: --ez-c1 .9s var(--ease), --ez-c2 .9s var(--ease), --ez-c3 .9s var(--ease), --ez-c4 .9s var(--ease),
+    --ez-glow .9s var(--ease), --ez-acc .9s var(--ease);
 }
 .chat[data-ez="drag"] .ez-btn { cursor: grabbing; }
 .chat[data-ez="docked"] .ez-btn { cursor: pointer; }
-/* soft ground shadow (gone while he sits in a card or hides) */
+/* soft ground shadow under his shoes (gone while he sits in a card, hides, or is up in the air) */
 .ez-btn::before {
-  content: ''; position: absolute; left: 16%; right: 16%; bottom: -11px; height: 8px; border-radius: 50%;
+  content: ''; position: absolute; left: 16%; right: 16%; bottom: calc(-1 * var(--ez-below) - 7px); height: 8px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 0, 0, .5), transparent); pointer-events: none;
   transition: opacity .3s;
 }
-.chat:is([data-ez="docked"], [data-ez="peek"], [data-ez="drag"], [data-ez="fling"]) .ez-btn::before { opacity: 0; }
+.chat:is([data-ez="docked"], [data-ez="peek"], [data-ez="drag"], [data-ez="fling"], [data-ez="play"]) .ez-btn::before { opacity: 0; }
 .ez-bob, .ez-squash { display: block; width: 100%; height: 100%; }
 /* He floats while the visitor is around and rests when they aren't: any running animation
    costs style work on every frame, so JS sets .alive on activity and drops it after a few seconds */
@@ -59,7 +71,7 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez.sleeping .ez-bob { animation-duration: 6s; }
 .ez-squash {
   border-radius: 50%;
-  box-shadow: 0 12px 34px -12px rgba(45, 212, 191, .85), 0 0 0 1px rgba(255, 255, 255, .12);
+  box-shadow: 0 12px 34px -12px var(--ez-glow), 0 0 0 1px rgba(255, 255, 255, .12);
   transition: scale .3s var(--ease), rotate .6s var(--ease);
 }
 .ez.sleeping .ez-squash { rotate: -10deg; }
@@ -87,8 +99,102 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez-star { fill: #fde047; stroke: #06261b; stroke-width: 1.3; stroke-linejoin: round; }
 .ez-tongue { fill: #fb7185; }
 .ez-tear { fill: #7dd3fc; }
+.ez-white { fill: #fff; stroke: #06261b; stroke-width: 1.6; }          /* wide-open eyes: shocked, scared */
+.ez-teeth { fill: #fff; stroke: #06261b; stroke-width: 2; }
+.ez-sweat { fill: #7dd3fc; stroke: #0e7490; stroke-width: .8; }
+.ez-sparkle { fill: #fef9c3; stroke: #ca8a04; stroke-width: .9; stroke-linejoin: round; }
+.ez-glass { fill: rgba(255, 255, 255, .28); stroke: #06261b; stroke-width: 1.8; }   /* the monocle */
+.ez-cheek.big { opacity: .62; }
+.ez-line.blush { stroke: #e11d48; stroke-width: 1.5; opacity: .75; }
+.ez-line.gloom { stroke: #4338ca; stroke-width: 1.6; opacity: .6; }
+.ez-line.vein { stroke: #dc2626; stroke-width: 2.2; }
+.ez-tint { pointer-events: none; }                 /* red when angry, blue when scared, green when grossed out, pink when shy */
 .ez-eyes { transform-box: fill-box; transform-origin: center; transition: transform .07s; }
 .ez.blink .ez-main .ez-eyes { transform: scaleY(.1); }
+.ez-mouth { transform-box: view-box; transform-origin: 32px 44px; }   /* squashed for each word he says (JS) */
+
+/* ---------- The big Ezeekiel's body: robe, scarf, arms, legs and his broom (js/chatbot.js RIG_*) ----------
+   Coordinates are in his 64-unit drawing (px = units). It's drawn facing right; .to-left mirrors it. */
+.ez-main .ez-body { fill: url(#ez-grad-main); }            /* his own gradient, in his mood's colours */
+.ez-main .ez-s1 { stop-color: var(--ez-c1); }
+.ez-main .ez-s2 { stop-color: var(--ez-c2); }
+.ez-main .ez-s3 { stop-color: var(--ez-c3); }
+.ez-main .ez-s4 { stop-color: var(--ez-c4); }
+.ez-rig {
+  pointer-events: none;                                    /* only his head is the button */
+  transform-box: view-box; transform-origin: 32px 0;
+  transition: transform .28s var(--ease), opacity .25s;
+}
+.ez.to-left .ez-rig { transform: scaleX(-1); }
+.chat[data-ez="docked"] .ez-rig { opacity: 0; }            /* in the chat header he's just a face */
+.ez-robe { fill: url(#ez-robe); stroke: var(--ez-c2); stroke-width: .9; stroke-opacity: .55; }
+.ez-limb { fill: none; stroke: var(--ez-c3); stroke-width: 3.5; stroke-linecap: round; }
+.ez-limb.leg { stroke: var(--ez-c4); stroke-width: 3.3; }
+.ez-hand { fill: var(--ez-c1); stroke: var(--ez-c4); stroke-width: .9; }
+.ez-shoe { fill: var(--ez-acc); stroke: rgba(6, 38, 27, .55); stroke-width: .8; }
+.ez-scarf { fill: var(--ez-acc); stroke: rgba(6, 38, 27, .35); stroke-width: .7; }
+.ez-stick { fill: none; stroke: #9a6233; stroke-width: 3.2; stroke-linecap: round; }
+.ez-stick-hi { fill: none; stroke: #e0a96d; stroke-width: 1; stroke-linecap: round; opacity: .75; }
+.ez-straw { fill: #f6c453; stroke: #b7791f; stroke-width: .8; stroke-linejoin: round; }
+.ez-straw-line { fill: none; stroke: #c98b2b; stroke-width: .7; stroke-linecap: round; }
+.ez-band { fill: #7c2d12; }
+.ez-leg, .ez-scarf-tail, .ez-broom { transform-box: view-box; }
+.ez-leg.l { transform-origin: 26.5px 76px; }
+.ez-leg.r { transform-origin: 37.5px 76px; }
+.ez-scarf-tail { transform-origin: 22px 61px; }
+.ez-broom { transform-origin: 49px 74.5px; }                 /* his front hand */
+/* in the air his legs kick and his scarf flutters (only while he flies: nothing runs at rest) */
+:is(.ez.flying, .chat[data-ez="play"] .ez, .chat[data-ez="drag"] .ez, .chat[data-ez="fling"] .ez) .ez-leg { animation: ez-kick .46s ease-in-out infinite alternate; }
+:is(.ez.flying, .chat[data-ez="play"] .ez, .chat[data-ez="drag"] .ez, .chat[data-ez="fling"] .ez) .ez-leg.r { animation-delay: -.23s; }
+:is(.ez.flying, .chat[data-ez="play"] .ez) .ez-scarf-tail { animation: ez-flutter .28s ease-in-out infinite alternate; }
+.ez.sweeping .ez-broom { animation: ez-sweep .42s ease-in-out infinite alternate; }
+
+/* arms: each one turns at its shoulder (+ swings it toward his back). The pose follows his mood (JS: data-pose);
+   "ride" = both hands on the broomstick */
+.ez-arm { transform-box: view-box; transition: transform .38s var(--ease); }
+.ez-arm.l { transform-origin: 22px 63px; transform: rotate(-36deg); }
+.ez-arm.r { transform-origin: 42px 63px; transform: rotate(-34deg); }
+/* (his arms are short next to his big head: raised hands go up and out beside it, not over his face) */
+.ez[data-pose="cheer"] .ez-arm.l { transform: rotate(122deg); animation: ez-cheer-l .45s ease-in-out .3s 3; }
+.ez[data-pose="cheer"] .ez-arm.r { transform: rotate(-122deg); animation: ez-cheer-r .45s ease-in-out .3s 3; }
+.ez[data-pose="wave"] .ez-arm.r { transform: rotate(-118deg); animation: ez-wave .7s ease-in-out .3s infinite; }
+.ez[data-pose="hug"] .ez-arm.l { transform: rotate(-78deg); }
+.ez[data-pose="hug"] .ez-arm.r { transform: rotate(78deg); }
+.ez[data-pose="droop"] .ez-arm.l { transform: rotate(8deg); }
+.ez[data-pose="droop"] .ez-arm.r { transform: rotate(-8deg); }
+.ez[data-pose="chin"] .ez-arm.r { transform: rotate(168deg); }
+.ez[data-pose="shock"] .ez-arm.l { transform: rotate(160deg); }          /* hands to his cheeks */
+.ez[data-pose="shock"] .ez-arm.r { transform: rotate(-160deg); }
+.ez[data-pose="shrug"] .ez-arm.l { transform: rotate(84deg); }
+.ez[data-pose="shrug"] .ez-arm.r { transform: rotate(-84deg); }
+.ez[data-pose="fists"] .ez-arm.l { transform: rotate(24deg); }
+.ez[data-pose="fists"] .ez-arm.r { transform: rotate(-24deg); }
+.ez[data-pose="point"] .ez-arm.r { transform: rotate(-96deg); }
+.ez[data-pose="push"] .ez-arm.l { transform: rotate(-100deg); }
+.ez[data-pose="push"] .ez-arm.r { transform: rotate(-92deg); }
+.ez[data-pose="surf"] .ez-arm.l { transform: rotate(100deg); }
+.ez[data-pose="surf"] .ez-arm.r { transform: rotate(-84deg); }
+.ez[data-pose="flail"] .ez-arm.l { animation: ez-flail-l .2s ease-in-out infinite alternate; }
+.ez[data-pose="flail"] .ez-arm.r { animation: ez-flail-r .2s ease-in-out infinite alternate; }
+
+/* his broom tricks: a word that pops up over his head, and sparkles / dust / fireflies in the air (JS places each one) */
+.ez-shout {
+  position: fixed; left: 0; top: 0; z-index: 73; transform: translate(-50%, -100%);    /* JS puts it over his head */
+  padding: 3px 10px; border-radius: 999px; white-space: nowrap;
+  font: 700 .74rem/1.25 var(--font-head); letter-spacing: .01em; color: #06130e;
+  background: #fef9c3; box-shadow: 0 8px 20px -8px rgba(0, 0, 0, .7); pointer-events: none;
+}
+.ez-trail { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 71; pointer-events: none; }
+.ez-spark {
+  position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; box-shadow: 0 0 8px 1px currentColor;
+}
+.ez-spark.heart { left: -3.5px; top: -3.5px; width: 7px; height: 7px; }
+.ez-spark.dust { left: -8px; top: -8px; width: 16px; height: 16px; background: rgba(214, 222, 230, .5); box-shadow: none; }
+.ez-firefly {
+  position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%;
+  background: #fef08a; box-shadow: 0 0 10px 4px rgba(250, 204, 21, .75), 0 0 26px 8px rgba(250, 204, 21, .3);
+}
 
 /* floating hearts, notes, z's */
 .ez-fx { position: absolute; left: 50%; top: 18%; width: 0; height: 0; pointer-events: none; }
@@ -107,7 +213,7 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   transition: opacity .25s var(--ease), scale .35s var(--ease), translate .35s var(--ease), visibility 0s linear .35s;
 }
 .ez.bubble-right .ez-bubble { right: auto; left: 32%; border-radius: 16px 16px 16px 4px; transform-origin: 0 100%; }
-.ez.bubble-down .ez-bubble { bottom: auto; top: calc(100% + 14px); border-radius: 16px 4px 16px 16px; transform-origin: 100% 0; translate: 0 -8px; }
+.ez.bubble-down .ez-bubble { bottom: auto; top: calc(100% + var(--ez-below) + 12px); border-radius: 16px 4px 16px 16px; transform-origin: 100% 0; translate: 0 -8px; }
 .ez.bubble-down.bubble-right .ez-bubble { border-radius: 4px 16px 16px 16px; transform-origin: 0 0; }
 .chat.talking .ez-bubble {
   opacity: 1; scale: 1; translate: 0 0; visibility: visible;
@@ -118,12 +224,11 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez-bubble-x svg { width: 14px; height: 14px; }
 .ez-bubble-x:hover { color: var(--text); background: rgba(255, 255, 255, .07); }
 
-/* seats he hops into: the chat header and the tour card */
+/* the seat he hops into in the chat header */
 .ez-slot {
   width: 40px; height: 40px; flex: none; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(110, 231, 183, .16), rgba(110, 231, 183, .04));
 }
-.ez-slot.sm { width: 32px; height: 32px; }
 
 /* ---------- Panel ---------- */
 .chat-panel {
@@ -136,7 +241,7 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   border-radius: 26px; border: 1px solid var(--chat-line);
   background: var(--chat-surface);
   box-shadow: 0 34px 90px -24px rgba(0, 0, 0, .85), 0 0 70px -34px rgba(45, 212, 191, .55);
-  transform-origin: calc(100% - var(--ez-size) / 2) calc(100% - var(--ez-size) / 2);    /* grows out of Ezeekiel's corner */
+  transform-origin: calc(100% - var(--ez-size) * .6) calc(100% - var(--ez-size) / 2 - var(--ez-below));    /* grows out of Ezeekiel */
   opacity: 0; scale: .9; translate: 0 14px; visibility: hidden;
   transition: opacity .25s var(--ease), scale .4s var(--ease), translate .4s var(--ease), visibility 0s linear .4s;
 }
@@ -155,8 +260,9 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .chat-avatar svg { width: 100%; height: 100%; }
 .chat-id { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
 .chat-id strong { font-family: var(--font-head); font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; }
-.chat-status { display: inline-flex; align-items: center; gap: 7px; font-size: .68rem; color: var(--muted); letter-spacing: .05em; }
-.chat-status .pulse { width: 7px; height: 7px; }
+.chat-status { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; font-size: .68rem; color: var(--muted); letter-spacing: .05em; }
+.chat-status .pulse { width: 7px; height: 7px; flex: none; }
+.chat-feel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat:not(.open) .chat-status .pulse::after { animation: none; }    /* no hidden animation while the panel is closed */
 .chat-icon-btn {
   width: 36px; height: 36px; flex: none; border-radius: 50%;
@@ -228,6 +334,20 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 }
 .chat-chip:active { background: var(--a1); color: #06130e; }
 
+/* all his faces: tap one and he makes it */
+.chat-faces {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 4px;
+  margin-left: 34px; padding: 8px; border-radius: 16px;
+  border: 1px solid var(--border); background: rgba(255, 255, 255, .03);
+  animation: chat-in .45s var(--ease) .08s both;
+}
+.chat-face { aspect-ratio: 1; padding: 3px; border-radius: 50%; transition: background .2s, scale .25s var(--ease); }
+.chat-face svg { width: 100%; height: 100%; }
+@media (hover: hover) {
+  .chat-face:hover { background: rgba(110, 231, 183, .14); scale: 1.15; }
+}
+.chat-face:active { scale: .92; }
+
 /* ---------- Input ---------- */
 .chat-form { flex: none; display: flex; gap: 8px; padding: 10px 12px 6px; border-top: 1px solid var(--border); }
 .chat-input {
@@ -250,39 +370,98 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .chat-foot { flex: none; padding: 0 14px 11px; text-align: center; font-size: .64rem; letter-spacing: .05em; color: rgba(147, 171, 159, .65); }
 
 /* round controls keep their shape when focused (style.css squares focus rings) */
-.chat :is(.ez-btn, .chat-icon-btn, .chat-send, .ez-bubble-x):focus-visible { border-radius: 50%; }
-.chat :is(.chat-chip, .chat-tour-btn):focus-visible { border-radius: 999px; }
+.chat :is(.ez-btn, .chat-icon-btn, .chat-send, .ez-bubble-x, .chat-face):focus-visible { border-radius: 50%; }
+.chat .chat-chip:focus-visible { border-radius: 999px; }
 
-/* ---------- Guided tour card ---------- */
-.chat-tour {
-  position: fixed; z-index: 71; right: var(--chat-r); bottom: var(--chat-b);
-  width: min(380px, calc(100vw - 32px)); padding: 14px 16px 16px;
-  border-radius: 22px; border: 1px solid var(--chat-line); background: var(--chat-surface);
-  box-shadow: 0 30px 80px -22px rgba(0, 0, 0, .85), 0 0 60px -30px rgba(45, 212, 191, .6);
-  opacity: 0; translate: 0 22px; visibility: hidden;
-  transition: opacity .3s var(--ease), translate .45s var(--ease), visibility 0s linear .45s;
+/* ---------- His speech bubble: he explains things here (show and tell, the tour, and as you scroll) ----------
+   JS hangs it beside him with a transform and points its tail at him (data-tail = which edge, --tail = where) */
+.chat-stage {
+  position: fixed; left: 0; top: 0; z-index: 71;
+  width: min(340px, calc(100vw - 24px));
+  pointer-events: none; visibility: hidden;
+  transition: visibility 0s linear .3s;
 }
-.chat.touring .chat-tour {
-  opacity: 1; translate: 0 0; visibility: visible;
-  transition: opacity .35s var(--ease), translate .5s var(--ease), visibility 0s;
+.chat.staging .chat-stage { visibility: visible; transition: visibility 0s; }
+html.menu-open .chat.staging .chat-stage { visibility: hidden; }
+.chat-stage:focus { outline: none; }
+.chat-stage [hidden] { display: none !important; }
+.stage-card {
+  --say-line: rgba(110, 231, 183, .34);
+  position: relative; isolation: isolate;
+  display: flex; flex-direction: column; max-height: min(56vh, 440px);
+  padding: 9px 14px 13px;
+  border-radius: 20px; border: 1px solid var(--say-line);
+  background: rgb(10, 28, 21);                      /* solid, so the tail matches it exactly */
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, .85), 0 0 46px -26px rgba(45, 212, 191, .7);
+  opacity: 0; scale: .4;
+  transition: opacity .2s var(--ease), scale .25s var(--ease);
 }
-.chat-tour-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.chat-tour-step { flex: 1; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--a1); }
-.chat-tour-top .chat-icon-btn { margin: -4px -6px -4px 0; }
-.chat-tour-body.swap { animation: chat-in .45s var(--ease) both; }
-.chat-tour-title { font-family: var(--font-head); font-size: 1.2rem; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; margin-bottom: 6px; }
-.chat-tour-text { font-size: .88rem; line-height: 1.55; color: #c3d6cc; }
-.chat-tour-bar { height: 3px; margin: 14px 0 12px; border-radius: 3px; background: rgba(255, 255, 255, .07); overflow: hidden; }
-.chat-tour-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--grad); transition: width .5s var(--ease); }
-.chat-tour-nav { display: flex; justify-content: space-between; gap: 10px; }
-.chat-tour-btn {
-  padding: 9px 16px; border-radius: 999px; border: 1px solid var(--border);
-  font-size: .85rem; color: var(--muted); transition: color .2s, border-color .2s, opacity .2s;
+/* it grows out of its tail, i.e. out of him */
+.chat.saying .stage-card {
+  opacity: 1; scale: 1; pointer-events: auto;
+  transition: opacity .2s var(--ease), scale .42s cubic-bezier(.3, 1.35, .5, 1);
 }
-.chat-tour-btn:hover:not(:disabled) { color: var(--text); border-color: rgba(255, 255, 255, .28); }
-.chat-tour-btn:disabled { opacity: .3; }
-.chat-tour-btn.primary { padding: 9px 20px; border-color: transparent; background: var(--grad); color: #06130e; font-weight: 600; }
-.chat-tour-btn.primary:hover { color: #06130e; border-color: transparent; }
+/* the tail: a little diamond half tucked under the edge (it hides the border there), pointing at him */
+.stage-card::before {
+  content: ''; position: absolute; z-index: -1; width: 14px; height: 14px;
+  background: inherit; border: 1px solid transparent; rotate: 45deg;
+}
+.chat-stage[data-tail="left"] .stage-card { transform-origin: -12px var(--tail, 30px); }
+.chat-stage[data-tail="left"] .stage-card::before { left: -9px; top: calc(var(--tail, 30px) - 8px); border-left-color: var(--say-line); border-bottom-color: var(--say-line); }
+.chat-stage[data-tail="right"] .stage-card { transform-origin: calc(100% + 12px) var(--tail, 30px); }
+.chat-stage[data-tail="right"] .stage-card::before { right: -9px; top: calc(var(--tail, 30px) - 8px); border-top-color: var(--say-line); border-right-color: var(--say-line); }
+.chat-stage[data-tail="bottom"] .stage-card { transform-origin: var(--tail, 50%) calc(100% + 12px); }
+.chat-stage[data-tail="bottom"] .stage-card::before { bottom: -9px; left: calc(var(--tail, 50%) - 8px); border-right-color: var(--say-line); border-bottom-color: var(--say-line); }
+.chat-stage[data-tail="top"] .stage-card { transform-origin: var(--tail, 50%) -12px; }
+.chat-stage[data-tail="top"] .stage-card::before { top: -9px; left: calc(var(--tail, 50%) - 8px); border-top-color: var(--say-line); border-left-color: var(--say-line); }
+
+.stage-top { flex: none; display: flex; align-items: center; gap: 2px; margin: -2px -8px 3px 0; }
+.stage-step {
+  flex: 1; min-width: 0; font-size: .66rem; letter-spacing: .1em; text-transform: uppercase; color: var(--a1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.stage-top .chat-icon-btn { width: 30px; height: 30px; }
+.stage-top .chat-icon-btn svg { width: 15px; height: 15px; }
+.stage-body {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(110, 231, 183, .25) transparent;
+}
+.stage-title { font-family: var(--font-head); font-size: 1.02rem; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; margin-bottom: 4px; }
+.stage-text { font-size: .88rem; line-height: 1.52; color: #d3e6dc; }
+/* the words come out one at a time as he says them (the bubble keeps its size meanwhile) */
+.stage-body .w { opacity: 0; transition: opacity .16s; }
+.stage-body .w.on { opacity: 1; }
+.stage-ask {
+  margin-top: 8px; padding: 7px 11px; border-radius: 12px;
+  border: 1px solid rgba(110, 231, 183, .2); background: rgba(110, 231, 183, .08);
+  font-size: .86rem; line-height: 1.48; color: #e6f7ee;
+  opacity: 0; transition: opacity .3s;
+}
+.chat-stage.asking .stage-ask { opacity: 1; }
+.stage-chips { flex: none; visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s linear .3s; }
+.chat-stage.said .stage-chips { visibility: visible; opacity: 1; transition: opacity .35s var(--ease), visibility 0s; }
+.stage-chips .chat-chips { padding: 9px 0 0; gap: 6px; animation: none; }
+.stage-chips .chat-chip { padding: 6px 11px; font-size: .78rem; }
+/* the tour's controls: back · play/pause · next, and how long until he moves on */
+.stage-foot { flex: none; display: flex; align-items: center; gap: 6px; margin-top: 11px; }
+.stage-foot .chat-icon-btn { width: 32px; height: 32px; border: 1px solid var(--border); }
+.stage-foot .chat-icon-btn svg { width: 15px; height: 15px; }
+.stage-foot .chat-icon-btn:disabled { opacity: .3; cursor: default; }
+.chat-stage.paused .stage-play { background: var(--grad); border-color: transparent; color: #06130e; }   /* paused: ▶ stands out */
+.stage-bar { flex: 1; height: 3px; margin-left: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.stage-bar span { display: block; height: 100%; border-radius: inherit; background: var(--grad); transform: scaleX(0); transform-origin: 0 50%; }
+.chat-stage.paused .stage-bar span { opacity: .45; }
+.chat-stage:not([data-mode="tour"]) .stage-foot { display: none; }
+.chat-stage[data-mode="tour"] .stage-chips { display: none; }
+/* Singing: the words come out on the beat, and the one he's singing lights up */
+.chat-stage[data-mode="sing"] .stage-text p + p { margin-top: 2px; }
+.chat-stage[data-mode="sing"] .w { transition: opacity .12s, color .25s, text-shadow .25s; }
+.chat-stage[data-mode="sing"] .w.now { color: var(--a3); text-shadow: 0 0 14px rgba(190, 242, 100, .55); }
+
+/* Riding along while the visitor scrolls: on touch screens, touches go through him to the page */
+@media (hover: none) {
+  .chat.riding .ez-btn { pointer-events: none; }
+}
 
 /* ---------- Spotlight: what the bot is showing you ---------- */
 .chat-spot { animation: chat-spot 2.8s var(--ease) both; }
@@ -292,6 +471,14 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 
 /* ---------- Keyframes ---------- */
 @keyframes ez-bob { 50% { transform: translateY(-6px); } }
+@keyframes ez-kick { from { transform: rotate(16deg); } to { transform: rotate(-18deg); } }
+@keyframes ez-flutter { from { transform: rotate(-8deg) scaleY(1.1); } to { transform: rotate(9deg) scaleY(.85); } }
+@keyframes ez-sweep { from { transform: rotate(-13deg); } to { transform: rotate(9deg); } }
+@keyframes ez-wave { 0%, 100% { transform: rotate(-118deg); } 25% { transform: rotate(-102deg); } 75% { transform: rotate(-136deg); } }
+@keyframes ez-cheer-l { 50% { transform: rotate(98deg); } }
+@keyframes ez-cheer-r { 50% { transform: rotate(-98deg); } }
+@keyframes ez-flail-l { from { transform: rotate(135deg); } to { transform: rotate(88deg); } }
+@keyframes ez-flail-r { from { transform: rotate(-88deg); } to { transform: rotate(-135deg); } }
 @keyframes chat-in { from { opacity: 0; translate: 0 8px; } }
 @keyframes chat-dot { 30% { opacity: 1; translate: 0 -3px; } }
 @keyframes chat-spot {
@@ -320,18 +507,23 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   }
   .chat-bubble { font-size: .94rem; }
   .chat-input { font-size: 16px; }      /* 16px stops iOS from zooming into the field */
-  .chat-tour { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: auto; }
+  .chat-stage { width: min(420px, calc(100vw - 20px)); }
+  .stage-card { max-height: 44vh; max-height: 44svh; }   /* the thing he's showing stays visible above it */
+  .stage-text { font-size: .92rem; }
 }
 html.chat-lock { overflow: hidden; }
 /* Upright phones: lift the hero text a little so its buttons sit clear of Ezeekiel */
 @media (max-width: 640px) and (max-aspect-ratio: 19/20) {
-  html.has-chat .hero { padding-bottom: max(9vh, 100px); }
+  html.has-chat .hero { padding-bottom: max(11vh, 122px); }    /* room for Ezeekiel and his broom under the buttons */
 }
 
 /* ---------- Reduced motion: no bobbing or flying (JS teleports him), fades only ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .chat-panel, .chat-tour, .ez-bubble, .chat-send, .ez-squash { translate: none !important; scale: none !important; rotate: none !important; }
-  .ez-bob, .ez-btn::before, .chat-msg, .chat-chips, .chat-tour-body.swap { animation: none !important; }
+  .chat-panel, .stage-card, .ez-bubble, .chat-send, .ez-squash, .chat-face { translate: none !important; scale: none !important; rotate: none !important; }
+  .ez-bob, .ez-btn::before, .chat-msg, .chat-chips, .chat-faces { animation: none !important; }
+  .ez-leg, .ez-arm, .ez-scarf-tail, .ez-broom { animation: none !important; }   /* he still changes pose, just without the swinging */
+  .ez-rig, .ez-arm { transition: none !important; }
+  .stage-body .w { transition: none; }
   .chat-spot { animation: none !important; outline: 2px solid rgba(110, 231, 183, .85); outline-offset: 6px; }
   .section-head h2.chat-spot { outline: none; text-shadow: 0 0 24px rgba(110, 231, 183, .6); }
 }

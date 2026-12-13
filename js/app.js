@@ -31,6 +31,40 @@
     work: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 2h4a2 2 0 0 1 2 2v2h4a2 2 0 0 1 2 2v3H2V8a2 2 0 0 1 2-2h4V4a2 2 0 0 1 2-2zm0 4h4V4h-4v2zM2 13h8v2h4v-2h8v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z"/></svg>'
   };
 
+  /* Skill tile icons: line drawings picked by words in the skill's name. The first match wins
+     (order matters: "AI-Assisted Full-Stack" is layers, not AI sparkles); anything else gets the bolt. */
+  const skIco = (body) => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+  const DOTS = (d) => `<path d="${d}" stroke-width="2.8"/>`;     // round dots (keyboard keys, server lights)
+  const SKILL_ICONS = [
+    [/fullstack|full.?stack/, skIco('<path d="M12 2 2 7l10 5 10-5z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>')],      // layers
+    [/prompt/, skIco('<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M13 15h3.5"/>')],           // terminal
+    [/automat|\bai\b.*integrat|integrat.*\bai\b/, skIco('<rect x="7" y="7" width="10" height="10" rx="2"/>' +
+      '<path d="M10 10h4v4h-4zM9.5 3v4M14.5 3v4M9.5 17v4M14.5 17v4M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/>')],                       // chip
+    [/back.?end|\bapi\b|server|database|\bsql\b/, skIco('<rect x="3" y="3.5" width="18" height="7" rx="2"/>' +
+      '<rect x="3" y="13.5" width="18" height="7" rx="2"/>' + DOTS('M7 7h.01M7 17h.01'))],                                        // server
+    [/\bai\b/, skIco('<path d="M10 5l1.8 6.2L18 13l-6.2 1.8L10 21l-1.8-6.2L2 13l6.2-1.8z"/><path d="M19 2.5v5M16.5 5h5"/>')],     // sparkles
+    [/web|html|css|javascript|front.?end|program|coding|python|java\b|php/, skIco('<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>')], // </>
+    [/troubleshoot|repair|support|\bfix/, skIco('<path transform="rotate(45 12 12)" ' +
+      'd="M10.4 21V11.74A5 5 0 0 1 10.4 2.26V6h3.2V2.26a5 5 0 0 1 0 9.48V21a1.6 1.6 0 0 1-3.2 0z"/>')],                          // wrench
+    [/edit|video|photo/, skIco('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>' +
+      '<circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>')],                            // sliders
+    [/canva|design|graphic/, skIco('<circle cx="7" cy="7.5" r="4"/><path d="M17 3.5l4.5 8h-9z"/>' +
+      '<rect x="8.25" y="13.5" width="7.5" height="7.5" rx="1.5"/>')],                                                            // shapes
+    [/data.?entry|typing|encod/, skIco('<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M9.5 14h5"/>' +
+      DOTS('M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01'))],                                                       // keyboard
+    [/admin|clerical/, skIco('<rect x="9" y="2" width="6" height="4" rx="1"/>' +
+      '<path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><path d="m9 13.5 2 2 4-4"/>')],         // clipboard ✓
+    [/office|\bword\b|excel|powerpoint|sheet|\bdocs?\b/, skIco('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>' +
+      '<path d="M14 3v5h5M9 13h6M9 17h6"/>')]                                                                                     // document
+  ];
+  const SKILL_ICON_OTHER = skIco('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>');                                                      // bolt
+  const skillIcon = (name) => {
+    const n = String(name || '').toLowerCase();
+    const hit = SKILL_ICONS.find(([re]) => re.test(n));
+    return hit ? hit[1] : SKILL_ICON_OTHER;
+  };
+  const isCoreSkill = (s) => (Number(s.level) || 0) >= 85;      // core: the tile glows and gets a ★
+
   /* ================= Content rendering ================= */
 
   function initialsAvatar(name) {
@@ -66,7 +100,9 @@
 
     $('#about-paragraphs').innerHTML = (C.about || []).map((p) => `<p>${esc(p)}</p>`).join('');
 
-    $('#stats').innerHTML = (C.stats || []).map((s, i) => `
+    const stats = (C.stats || []).filter((s) => s && s.label);
+    if (!stats.length) $('#stats').remove();          // no counters: no empty gap either
+    else $('#stats').innerHTML = stats.map((s, i) => `
       <div class="stat glass reveal" style="--d:${0.1 + i * 0.1}s">
         <span class="stat-num gradient-text" data-count="${Number(s.value) || 0}" data-suffix="${esc(s.suffix || '')}">0</span>
         <span class="stat-label">${esc(s.label)}</span>
@@ -76,31 +112,38 @@
       .filter(([, v]) => v)
       .map(([k, v]) => `<li><span class="mono">${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
 
-    // Skills grouped by category (preserves first-seen order)
+    // Skills grouped by category (first-seen order) as icon tiles. The level never shows as a
+    // number: core skills (85+) glow and get a ★, explained by the small legend under the boxes.
     const groups = new Map();
-    (C.skills || []).forEach((s) => {
+    (C.skills || []).filter((s) => s && s.name).forEach((s) => {
       const g = s.group || 'Other';
       if (!groups.has(g)) groups.set(g, []);
       groups.get(g).push(s);
     });
-    $('#skill-groups').innerHTML = Array.from(groups.entries()).map(([g, list], gi) => `
-      <div class="skill-group glass reveal" style="--d:${gi * 0.1}s">
+    const glist = Array.from(groups.entries());
+    const anyCore = glist.some(([, list]) => list.some(isCoreSkill));
+    $('#skill-groups').innerHTML = glist.map(([g, list], gi) => `
+      <div class="skill-group glass reveal${glist.length % 2 && gi === glist.length - 1 ? ' wide' : ''}" style="--d:${(gi * 0.1).toFixed(1)}s">
         <h3>${esc(g)}</h3>
-        ${list.map((s) => `
-          <div class="skill-row">
-            <div class="skill-meta"><span>${esc(s.name)}</span><span class="mono">${Number(s.level) || 0}%</span></div>
-            <div class="skill-bar"><span style="--w:${Algo.clamp(Number(s.level) || 0, 0, 100)}%"></span></div>
+        <div class="skill-list">${list.map((s, k) => `
+          <div class="skill-row${isCoreSkill(s) ? ' is-core' : ''}" style="--i:${k}">
+            <span class="skill-ico">${skillIcon(s.name)}</span>
+            <span class="skill-name">${esc(s.name)}</span>${isCoreSkill(s) ? `
+            <span class="skill-star" aria-hidden="true" title="Core skill">★</span><span class="vh"> (core skill)</span>` : ''}
           </div>`).join('')}
-      </div>`).join('');
+        </div>
+      </div>`).join('') + (anyCore
+      ? `<p class="skill-legend mono reveal" style="--d:.3s"><span class="skill-star" aria-hidden="true">★</span> core skills</p>` : '');
 
+    // A project with no title and no description is a slot for later: just its number
     $('#projects-grid').innerHTML = (C.projects || []).map((p, i) => `
-      <article class="project-card glass tilt reveal" style="--d:${(i % 3) * 0.1}s" data-cursor="hover">
+      <article class="project-card glass tilt reveal${p.title || p.description ? '' : ' is-empty'}" style="--d:${(i % 3) * 0.1}s" data-cursor="hover">
         <div class="glare"></div>
         ${p.image ? `<div class="project-img"><img src="${url(p.image)}" alt="${esc(p.title)}" loading="lazy"></div>`
                   : `<div class="project-num mono">${String(i + 1).padStart(2, '0')}</div>`}
-        <h3>${esc(p.title)}</h3>
-        <p>${esc(p.description)}</p>
-        <div class="tags">${(p.tags || []).map((t) => `<span>${esc(t)}</span>`).join('')}</div>
+        ${p.title ? `<h3>${esc(p.title)}</h3>` : ''}
+        ${p.description ? `<p>${esc(p.description)}</p>` : ''}
+        ${(p.tags || []).length ? `<div class="tags">${p.tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
         ${p.link ? `<a class="project-link" href="${esc(p.link)}" ${p.link.startsWith('#') ? '' : 'target="_blank" rel="noopener"'}>View project <span>↗</span></a>` : ''}
       </article>`).join('');
 
@@ -221,11 +264,13 @@
       toggle.setAttribute('aria-expanded', open);
       document.documentElement.classList.toggle('menu-open', open);
     });
-    links.forEach((a) => a.addEventListener('click', () => {
+    // Any link in the menu (the sections, the résumé) closes it on phones
+    menu.addEventListener('click', (e) => {
+      if (!e.target.closest('a')) return;
       menu.classList.remove('open'); toggle.classList.remove('open');
       toggle.setAttribute('aria-expanded', 'false');
       document.documentElement.classList.remove('menu-open');
-    }));
+    });
 
     // In-page links scroll smoothly without adding "#home", "#about"... to the address bar
     const cleanUrl = () => history.replaceState(null, '', location.pathname + location.search);
@@ -345,7 +390,8 @@
     const items = names.map((n) => {
       const s = document.createElement('span');
       s.className = 'sphere-item';
-      s.textContent = n;
+      // long names wrap onto two lines, but never inside a hyphenated word ("Full-Stack")
+      s.innerHTML = esc(n).replace(/\S*-\S*/g, '<span class="nw">$&</span>');
       container.appendChild(s);
       return s;
     });
@@ -413,15 +459,23 @@
         vx = Algo.damp(vx, hover ? 0 : 0.06, 1.5, dt);
         ay += vy * dt; ax += vx * dt;
       }
-      if (!R) R = container.clientWidth * 0.4;   // measured once (again after a resize), not every frame
+      if (!R) {                                  // measured once (again after a resize), not every frame
+        R = container.clientWidth * 0.4;
+        const box = container.getBoundingClientRect(), cx = box.left + box.width / 2;
+        room = Math.min(cx, document.documentElement.clientWidth - cx) - 6;   // globe centre → nearest screen edge
+        items.forEach((el, i) => { half[i] = el.offsetWidth / 2; });
+      }
       for (let i = 0; i < items.length; i++) {
         const p = Algo.rotateYX(pts[i], ay, ax);
         const depth = (p.z + 1) / 2; // 0 back → 1 front
         const scale = 0.6 + depth * 0.65;
         const el = items[i], last = shown[i];
+        // a long name passing the side of a narrow screen is nudged in, so it's never cut off
+        const fit = Math.max(0, room - half[i] * scale);
+        const x = Math.max(-fit, Math.min(fit, p.x * R));
         // Only transform + opacity change each frame (the graphics card handles those cheaply);
         // stacking order changes in 10 steps, and nothing is written when it didn't change.
-        const tf = `translate(-50%, -50%) translate3d(${(p.x * R).toFixed(1)}px, ${(p.y * R).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
+        const tf = `translate(-50%, -50%) translate3d(${x.toFixed(1)}px, ${(p.y * R).toFixed(1)}px, 0) scale(${scale.toFixed(3)})`;
         const op = (0.12 + depth * 0.88).toFixed(2);
         const z = Math.round(depth * 10);
         if (tf !== last.tf) el.style.transform = last.tf = tf;
@@ -429,9 +483,11 @@
         if (z !== last.z) el.style.zIndex = last.z = z;
       }
     };
-    let R = 0;
+    let R = 0, room = Infinity;
+    const half = items.map(() => 0);           // half of each label's width
     const shown = items.map(() => ({ tf: '', op: '', z: -1 }));
     addEventListener('resize', () => { R = 0; });
+    if (document.fonts) document.fonts.ready.then(() => { R = 0; });   // label widths change once the font arrives
   }
 
   /* ================= Credentials carousel ================= */
@@ -620,6 +676,8 @@
     function show() {
       const it = list[idx];
       if (!it) return;
+      const many = list.length > 1;                 // just one thing (the résumé): no arrows, no "1 of 1"
+      box.classList.toggle('single', !many);
       media.classList.remove('zoom');
       media.innerHTML = it.type === 'pdf'
         ? `<iframe src="${url(it.file)}" title="${esc(it.title)}"></iframe>`
@@ -627,7 +685,7 @@
       $('#lb-tag').textContent = it.category;
       $('#lb-tag').className = 'cred-tag' + (it.category === 'Diploma' ? ' diploma' : '');
       $('#lb-title').textContent = it.title;
-      $('#lb-meta').textContent = [it.issuer, it.date, `${idx + 1} of ${list.length}`].filter(Boolean).join(' · ');
+      $('#lb-meta').textContent = [it.issuer, it.date, many ? `${idx + 1} of ${list.length}` : ''].filter(Boolean).join(' · ');
       $('#lb-open').href = url(it.file);
       media.animate([{ opacity: 0, transform: 'scale(.96) rotateX(6deg)' }, { opacity: 1, transform: 'none' }],
         { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -647,7 +705,7 @@
       setTimeout(() => { media.innerHTML = ''; }, 300);
       if (lastFocus) lastFocus.focus();
     }
-    const step = (d) => { idx = (idx + d + list.length) % list.length; show(); };
+    const step = (d) => { if (list.length < 2) return; idx = (idx + d + list.length) % list.length; show(); };
 
     $('#lb-close').addEventListener('click', close);
     $('#lb-next').addEventListener('click', () => step(1));
@@ -676,6 +734,42 @@
     });
     return { open };
   })();
+
+  /* ================= Résumé ================= */
+  // The file in assets/resume/ (update-gallery.ps1 finds it), or a link in config/profile.js → resume.
+  // No résumé: the buttons are taken out. A PDF or a picture opens right here in the viewer on computers;
+  // phones and tablets open a PDF in a new tab (their browsers can't scroll a PDF inside a page);
+  // a Word file downloads, and a link (Google Drive...) opens in a new tab.
+  const RESUME = (() => {
+    const link = String(C.resume || (C.chatbot && C.chatbot.resume) || '').trim();
+    if (link) {
+      if (!/^(https?:|[^:]*$)/i.test(link)) return null;          // web links and paths only
+      const ext = ((link.split(/[?#]/)[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+      const type = ext === 'pdf' ? 'pdf' : /^(jpe?g|png|webp|gif|avif|svg)$/.test(ext) ? 'image' : /^docx?$/.test(ext) ? 'doc' : 'link';
+      return { file: link, type, external: /^https?:/i.test(link) };
+    }
+    return A.resume && A.resume.file ? { file: A.resume.file, type: A.resume.type || 'pdf', external: false } : null;
+  })();
+  const resumeHref = () => (RESUME.external ? RESUME.file : url(RESUME.file));
+  const resumeInViewer = () => !!RESUME && !RESUME.external &&
+    (RESUME.type === 'image' || (RESUME.type === 'pdf' && !isTouch && innerWidth > 768));
+  const showResume = () => Lightbox.open([{ file: RESUME.file, type: RESUME.type, title: fullName, category: 'Résumé' }], 0);
+
+  function initResume() {
+    const links = $$('[data-resume]');
+    if (!RESUME) { links.forEach((a) => (a.closest('li') || a).remove()); return; }
+    links.forEach((a) => {
+      a.href = resumeHref();
+      if (RESUME.type === 'doc' && !RESUME.external) a.setAttribute('download', '');   // no empty tab for a download
+      else { a.target = '_blank'; a.rel = 'noopener'; }
+      (a.closest('li') || a).hidden = false;          // the hero button itself; in the menu, its list item
+      a.addEventListener('click', (e) => {
+        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !resumeInViewer()) return;   // a new tab, as asked
+        e.preventDefault();
+        showResume();
+      });
+    });
+  }
 
   /* ================= Contact: copy email ================= */
   // Copy that works everywhere: modern Clipboard API, with the classic
@@ -731,6 +825,7 @@
 
   /* ================= Boot ================= */
   renderContent();
+  initResume();
   initNav();
   initCursor();
   initTilt();
@@ -745,6 +840,12 @@
   window.Portfolio = {
     scrollTo: scrollToEl,
     copyText,
+    // the résumé: null when there's none; open() shows it in the viewer and returns false where it opens
+    // in a new tab instead (that needs a real link tap, so the chatbot offers one)
+    resume: {
+      info: () => (RESUME ? { href: resumeHref(), type: RESUME.type, inViewer: resumeInViewer() } : null),
+      open: () => { if (!resumeInViewer()) return false; showResume(); return true; }
+    },
     sphere: { focus: sphere.focus, kick: sphere.kick },
     credentials: {
       counts: () => ({ certificates: creds.sets.certificates.length, diplomas: creds.sets.diplomas.length }),

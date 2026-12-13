@@ -97,6 +97,8 @@
     setText(newText) {
       const oldText = this.el.textContent;
       const length = Math.max(oldText.length, newText.length);
+      this.text = newText;
+      this.breaks = this.lineStarts(newText);
       this.queue = [];
       for (let i = 0; i < length; i++) {
         const start = Math.floor(Math.random() * 25);
@@ -107,26 +109,59 @@
       this.frame = 0;
       return new Promise((resolve) => { this.resolve = resolve; this.update(); });
     }
+    // The words of the real text that start a new line, as it is laid out right now
+    lineStarts(text) {
+      const el = this.el, old = el.textContent, starts = new Set();
+      if (old !== text) el.textContent = text;
+      const node = el.firstChild;
+      if (node && node.nodeType === 3 && el.childNodes.length === 1) {
+        const range = document.createRange(), re = /\S+/g;
+        let m, w = 0, top = null;
+        while ((m = re.exec(text))) {
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + 1);
+          const r = range.getBoundingClientRect();
+          if (r.height) {
+            if (top !== null && r.top > top + r.height / 2) starts.add(w);
+            top = r.top;
+          }
+          w++;
+        }
+      }
+      if (old !== text) el.textContent = old;
+      return starts;
+    }
     update() {
-      let out = '';
+      // The text keeps the lines it really has while it decodes: spaces stay spaces, each line is held together and
+      // breaks only where the real text does, so random glyphs can't rewrap it. (A glyph in place of a space used to
+      // flip the two-line name to one line and back, which shook the whole hero up and down, and the page with it.)
+      let out = '', line = '', w = -1, inWord = false;
       let complete = 0;
+      const endLine = () => { if (line) out += '<span style="white-space:nowrap">' + line + '</span>'; line = ''; };
       for (const q of this.queue) {
+        if (this.frame >= q.end) complete++;
+        if (/\s/.test(q.to)) { inWord = false; line += q.to; continue; }
+        if (!inWord && q.to) {
+          inWord = true;
+          if (this.breaks.has(++w)) { endLine(); out += '<br>'; }
+        }
         if (this.frame >= q.end) {
-          complete++;
-          out += escapeHtml(q.to);
+          line += escapeHtml(q.to);
         } else if (this.frame >= q.start) {
           if (!q.char || Math.random() < 0.28) {
             q.char = this.chars[Math.floor(Math.random() * this.chars.length)];
           }
-          out += '<span class="glyph">' + escapeHtml(q.char) + '</span>';
+          line += '<span class="glyph">' + escapeHtml(q.char) + '</span>';
         } else {
-          out += escapeHtml(q.from);
+          line += escapeHtml(q.from);
         }
       }
-      this.el.innerHTML = out;
+      endLine();
       if (complete === this.queue.length) {
+        this.el.textContent = this.text;             // done: just the text again
         this.resolve();
       } else {
+        this.el.innerHTML = out;
         this.raf = requestAnimationFrame(this.update);
         this.frame++;
       }
