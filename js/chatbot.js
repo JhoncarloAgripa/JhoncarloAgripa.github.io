@@ -37,7 +37,21 @@
    "hi-hi!" hello and a giggle when tickled. Browsers allow sound only
    after the visitor's first click, tap or key, so until then he's
    silent; 🔊 in the chat header or his bubble, or "mute" / "unmute",
-   switches it, and the choice is remembered.
+   switches it, and the choice is remembered. Listen mode (🎧, or "read
+   it to me") has him read everything out loud instead, with the
+   browser's own text-to-speech in a boy's voice where there is one: the
+   tour waits for him to finish each stop.
+
+   For recruiters: "I'm a recruiter" (or /recruiter) gets a one-message
+   summary of role, education, experience, top skills, projects,
+   availability and contact, with the résumé a tap away. "Recommend a
+   project" matches the projects to what the visitor is into. Typing "/"
+   lists the shortcuts (/skills, /projects, /resume, /contact, /help…).
+   Eight secrets (Easter eggs) hide around the page; "secrets" counts the
+   ones found. With the AI brain set up, the same Worker also keeps
+   anonymous counts (topics asked about, sections viewed, features used:
+   never message text, names, cookies or IDs, and nothing under Do Not
+   Track); its /stats page shows them.
 
    Ezeekiel himself is a round head with a face on a little body, riding
    a broom: 52 expressions covering over 130 emotions, each with its own
@@ -1220,6 +1234,204 @@
       '• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom and do tricks 🧹 — and change colour with my mood\n• help you get in touch',
       [CHIP.tour, CHIP.about, funChip()], [], 'enthusiasm');
   }
+  /* ---------- Recruiter mode: everything a recruiter needs, in one message ---------- */
+  function hRecruiter() {
+    ctx.last = { kind: 'recruiter' };
+    const top = topSkills(5).map((s) => s.name), real = PROJECTS.filter((p) => p && p.title);
+    const work = TIMELINE.filter((t) => t && t.title && t.type === 'work'), edu = TIMELINE.find((t) => t && t.title && t.type !== 'work');
+    const n = credCounts(), year = (y) => { const m = String(y || '').match(/\b(?:19|20)\d{2}\b/); return m ? ` (${m[0]})` : ''; };
+    const L = [`💼 **Recruiter summary: ${FULL}**`, `• **Role:** ${ROLE}${INFO.Focus ? `, focused on ${INFO.Focus}` : ''}`];
+    if (INFO.Education || edu) L.push(`• **Education:** ${INFO.Education || edu.title}`);
+    if (work.length) L.push(`• **Experience:** ${joinList(work.slice(0, 2).map((t) => `${t.title}${t.place ? ` at ${t.place.split(' — ')[0]}` : ''}${year(t.year)}`))}`);
+    if (top.length) L.push(`• **Top skills:** ${top.join(', ')}`);
+    L.push(`• **Projects:** ${real.length ? joinList(real.slice(0, 3).map((p) => p.title)) : 'featured projects coming soon'}`);
+    if (n.certificates + n.diplomas) L.push(`• **Credentials:** ${joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean))}`);
+    if (LOCATION) L.push(`• **Based in:** ${LOCATION}`);
+    if (INFO.Languages) L.push(`• **Languages:** ${INFO.Languages}`);
+    L.push(`• **Availability:** ${C.status || 'open to opportunities: just ask'}`);
+    if (EMAIL) L.push(`• **Contact:** ${EMAIL}`);
+    return withAsk(R(L.join('\n'), [resumeChip('📄 Résumé'), emailChip(), sayChip('🎯 Best project for me', 'Recommend a project'), CHIP.skills], [], 'confidence'),
+      cvInfo() ? `Want the full résumé? 📄` : `Want me to copy ${FIRST}'s email so you can reach out? 📋`,
+      cvInfo() ? () => hResume() : (EMAIL ? () => R(null, [], [{ do: 'copy', text: EMAIL, what: 'email address' }]) : null));
+  }
+
+  /* ---------- Project recommendation: the best match for what the visitor is into ---------- */
+  const INTERESTS = [                                // an interest → words that point to it in a project
+    ['AI', ['ai', 'artificial', 'intelligence', 'machine', 'learning', 'ml', 'llm', 'claude', 'gpt', 'chatbot', 'bot', 'prompt', 'automation', 'agent', 'neural']],
+    ['web', ['web', 'website', 'site', 'html', 'css', 'javascript', 'js', 'frontend', 'react', 'threejs', 'webgl', 'landing', 'page']],
+    ['design', ['design', 'ui', 'ux', 'uiux', 'figma', 'interface', 'animation', 'creative', 'visual']],
+    ['data', ['data', 'database', 'sql', 'mysql', 'python', 'analytics', 'dashboard', 'excel', 'spreadsheet', 'entry']],
+    ['backend', ['backend', 'api', 'server', 'node', 'php', 'cloud', 'worker', 'integration']],
+    ['games', ['game', 'games', 'gaming', '3d', 'unity', 'interactive', 'puzzle']],
+    ['mobile', ['mobile', 'android', 'ios', 'app', 'flutter', 'kotlin']]
+  ];
+  const projectWords = (p) => normalize([p.title, p.description, (p.tags || []).join(' ')].join(' ')).split(' ');
+  function interestsIn(q) {
+    const words = new Set(q.raw.split(' ').concat(q.toks));
+    return INTERESTS.filter(([, w]) => w.some((x) => words.has(x)));
+  }
+  function hRecommend(q) {
+    q = q || EMPTY;
+    ctx.last = { kind: 'recommend' };
+    const want = interestsIn(q), real = PROJECTS.map((p, i) => [p, i]).filter(([p]) => p && p.title);
+    const asks = INTERESTS.slice(0, 4).map(([name]) => sayChip(name === 'AI' ? '🤖 AI' : name === 'web' ? '🌐 Web' : name === 'design' ? '🎨 Design' : '📊 Data',
+      `Recommend a project about ${name}`));
+    if (!real.length) {                              // no projects yet: the skills that match instead
+      const skills = want.length ? SKILLS.filter((s) => s && s.name && want.some(([, w]) => w.some((x) => normalize(s.name + ' ' + (s.group || '')).split(' ').includes(x)))) : [];
+      if (skills.length) {
+        return R(`${FIRST}'s featured projects are coming soon 🚧, but for **${want.map(([n]) => n).join(' & ')}** you'll like these skills: ` +
+          `${joinList(skills.slice(0, 4).map((s) => `**${s.name}**`))}.`, [CHIP.skills, sayChip('💼 Recruiter summary', 'Recruiter mode'), CHIP.contact],
+        [{ do: 'skill', name: skills[0].name }], 'enthusiasm');
+      }
+      if (want.length) {
+        return R(`${FIRST}'s featured projects are coming soon 🚧, and nothing here is about **${want.map(([n]) => n).join(' & ')}** yet. ` +
+          `Want to see what ${FIRST} works with instead?`, [CHIP.skills, sayChip('💼 Recruiter summary', 'Recruiter mode')].concat(asks.slice(0, 2)), [], 'sympathy');
+      }
+      return R(`${FIRST}'s featured projects are coming soon 🚧. Tell me what you're into (AI, web, design…) and I'll point you to the skills that match!`,
+        asks.concat(CHIP.skills), [], 'anticipation');
+    }
+    if (!want.length) {
+      return R("I'd love to pick one for you! 🎯 What are you into?", asks.concat(sayChip('Surprise me!', 'Show me the first project')), [], 'curiosity');
+    }
+    const scored = real.map(([p, i]) => {
+      const words = new Set(projectWords(p)), tags = (p.tags || []).map((t) => normalize(t));
+      let s = 0;
+      want.forEach(([, w]) => w.forEach((x) => { if (tags.some((t) => t.split(' ').includes(x))) s += 3; else if (words.has(x)) s += 1; }));
+      return { p, i, s };
+    }).sort((a, b) => b.s - a.s);
+    const best = scored[0], also = scored.slice(1).filter((x) => x.s > 0).slice(0, 2);
+    if (!best.s) {
+      return R(`None of ${FIRST}'s projects is about **${want.map(([n]) => n).join(' & ')}** yet, but **${best.p.title}** is a great place to start! ✨`,
+        [sayChip('Show me all projects', 'Show me the projects'), CHIP.contact], [{ do: 'project', index: best.i }], 'optimism');
+    }
+    return R(`Into **${want.map(([n]) => n).join(' & ')}**? Then check out **${best.p.title}** 🎯${best.p.description ? `: ${clip(best.p.description, 150)}` : ''}`,
+      also.map((x) => sayChip(clip(x.p.title, 30), `Tell me about ${x.p.title}`)).concat(sayChip('Show me all projects', 'Show me the projects')),
+      [{ do: 'project', index: best.i }], 'excitement');
+  }
+
+  /* ---------- Slash commands: /skills, /projects, /resume, /contact, /help… ---------- */
+  const SLASH = [                                    // [command, what it means, shown in /help]
+    ['help', '', 'everything I understand'], ['skills', 'What are the skills?', 'skills & tools'], ['projects', 'Show me the projects', 'the projects'],
+    ['resume', 'Show me the résumé', 'the résumé'], ['contact', 'How can I get in touch?', 'how to get in touch'],
+    ['about', `Tell me about ${FIRST}`, `who ${FIRST} is`], ['recruiter', 'Recruiter mode', 'a summary for recruiters'],
+    ['recommend', 'Recommend a project', 'the best project for you'], ['tour', 'Give me the tour', 'the guided tour'],
+    ['listen', 'Read it to me', 'I read everything out loud'], ['mute', 'Mute', 'no sounds'], ['unmute', 'Unmute', 'sounds back on'],
+    ['journey', 'Show the journey', 'education & experience'], ['certificates', 'Show the certificates', 'certificates & diplomas'],
+    ['email', 'Copy the email', 'copy the email address'], ['games', "Let's play a game", 'games'], ['joke', 'Tell me a joke', 'a joke'],
+    ['secrets', 'Secrets', 'the hidden secrets you found'], ['privacy', 'Privacy', 'what I keep track of'], ['clear', 'Clear', 'a fresh start']
+  ];
+  const SLASH_ALIAS = { cv: 'resume', 'résumé': 'resume', hire: 'recruiter', recruit: 'recruiter', certs: 'certificates', mail: 'email', commands: 'help', eggs: 'secrets', read: 'listen', reset: 'clear' };
+  // "/skills" → what it stands for; "/rec ai" → "Recommend a project about ai"; null = not a slash command
+  function slashText(text) {
+    const m = String(text || '').trim().match(/^\/\s*([^\s/]*)\s*(.*)$/);
+    if (!m) return null;
+    const word = SLASH_ALIAS[m[1].toLowerCase()] || m[1].toLowerCase();
+    const hits = SLASH.filter(([c]) => c === word).concat(word ? SLASH.filter(([c]) => c !== word && c.startsWith(word)) : []);
+    if (!word || !hits.length) return { help: true, typed: m[1] };                 // "/" or an unknown one: the list
+    if (hits[0][0] !== word && hits.length > 1) return { help: true, typed: m[1], some: hits.map(([c]) => c) };   // "/rec": which one?
+    const [cmd, means] = hits[0];
+    if (cmd === 'help') return { help: true };
+    return { cmd, text: cmd === 'recommend' && m[2] ? `${means} about ${m[2]}` : means };
+  }
+  function hSlash(typed, some) {
+    if (some) return R(`Did you mean ${joinList(some.map((c) => `**/${c}**`)).replace(/ and /, ' or ')}? 🤔`, some.map((c) => ({ label: '/' + c, say: '/' + c })), [], 'curiosity');
+    const list = SLASH.map(([c, , what]) => `• **/${c}** — ${what}`).join('\n');
+    return R(`${typed ? `I don't know “/${clip(typed, 20)}” 🤔 ` : ''}⌨️ **Shortcuts** you can type:\n${list}`,
+      ['skills', 'projects', 'resume', 'contact', 'recruiter'].map((c) => ({ label: '/' + c, say: '/' + c })), [], 'eagerness');
+  }
+  // While the visitor types "/…": the matching commands, ready to tap
+  const cmdBox = document.createElement('div');
+  function showCmds() {
+    const v = input.value, m = v.match(/^\/(\S*)$/);
+    cmdBox.textContent = '';
+    if (!m) { cmdBox.hidden = true; return; }
+    const w = m[1].toLowerCase();
+    SLASH.filter(([c]) => c.startsWith(w)).slice(0, 8).forEach(([c, , what]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chat-cmd';
+      b.innerHTML = `<span class="mono">/${c}</span> ${esc(what)}`;
+      b.addEventListener('click', () => { input.value = ''; showCmds(); sendBtn.disabled = true; converse('/' + c); input.focus({ preventScroll: true }); });
+      cmdBox.appendChild(b);
+    });
+    cmdBox.hidden = !cmdBox.childElementCount;
+  }
+
+  /* ---------- Secrets (Easter eggs): found ones are remembered on this device ---------- */
+  const EGG_KEY = 'portfolio-chat-eggs';
+  const SECRETS = [
+    ['konami', 'An old-school cheat code works on this page… ⬆️⬆️⬇️⬇️'],
+    ['sudo', 'Try talking to me like a Linux admin. 🐧'],
+    ['hello-world', "Every programmer's very first words. 👶"],
+    ['life', 'Ask me the meaning of life. 🌌'],
+    ['party', 'I love a good party. 🌈'],
+    ['tickle', "Click me while I'm sitting in the chat header… I'm ticklish. 🤭"],
+    ['caught', 'Grab me in the middle of a broom trick. 🧹'],
+    ['fling', 'Drag me and throw me across the screen. 🚀']
+  ];
+  const eggs = new Set((() => { try { return JSON.parse(localStorage.getItem(EGG_KEY) || '[]'); } catch (e) { return []; } })());
+  function found(id) {                               // a secret found: a little fanfare (the first time only)
+    if (eggs.has(id) || !SECRETS.some(([k]) => k === id)) return;
+    eggs.add(id);
+    try { localStorage.setItem(EGG_KEY, JSON.stringify(Array.from(eggs))); } catch (e) { /* private mode */ }
+    track('egg', id);
+    const all = eggs.size >= SECRETS.length;
+    setTimeout(() => {
+      shout(all ? `🏆 All ${SECRETS.length} secrets found!` : `🥚 Secret found! ${eggs.size}/${SECRETS.length}`, 2600);
+      puff(all ? ['🏆', '🎉', '✨'] : ['🥚', '✨'], all ? 6 : 3);
+    }, 900);
+  }
+  function hSecrets() {
+    const left = SECRETS.filter(([k]) => !eggs.has(k));
+    if (!left.length) return R(`🏆 You found all **${SECRETS.length}** secrets! You know this portfolio better than I do. 😄`, [funChip(), CHIP.projects], [], 'triumph');
+    return R(`🥚 You've found **${eggs.size} of ${SECRETS.length}** secrets so far${eggs.size ? '. Nice!' : '.'} A few hints:\n` +
+      left.slice(0, 3).map(([, hint]) => `• ${hint}`).join('\n'), [funChip(), sayChip('Do a trick 🧹', 'Do a trick')], [], 'mischief');
+  }
+  const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+  let konamiAt = 0;
+  document.addEventListener('keydown', (e) => {
+    const k = String(e.key || '').toLowerCase();
+    konamiAt = k === KONAMI[konamiAt] ? konamiAt + 1 : k === KONAMI[0] ? 1 : 0;
+    if (konamiAt < KONAMI.length) return;
+    konamiAt = 0;
+    ezDo(EZ('party', { quiet: true }));
+    shout('🎮 Cheat code accepted!', 2200);
+    found('konami');
+  });
+
+  /* ---------- Visitor analytics: anonymous counts only ----------
+     What visitors ask about (the topic, never what they typed), which sections they view and ask for, and which
+     features they use: sent in one small batch when they leave, to the same Cloudflare Worker as the AI brain.
+     No names, no message text, no cookies and no ID; nothing at all when the browser asks not to be tracked. */
+  const TRACK_ON = AI_ON && BOT.analytics !== false && !(navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.globalPrivacyControl === true);
+  const TRACK_URL = String(AI.endpoint || '').trim().replace(/\/+$/, '') + '/event';
+  const tally = new Map(), viewed = new Set();
+  function track(kind, name) {
+    if (!TRACK_ON) return;
+    name = String(name || '').toLowerCase().replace(/[^a-z0-9:_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    if (!name) return;
+    const k = kind + '|' + name;
+    tally.set(k, Math.min(20, (tally.get(k) || 0) + 1));
+  }
+  function sendTally() {
+    if (!tally.size) return;
+    const body = JSON.stringify({ e: Array.from(tally, ([k, n]) => k.split('|').concat(n)).slice(0, 60) });
+    tally.clear();
+    try { if (navigator.sendBeacon && navigator.sendBeacon(TRACK_URL, new Blob([body], { type: 'text/plain' }))) return; } catch (e) { /* send it another way */ }
+    try { fetch(TRACK_URL, { method: 'POST', body, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(() => {}); } catch (e) { /* offline */ }
+  }
+  if (TRACK_ON) {
+    addEventListener('pagehide', sendTally);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) sendTally(); });
+  }
+  const topicOf = (r) => (r && (r.topic || r.why)) || 'other';
+  function hPrivacy() {
+    return R(`🔒 Here's what I keep track of:\n• **Your visits and the secrets you've found** stay on your own device.\n` +
+      (TRACK_ON ? `• **Anonymous counts** go to ${FIRST}'s own server: the topic of each question (like “skills”, never what you typed), which sections get viewed, and which features get used. No names, no cookies, no ID.\n` : '') +
+      (AI_ON ? "• **Typed questions** are answered by Claude, so please don't share private info here.\n" : "• **Everything I say** comes from this page. Nothing you type is sent anywhere.\n") +
+      (TRACK_ON ? 'Turn on “Do Not Track” in your browser and I count nothing at all.' : ''), [CHIP.projects, CHIP.contact], [], 'reassurance');
+  }
+
   function hHelp() {
     const skill = (topSkills(1)[0] || {}).name || 'JavaScript';
     const project = (PROJECTS.find((p) => p && p.title) || {}).title;
@@ -1228,6 +1440,7 @@
       `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”${AI_ON ? ', or anything else at all' : ''}\n` +
       `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
       '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song”, “dance!”, “look proud”, “show me your faces”\n' +
+      '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
       '• **My broom** — “do a trick”, “loop-de-loop”, “turn blue”, “party mode”, “stay still” / “fly around”\n' +
       'You can also drag me around the screen — even mid-trick 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
   }
@@ -1367,8 +1580,16 @@
       `Closing up — ${tap} me whenever you need me! 👋`]), [], [{ do: 'close' }])],
     ['hide', /^(hide|go away|hide yourself|go hide|leave me alone|get lost|shoo|hide and seek|peekaboo|peek a boo)( please| bro)?$/, () => hHide()],
     // his voice, the little chirps as he talks: off / back on (before "quiet", which is about explaining as you scroll)
+    ['recruiter', /^(recruiter|recruiter mode|recruiter view|hr mode|hiring mode|for recruiters?|summary|quick summary)$|\b(i ?m|i am|we ?re|we are) (a |an |from )?(recruiter|recruiters|hiring manager|hr|headhunter|talent (scout|acquisition)|employer|hiring|company looking)\b|\b(recruiter|hiring|hr|employer) (summary|overview|view|mode)\b|\bwhy (should (i|we) )?hire\b|\bsummar(y|ize|ise) (of )?(his |the |your owner s )?(qualifications|profile|resume|cv|skills and experience)\b|\bqualifications\b|\b(tl ?dr|elevator pitch)\b/, () => hRecruiter()],
+    ['recommend', /\brecommend\b|\bsuggest (a |me a |one |some )?projects?\b|\bwhich project (should|to|do you)\b|\b(best|top) project for me\b|\bwhat (project )?should i (see|look at|check( out)?)\b|^(i m|im|i am) (really |very |mostly |more )?(into|interested in)\b|\bprojects? (about|for|on|with) (ai|web|design|data|games?|mobile|backend)\b/, (q) => hRecommend(q)],
+    ['secrets', /^(secrets?|easter eggs?|hidden (things|secrets|stuff)|any secrets|show (me )?(the )?secrets|achievements?)$|\b(easter eggs?|how many secrets|secrets? (found|left)|any secrets)\b/, () => hSecrets()],
+    ['privacy', /^(privacy|tracking|cookies|my data)$|\b(privacy|what do you (track|collect|store|save|log)|do you (track|collect|store|save|log|spy)|are you (tracking|spying|recording)|personal (data|information|info) (safe|stored|collected))\b/, () => hPrivacy()],
+    ['sudo', /^sudo\b/, () => R(pick(["Nice try! 😏 You're not in the sudoers file. This incident will be reported… to my broom. 🧹", 'Permission denied! 🔒 Only my broom has root access here.']), [sayChip('Any other secrets?', 'Secrets')], [{ do: 'egg', id: 'sudo' }], 'cheekiness')],
+    ['life', /\bmeaning of life\b|\banswer to (life|everything)\b|\blife,? the universe and everything\b/, () => R('**42.** 🌌 Obviously. (Now, what was the question again?)', [sayChip('Any other secrets?', 'Secrets')], [{ do: 'egg', id: 'life' }], 'mock seriousness')],
+    ['talk-on', /^(please )?(can you |could you |will you )?(read (it |this |that |everything |all of it |them |the page )?(out loud|aloud|to me|for me)|read out loud|read aloud|talk out loud|speak( out loud| to me)?|say it out loud|(turn on |start )?listen(ing)? mode( on)?|i (want|wanna|d like|would like) to listen|let me listen|i (don ?t|do not) (want|wanna|like) to read|i ?m (too )?lazy to read|too lazy to read|text to speech|tts)( please| po| bro| for me)?$/, () => hTalk(true)],
+    ['talk-off', /^(please )?(stop reading( out loud| aloud)?|stop speaking|don ?t read( it| everything)?( out loud| aloud)?|no (more )?reading( out loud| aloud)?|(turn off |stop |end )?listen(ing)? mode off|(turn off|stop|end) listen(ing)? mode|i ?ll read (it )?myself|i (will|can) read (it )?myself|let me read( it)?( myself)?)( please| po| bro)?$/, () => hTalk(false)],
     ['voice-off', /^(please )?(mute|mute (yourself|your voice|the sound|the sounds|the voice)|(sound|sounds|voice|audio) off|no (more )?(sound|sounds|noise|voice)|turn (off|down) (the |your )?(sound|sounds|voice|audio|volume)|turn (the |your )?(sound|sounds|voice|audio) off|stop (the |your |making )?(sound|sounds|noise|noises|chirping|beeping)|silent mode)( please| po| bro| for now| now)?$/, () => hVoice(false)],
-    ['voice-on', /^(please )?(un ?mute|un ?mute (yourself|your voice|the sound)|(sound|sounds|voice|audio) on|turn on (the |your )?(sound|sounds|voice|audio)|turn (the |your )?(sound|sounds|voice|audio) (back )?on|let me hear you|i want to hear you|talk out loud|make (a )?(sound|sounds|noise))( again)?( please| po| bro)?$/, () => hVoice(true)],
+    ['voice-on', /^(please )?(un ?mute|un ?mute (yourself|your voice|the sound)|(sound|sounds|voice|audio) on|turn on (the |your )?(sound|sounds|voice|audio)|turn (the |your )?(sound|sounds|voice|audio) (back )?on|let me hear you|i want to hear you|make (a )?(sound|sounds|noise))( again)?( please| po| bro)?$/, () => hVoice(true)],
     // explaining each section as the visitor scrolls: off / back on (before "face": "be quiet" isn't a face)
     ['quiet', /^(please )?(be quiet|quiet|keep quiet|stay quiet|shh+|hush|silence|stop (talking|explaining|narrating|popping up)( as i scroll)?|no more (explaining|explanations|narration|narrating|pop ?ups?)|don ?t (explain|talk)( anymore)?)( please| po| bro| for now| now)?$/, () => hQuiet()],
     ['unquiet', /^(please )?(talk (to me )?again|you can talk( again)?|narrate|keep explaining|start explaining( again)?|explain again|you can explain( again)?|explain (things |stuff |it )?(as|when|while) i scroll)( please| po| bro)?$/, () => hUnquiet()],
@@ -1457,7 +1678,7 @@
     'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
-  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'voice-off', 'voice-on', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
+  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
     'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'party', 'uncolor', 'recolor', 'sing']);
 
@@ -1473,7 +1694,14 @@
     return r;
   }
   function understand(text, aiFirst) {
+    const sl = slashText(text);                      // "/skills": what it stands for; "/" alone: the list
+    if (sl && sl.help) return Object.assign(hSlash(sl.typed, sl.some), { why: 'slash', mood: 'eagerness' });
+    if (sl) text = sl.text;
     let q = prep(text);
+    if (/^hello,? (world|wolrd)$/.test(q.raw)) {     // (before "hello" is taken as a greeting)
+      return Object.assign(R("Hello, World! 👋🌍 Every programmer's very first program, and you just ran it on me.", [sayChip('Any other secrets?', 'Secrets')],
+        [{ do: 'egg', id: 'hello-world' }], 'delight'), { why: 'hello-world' });
+    }
     const tag = (why, r) => r && Object.assign(r, { why, mood: r.mood || MOOD_OF[why] || 'neutral' });
     if (game) {                                 // a game is on: is this a move?
       const r = gameTurn(q.raw, text);
@@ -1559,7 +1787,8 @@
     prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.6h3.3l4.2-3.5v11.8l-4.2-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.9 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.6h3.3l4.2-3.5v11.8l-4.2-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+    muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.6h3.3l4.2-3.5v11.8l-4.2-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    listen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 15v-2.5a7.5 7.5 0 0 1 15 0V15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="3.6" y="14" width="4.4" height="6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="14" width="4.4" height="6" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>'
   };
 
   /* ---------- Ezeekiel's face: one circle, 52 expressions ---------- */
@@ -1896,6 +2125,7 @@
           <strong id="chat-title">${name}</strong>
           <span class="chat-status mono"><span class="pulse"></span><span class="chat-feel">portfolio guide</span></span>
         </div>
+        <button type="button" class="chat-icon-btn" data-chat="talk" aria-label="Listen: ${name} reads out loud" aria-pressed="false" title="Listen: he reads it out loud">${ICON.listen}</button>
         <button type="button" class="chat-icon-btn" data-chat="voice" aria-label="${name}'s voice" aria-pressed="true" title="Sound on (click to mute)">${ICON.sound}</button>
         <button type="button" class="chat-icon-btn" data-chat="tour" aria-label="Start the guided tour" title="Guided tour">${ICON.tour}</button>
         <button type="button" class="chat-icon-btn" data-chat="reset" aria-label="Restart the conversation" title="Restart">${ICON.reset}</button>
@@ -1913,6 +2143,7 @@
       <div class="stage-card">
         <div class="stage-top">
           <span class="stage-step mono"></span>
+          <button type="button" class="chat-icon-btn" data-stage="talk" aria-label="Listen: ${name} reads out loud" aria-pressed="false" title="Listen: he reads it out loud">${ICON.listen}</button>
           <button type="button" class="chat-icon-btn" data-stage="voice" aria-label="${name}'s voice" aria-pressed="true" title="Sound on (click to mute)">${ICON.sound}</button>
           <button type="button" class="chat-icon-btn" data-stage="chat" aria-label="Open the chat" title="Chat">${ICON.chat}</button>
           <button type="button" class="chat-icon-btn" data-stage="close" aria-label="Close" title="Close">${ICON.close}</button>
@@ -2204,7 +2435,7 @@
   function comeOut() {
     homeAt = null;
     gazeHold = 0;
-    goHome().then(() => { setMood('happy', 2500); if (showBubble('Peekaboo! 👋', 3500)) voiceTalk('Peekaboo!'); });
+    goHome().then(() => { setMood('happy', 2500); if (showBubble('Peekaboo! 👋', 3500)) utter('Peekaboo!'); });
   }
 
   /* ---------- Drag him around; let go mid-swing and he flies, bouncing off the edges ---------- */
@@ -2256,12 +2487,13 @@
     me.r = 0;
     setMood(caught ? 'laugh' : 'excited');
     setPose('flail');                                 // arms and legs going
-    if (caught) shout(pick(['You caught me! 😆', 'Hey, I was flying! 😆', 'Caught! 😳']));
+    if (caught) { shout(pick(['You caught me! 😆', 'Hey, I was flying! 😆', 'Caught! 😳'])); found('caught'); }
   }
   const bonk = () => moveFx([{ transform: 'scale(.86, 1.1)' }, { transform: 'none' }], { duration: 220 });
   function fling(vx, vy) {
     setMode('fling');
     if (reduceMotion || Math.hypot(vx, vy) < 150) { drop(false); return; }
+    if (Math.hypot(vx, vy) > 900) found('fling');   // thrown hard
     let last = performance.now(), hard = false;
     (function step(now) {
       const dt = Math.min(0.032, (now - last) / 1000);
@@ -2442,7 +2674,7 @@
     moveFx([{ transform: 'none' }, { transform: 'translateY(-40px) scale(.95, 1.05)', offset: 0.45 }, { transform: 'translateY(0) scale(1.14, .86)', offset: 0.82 },
       { transform: 'none' }], { duration: 680 });
   }
-  function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); voiceGiggle(); }
+  function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); voiceGiggle(); found('tickle'); }
 
   /* ---------- His colours: his whole body follows his mood ----------
      Each palette: highlight, middle, base, shade, glow, accent (scarf and shoes). They're CSS variables on
@@ -3027,7 +3259,8 @@
       if (mode !== 'home' || isOpen() || touring || staging) return;
       emote('delight', 2600);
       setPose('wave', 1800);
-      if (showBubble(pick(["You're back! 👋", 'Welcome back! 😄', 'Oh, hi again! 💚']), 3800)) voiceHello();
+      const line = pick(["You're back! 👋", 'Welcome back! 😄', 'Oh, hi again! 💚']);
+      if (showBubble(line, 3800)) utter(line, true);
     }, 450);
   });
   // Copying something from the page
@@ -3156,7 +3389,7 @@
     const tip = tipFor(current), r = el && el.getBoundingClientRect();
     if (!tip || !r || r.bottom < 90 || r.top > innerHeight - 120) { scheduleRoam(); return; }
     roams++;
-    perch(el, 8000).then(() => { if (mode === 'perched' && showBubble(tip, 7200, true)) voiceTalk(tip); });
+    perch(el, 8000).then(() => { if (mode === 'perched' && showBubble(tip, 7200, true)) utter(tip); });
     scheduleRoam();
   }
 
@@ -3199,7 +3432,7 @@
       case 'still': setFlyAround(false); break;
       case 'fly-on': setFlyAround(true); trick(); break;
       case 'hue': if (a.hue) holdHue(a.hue); else releaseHue(); break;
-      case 'party': partyTime(); dance(); break;
+      case 'party': partyTime(); dance(); if (!a.quiet) found('party'); break;
     }
   }
 
@@ -3280,7 +3513,7 @@
 
   /* ---------- Claude brain: typed questions go through your own Worker (ai-proxy/worker.js) ---------- */
   let aiFails = 0, aiNoted = false, briefText = '';
-  const aiReady = () => AI_ON && aiFails < 2;               // two failures in a row: built-in brain for the rest of the visit
+  const aiReady = () => AI_ON && aiFails < 2 && navigator.onLine !== false;   // (offline: the built-in brain, at once)               // two failures in a row: built-in brain for the rest of the visit
   const talk = [];                                          // the conversation so far, as Claude sees it
   const plain = (s) => String(s || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1');
   function note(role, text) {
@@ -3358,6 +3591,8 @@
       .map((c) => ({ label: clip(c, 40), say: clip(c, 200), ai: true }));
     const r = R(clip(d.reply.trim(), 1200), chips, aiActions(d.action, target), mood);
     r.why = 'ai';
+    r.topic = 'ai-' + (d.action && d.action !== 'none' ? d.action + (d.action === 'go' && target ? '-' + target : '') : 'chat');
+    if (d.action === 'resume' && cvInfo() && !cvInfo().inViewer) r.chips.unshift(resumeChip());   // (phones: opened by a tap)
     if (typeof d.followUp === 'string' && d.followUp.trim()) r.ask = { text: clip(d.followUp.trim(), 240), yes: null };
     ctx.last = { kind: 'ai' };
     return r;
@@ -3384,6 +3619,7 @@
       }
       case 'tour': return [{ do: 'tour' }];
       case 'copy_email': return EMAIL ? [{ do: 'copy', text: EMAIL, what: 'email address' }] : [];
+      case 'resume': { const cv = cvInfo(); return cv && cv.inViewer ? [{ do: 'resume' }] : []; }
       case 'trick': return TRICKS[k] || [];
       default: return [];
     }
@@ -3408,6 +3644,8 @@
   /** Something the visitor said. With Claude set up, typed messages go to it unless they're a page command, a game
       move or an answer to our own question; `local` (our own suggestion buttons) always uses the built-in brain. */
   function converse(text, shown, local) {
+    talkStop();
+    if (slashText(text)) local = true;               // shortcuts always run here
     return enqueue(async () => {
       clearChips();
       addUser(shown || text);
@@ -3418,10 +3656,12 @@
       try { r = think(text, ai); } catch (err) { console.error('[chatbot]', err); }
       if (!r && ai) r = await askAI();
       if (!r) { try { r = think(text); } catch (err) { console.error('[chatbot]', err); } }
+      track('ask', topicOf(r));                      // (the topic only: never what was typed)
       await render(r || hFallback(EMPTY));
     });
   }
   function onChip(c) {
+    talkStop();
     if (c.sing || (c.say && SING_RE.test(normalize(c.say)))) audioUnlock();   // a song: sound on, right in the tap
     if (c.say) return converse(c.say, c.label, !c.ai);
     return enqueue(async () => {
@@ -3429,7 +3669,9 @@
       addUser(c.label);
       note('user', c.label);
       wake(true);
-      await render(c.reply ? c.reply() : R(null, [], [c.act]));
+      const r = c.reply ? c.reply() : R(null, [], [c.act]);
+      track('ask', topicOf(r) === 'other' && c.act ? c.act.do : topicOf(r));
+      await render(r);
     });
   }
 
@@ -3448,14 +3690,14 @@
       addBot(r.text, r.mood);
       note('assistant', r.text);
       emote(r.mood);
-      if (isOpen() && !r.hush) { if (r.hello) voiceHello(); else voiceTalk(r.text); }   // (folded away: the bubble says it)
+      if (isOpen() && !r.hush) utter(r.text, r.hello);   // (folded away: the bubble says it)
     }
     for (const m of r.more || []) {                  // follow-ups, e.g. a punchline after a pause
       const dots = addTyping();
       await wait(reduceMotion ? 300 : m.delay || 1600);
       dots.remove();
       addBot(m.text, m.mood || r.mood);
-      if (isOpen()) voiceTalk(m.text);
+      if (isOpen()) utter(m.text);
       note('assistant', m.text);
       emote(m.mood || r.mood);
     }
@@ -3472,7 +3714,7 @@
       }
       addBot(r.ask.text, r.mood);
       note('assistant', r.ask.text);
-      if (isOpen() && !r.hush) voiceTalk(r.ask.text);
+      if (isOpen() && !r.hush) utter(r.ask.text);
     }
     addChips(r.chips);
     // The chat is folded away (he talks from the stage card): show what he said there
@@ -3566,6 +3808,7 @@
 
   async function run(actions) {
     for (const a of actions || []) {
+      track('action', a.do === 'section' ? 'go-' + a.id : a.do === 'ez' ? 'ez-' + a.act : a.do);   // what visitors ask him to do
       switch (a.do) {
         case 'section': await go(byId(a.id), a.id === 'home' ? null : sectionTitle(a.id)); break;
         case 'skill': {
@@ -3599,6 +3842,8 @@
         case 'quiet': setQuiet(true); break;
         case 'unquiet': setQuiet(false); break;
         case 'voice': if (setVoice(a.on)) voiceHello(); break;
+        case 'egg': found(a.id); break;
+        case 'talk': if (setTalk(a.on) && a.say && isOpen()) talkLine(a.say); break;
         case 'ez': await ezDo(a); break;
         case 'tour': startTour(a.at); break;
         case 'tour-stop': endTour(true); break;
@@ -3620,7 +3865,7 @@
     const hi = VISIT.back ? `${helloLine()} ${backLine()}` : `${helloLine()} I'm **${BOT_NAME}**, ${FIRST}'s portfolio guide.`;
     return Object.assign(withAsk(R(`${hi} Ask me about anything here and I'll fly you to it and explain it` +
       `${AI_ON ? ' — or ask me just about anything else' : ''}. I do jokes and games too!${here}`,
-    [CHIP.projects, CHIP.skills, CHIP.contact, funChip()], [], 'delight'),
+    [canTalk && !talkOn ? { label: '🎧 Read to me', reply: () => hTalk(true) } : null, CHIP.projects, CHIP.skills, CHIP.contact, funChip()], [], 'delight'),
     "Want the full tour? I'll do all the flying and explaining — you just sit back. 🧭", () => R(null, [], [{ do: 'tour' }]), '🧭 Yes, show me around'),
     { hello: true });                                // (his voice: a "hi-hi!" chirp instead of chatter)
   }
@@ -3654,6 +3899,7 @@
   }
   function close(refocus = true) {
     const hadFocus = panel.contains(document.activeElement);
+    if (talkBusy) talkStop();                        // (the chat's messages stop being read out)
     root.classList.remove('open');
     panel.inert = true;
     ezBtn.setAttribute('aria-expanded', 'false');
@@ -3684,6 +3930,7 @@
     if (!b) return;
     if (b.dataset.chat === 'close') close();
     else if (b.dataset.chat === 'voice') toggleVoice();
+    else if (b.dataset.chat === 'talk') toggleTalk('chat');
     else if (b.dataset.chat === 'reset') enqueue(() => run([{ do: 'clear' }]));
     else if (b.dataset.chat === 'tour') startTour();
   });
@@ -3692,13 +3939,25 @@
     e.stopPropagation();
     close();
   });
-  input.addEventListener('input', () => { sendBtn.disabled = !input.value.trim(); });
+  input.addEventListener('input', () => { sendBtn.disabled = !input.value.trim(); showCmds(); });
+  cmdBox.className = 'chat-cmds';
+  cmdBox.hidden = true;
+  cmdBox.setAttribute('role', 'group');
+  cmdBox.setAttribute('aria-label', 'Shortcuts');
+  form.parentNode.insertBefore(cmdBox, form);       // just above the box you type in
+  input.addEventListener('keydown', (e) => {         // Tab: finish the shortcut being typed
+    if (e.key !== 'Tab' || cmdBox.hidden || !cmdBox.firstChild) return;
+    e.preventDefault();
+    input.value = cmdBox.firstChild.firstChild.textContent;
+    showCmds();
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = input.value.trim();
     if (!text) return;
     input.value = '';
     sendBtn.disabled = true;
+    showCmds();
     if (SING_RE.test(normalize(text))) audioUnlock();   // asked for a song: sound on now, while it's the visitor's own key or tap
     converse(text);
   });
@@ -3737,6 +3996,7 @@
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver((entries) => {
       entries.forEach((e) => { if (e.isIntersecting) current = e.target.id; });
+      if (!viewed.has(current)) { viewed.add(current); track('section', current); }
       // the visitor moved on to another section: he stops explaining the last one
       if (staging && stage.dataset.mode === 'narrate' && current !== saySec && performance.now() > autoScrollUntil) stageHide();
       welcomeBubble();
@@ -3756,8 +4016,8 @@
     wave();
     setMood('happy', 3000);
     const Tap = tap.charAt(0).toUpperCase() + tap.slice(1);
-    if (showBubble(VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.`
-      : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`, 9000)) voiceHello();   // (heard only after a click, tap or key)
+    const hi = VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.` : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`;
+    if (showBubble(hi, 9000)) utter(hi, true);       // (heard only after a click, tap or key)
   }
 
   /* ---------- His speech bubble: where he explains things (show and tell, the tour, and as you scroll) ----------
@@ -3875,6 +4135,7 @@
   function typeOn() {                                // (re)start the words while the bubble is out
     if (!sayOn || typeTimer || song) return;         // (a song brings its words out on the beat: singFrame)
     if (typeI >= typeQ.length) typeEnd();
+    else if (talking()) { if (!(touring && tour && tour.paused)) talkType(); }   // Listen mode: he reads it out loud (not while paused)
     else typeTimer = setTimeout(typeStep, typeI ? 60 : 160);    // the first word once the bubble has popped out
   }
   function typeStep() {
@@ -3890,6 +4151,7 @@
   function typeStop() {
     clearTimeout(typeTimer);
     typeTimer = 0;
+    if (talkReading) talkStop();                     // (it carries on from the same word next time)
     if (flapA) { flapA.cancel(); flapA = null; }
   }
   function typeAll() {                               // all of it at once: a click on the words, or reduced motion
@@ -3902,6 +4164,7 @@
   function typeEnd() {                               // he's said it all: out come the buttons; short notes go by themselves
     typeStop();
     stage.classList.add('asking', 'said');
+    talkDone();                                      // the tour can move on
     if (sayAuto && !sayAutoTimer) sayAutoTimer = setTimeout(sayAutoHide, Math.min(9000, Math.max(3500, 1800 + sayWords * 140)));
   }
   function sayAutoHide() {
@@ -3924,6 +4187,7 @@
   /** Say something in the bubble. o: { mode: show | tour | narrate, step, title, text, ask, chips,
       sec (narrate: the section), auto (goes away by itself once read), instant (all at once) } */
   function stageShow(o) {
+    talkStop();                                      // new words: whatever he was reading out loud stops
     if (song && o.mode !== 'sing') stopSong();       // something else to say: the song stops
     if (mode === 'play') rest();                     // explaining comes first: the trick stops
     stage.dataset.mode = o.mode;
@@ -3969,6 +4233,7 @@
   }
   function stageHide() {
     if (song) stopSong();                            // (× on his bubble, the chat opening…: the song stops)
+    talkStop();
     if (!staging) return;
     const hadFocus = stage.contains(document.activeElement);
     staging = false;
@@ -3992,6 +4257,7 @@
     const k = b.dataset.stage;
     if (k === 'chat') open();
     else if (k === 'voice') toggleVoice();
+    else if (k === 'talk') toggleTalk('stage');
     else if (k === 'close') { if (touring) endTour(true); else stageHide(); }
     else if (k === 'toggle') toggleTour();
     else if (k === 'next') tourGo(1);
@@ -4111,6 +4377,13 @@
       : (voiceOn ? `Okay, no more sounds from me. 🔇 Say “unmute”, or ${tap} 🔊, to hear me again.` : "I'm already silent. 🔇 Say “unmute” to hear me again.");
     return Object.assign(R(text, [], [{ do: 'voice', on }], on ? 'delight' : 'contentment'), { brief: true, hush: true });
   }
+  function hTalk(on) {                               // Listen mode: he says the "on" reply out loud, as a sample
+    if (!canTalk) return Object.assign(R("Sorry, this browser can't read out loud. 😔 I'll keep chirping along instead!", [], [], 'sadness'), { brief: true });
+    const text = on
+      ? (talkOn ? "I'm already reading everything out loud! 🎧" : "Okay! 🎧 I'll read everything out loud for you. Just sit back and listen.")
+      : (talkOn ? 'Okay, no more reading out loud. 🎧 Say “read it to me” anytime.' : "I'm not reading out loud right now. Say “read it to me” if you'd like me to! 🎧");
+    return Object.assign(R(text, [], [{ do: 'talk', on, say: on && !talkOn ? text : '' }], on ? 'delight' : 'contentment'), { brief: true, hush: true });
+  }
   function hUnquiet() {
     return Object.assign(R(quiet ? "Yay! 😄 I'll explain each part as you scroll to it." : "I'm already explaining each part as you scroll to it! 😄 Say “be quiet” if it's too much.",
       [], [{ do: 'unquiet' }], 'delight'), { brief: true });
@@ -4216,7 +4489,8 @@
     t.why = '';
     sayHold(true);                                   // he says it once he's there
     showBeat();
-    const ms = Math.max(readMs(b), typeMs + 2400);   // time to say it all, and for you to take it in
+    const said = talking() ? (b.title + ' ' + b.text).split(/\s+/).length * 360 + 1800 : 0;   // out loud, it takes longer
+    const ms = Math.max(readMs(b), typeMs + 2400, said);   // time to say it all, and for you to take it in
     emote(b.emotion, ms + 2500);                     // he feels it for the whole stop
     const el = b.el();
     stageAnchor = el;
@@ -4228,8 +4502,13 @@
     sayHold(false);
     if (el) spotlight(el);
     if (b.after) b.after();
+    t.wait = false;
     t.bar = barAnim(ms);
-    t.bar.onfinish = () => { if (tour === t && token === t.token && !t.paused) tourGo(1); };
+    t.bar.onfinish = () => {                         // time's up: on to the next stop once he has finished speaking
+      if (tour !== t || token !== t.token || t.paused) return;
+      t.wait = true;
+      whenQuiet(() => { if (tour === t && token === t.token && !t.paused) tourGo(1); });
+    };
     if (t.paused) t.bar.pause();                     // paused while we were on our way
   }
   function pauseTour(why) {
@@ -4237,7 +4516,8 @@
     if (!t || t.paused) return;
     t.paused = true;
     t.why = why || 'user';
-    if (t.bar) t.bar.pause();
+    if (t.bar && !t.wait) t.bar.pause();
+    if (talkReading) talkStop();                     // he stops talking too (and picks up from that word)
     setPlaying(false);
   }
   function resumeTour() {
@@ -4250,7 +4530,10 @@
       t.paused = false;
       t.why = '';
       setPlaying(true);
-      t.bar.play();
+      typeOn();                                      // he carries on talking where he stopped
+      const token = t.token;
+      if (t.wait) whenQuiet(() => { if (tour === t && token === t.token && !t.paused) tourGo(1); });
+      else t.bar.play();
     } else playBeat();                               // the visitor wandered off: take them back to it
   }
   const toggleTour = () => { if (tour && tour.paused) resumeTour(); else pauseTour('user'); };
@@ -4278,6 +4561,7 @@
     const k = from >= 0 ? beats.findIndex((b) => SECTIONS.indexOf(b.sec) >= from) : Number(at) || 0;
     tour = { beats, i: Math.max(0, Math.min(beats.length - 1, k)), paused: false, why: '', token: 0, bar: null, suspended: false };
     root.classList.add('touring', 'seen');
+    track('feature', 'tour-start');
     playBeat();
     setTimeout(() => { if (touring && staging) stagePlay.focus({ preventScroll: true }); }, 80);
   }
@@ -4300,6 +4584,7 @@
     stageHide();
     if (mode === 'perched') leavePerch();
     if (silent) return;
+    track('feature', 'tour-finished');
     open();                                          // the grand finale
     puff(['🎉', '🎊', '✨'], 6);
     botSay(withAsk(R(`That's the tour! 🎉 Thanks for flying with me — now you've seen all of ${FIRST}'s portfolio.`,
@@ -4605,8 +4890,8 @@
     if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
     const lp = actx.createBiquadFilter(), g = actx.createGain();
     lp.type = 'lowpass';
-    lp.frequency.value = 1800;                       // (mellower than his singing voice, at 2300)
-    g.gain.value = 0.3;                              // (softer than a song, at 0.42)
+    lp.frequency.value = 1400;                       // (mellower than his singing voice, at 2300)
+    g.gain.value = 0.2;                              // (softer than a song, at 0.42)
     lp.connect(g);
     g.connect(actx.destination);
     voiceOut = { ctx: actx, inp: lp, out: g };
@@ -4672,6 +4957,7 @@
       try { voiceOut.out.disconnect(); } catch (e) { /* already gone */ }
       voiceOut = null;
     }
+    if (!voiceOn && (talkReading || talkBusy)) { talkStop(); typeOn(); }   // no reading out loud either
     paintVoice();
     return voiceOn;
   }
@@ -4683,9 +4969,266 @@
     });
   }
   function toggleVoice() {                           // inside the click, so the sound can start right away
+    track('feature', voiceOn ? 'mute' : 'unmute');
     if (setVoice(!voiceOn)) { audioUnlock(); voiceHello(); }
   }
   paintVoice();
+
+  /* ---------- Listen mode: he reads everything out loud ----------
+     🎧 on his speech bubble or in the chat (or "read it to me" / "stop reading") and he speaks instead of chirping:
+     the tour, the section explanations and chat replies. It's the browser's own text-to-speech (free, and it runs on
+     the device), in a boy's voice where the device has one, pitched up a little. The words in his bubble come out as
+     he says them, and the tour waits until he has finished each stop. Off by default; the choice is remembered on
+     this device, and 🔊 mute silences him altogether. Like any sound, it starts after the visitor's first click. */
+  const TALK_KEY = 'portfolio-chat-talk';
+  const synth = window.speechSynthesis || null;
+  const canTalk = !!(synth && typeof window.SpeechSynthesisUtterance === 'function');
+  const TONE = { pitch: 1.25, rate: 1.05, volume: 0.85 };   // his tone: a young guide, a touch quicker than normal
+  let talkOn = canTalk && (() => { try { return localStorage.getItem(TALK_KEY) === 'on'; } catch (e) { return false; } })();
+  let talkVoice, talkTok = 0, talkU = null, talkFailed = false, talkCutAt = 0;
+  let talkReading = null, talkAfter = null, talkLines = [], talkBusy = false;
+  const talking = () => talkOn && voiceOn && !talkFailed && !document.hidden &&
+    (!navigator.userActivation || navigator.userActivation.hasBeenActive);   // (no speech before a click: browsers refuse it)
+  // His voice: an English one, natural-sounding and male if the device has one (Andrew, Brian… in Edge), never a novelty voice
+  const BOYS = ['andrew', 'brian', 'guy', 'eric', 'christopher', 'roger', 'steffan', 'ryan', 'thomas', 'liam', 'william', 'davis',
+    'tony', 'jason', 'alex', 'aaron', 'arthur', 'daniel', 'evan', 'nathan', 'tom', 'oliver', 'gordon', 'lee', 'rishi', 'david', 'mark', 'george', 'james', 'male'];
+  const GIRLS = /female|zira|aria|jenny|ava|emma|michelle|samantha|karen|moira|tessa|fiona|victoria|susan|hazel|libby|sonia|natasha|clara|\bana\b|allison|nicky|martha|catherine|serena/;
+  const ODD_VOICE = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|junior|organ|superstar|trinoids|whisper|wobble|zarvox|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/;
+  function pickVoice() {
+    if (talkVoice !== undefined) return talkVoice;
+    const list = synth.getVoices() || [];
+    let best = null, top = -Infinity;
+    list.forEach((v) => {
+      const lang = String(v.lang || '').toLowerCase().replace('_', '-'), name = String(v.name || '').toLowerCase();
+      if (!lang.startsWith('en')) return;
+      let s = lang === 'en-us' ? 1 : /^en-(gb|au|ca|ie|nz)/.test(lang) ? 0.6 : 0.4;
+      if (/natural|neural|premium|enhanced|wavenet/.test(name)) s += 4;
+      if (/google/.test(name)) s += 1;
+      const k = BOYS.findIndex((b) => new RegExp(`(^|[^a-z])${b}([^a-z]|$)`).test(name));
+      if (k >= 0) s += 3 - k * 0.02;
+      if (GIRLS.test(name)) s -= 2;
+      if (ODD_VOICE.test(name)) s -= 9;
+      if (s > top) { top = s; best = v; }
+    });
+    if (list.length) talkVoice = best;               // (none yet: the voices are still loading)
+    return best;
+  }
+  if (canTalk && synth.addEventListener) synth.addEventListener('voiceschanged', () => { talkVoice = undefined; });
+  // What he says out loud: no emoji, markup or addresses read letter by letter
+  function speechText(s) {
+    return String(s || '')
+      .replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')
+      .replace(/\*\*|__|`/g, '')
+      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, 'the email address shown')
+      .replace(/\bhttps?:\/\/\S+|\b(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|org|net|io|dev|ph|me|app|co)(\/\S*)?/gi, 'the link')
+      .replace(/\bJhon(?=[a-z])/g, 'John ')
+      .replace(/\s[—–-]\s|[—–]/g, ', ')
+      .replace(/[•·|]/g, ', ')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}]/gu, '')
+      .replace(/\n+/g, '. ')
+      .replace(/\s+/g, ' ').replace(/\s+([,.!?;:])/g, '$1').replace(/([.!?…])[.,]+/g, '$1').replace(/,+/g, ',')
+      .replace(/^[\s,.;:]+|[\s,;:]+$/g, '');
+  }
+  const spoken = (s) => /[a-z0-9]/i.test(s);
+  const sentencesOf = (text) => (speechText(text).match(/[^.!?…]+(?:[.!?…]+["”’)]*|$)/g) || []).map((x) => x.trim()).filter(spoken);
+  /** One sentence out loud. o: { start(), word(k), end(ok) }; ok is null when something newer cut it off. */
+  function speakOne(text, tok, o) {
+    const u = new SpeechSynthesisUtterance(text), v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+    Object.assign(u, TONE);
+    let started = false, done = false, k = 0;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(w1);
+      clearTimeout(w2);
+      if (talkU === u) talkU = null;
+      o.end(tok === talkTok ? ok : null);
+    };
+    u.onstart = () => { started = true; if (tok === talkTok && o.start) o.start(); };
+    u.onboundary = (e) => { if ((!e.name || e.name === 'word') && tok === talkTok && o.word) o.word(k++); };
+    u.onend = () => finish(true);
+    u.onerror = (e) => finish(e && /interrupted|canceled/.test(e.error) ? null : false);
+    // It never started (speech blocked or broken here), or it never says it's done (a known browser hiccup)
+    const w1 = setTimeout(() => { if (!started) finish(false); }, 4500);
+    const w2 = setTimeout(() => finish(true), 5000 + text.split(/\s+/).length * 650);
+    talkU = u;                                       // (kept, or some browsers drop it mid-sentence)
+    const go = () => {
+      if (tok !== talkTok) { finish(null); return; }
+      if (synth.paused) synth.resume();
+      synth.speak(u);
+    };
+    const gap = 160 - (Date.now() - talkCutAt);      // straight after a cancel, some browsers ignore the next sentence
+    if (gap > 0) setTimeout(go, gap); else go();
+  }
+  function talkStop() {                              // quiet now: whatever he was reading out loud
+    talkTok++;
+    talkReading = null;
+    talkAfter = null;
+    talkLines = [];
+    talkBusy = false;
+    if (canTalk && (synth.speaking || synth.pending || talkU)) { synth.cancel(); talkCutAt = Date.now(); }
+  }
+  function talkBroke() {                             // speech doesn't work here: back to chirps and words on a timer
+    talkStop();
+    talkFailed = true;                               // (tried again after the visitor's next click or tap)
+    typeOn();
+  }
+  const whenQuiet = (cb) => { if (talkReading || talkBusy) talkAfter = cb; else cb(); };
+  function talkDone() {
+    const cb = talkAfter;
+    talkAfter = null;
+    if (cb) setTimeout(cb, 700);                     // a breath before the tour moves on
+  }
+  // His speech bubble, out loud: line by line, each word showing up as he says it
+  function talkType() {
+    if (talkReading === typeQ) return;
+    talkStop();
+    const q = typeQ, tok = talkTok, lines = [];
+    talkReading = q;
+    if (typeI === 0 && !stageTitle.hidden && spoken(stageTitle.textContent)) lines.push({ say: speechText(stageTitle.textContent), items: [] });
+    let cur = null, n = 0;
+    const block = (w) => w && w.closest && w.closest('p, li, h3');
+    for (let i = typeI; i < q.length; i++) {
+      const w = q[i];
+      if (w === ASK) { lines.push({ ask: i, items: [] }); cur = null; continue; }
+      if (!cur) { cur = { say: '', items: [] }; lines.push(cur); n = 0; }
+      const said = speechText(w.textContent);
+      cur.items.push({ el: w, i, at: n });
+      if (spoken(said)) { cur.say += (cur.say ? ' ' : '') + said; n += said.split(/\s+/).length; }
+      const nx = q[i + 1];
+      if (/[.!?…]["”’)]*$/.test(w.textContent) || !nx || nx === ASK || block(nx) !== block(w)) cur = null;
+    }
+    let li = 0;
+    const next = () => {
+      if (tok !== talkTok) return;
+      const line = lines[li++];
+      if (!line) {                                   // all said
+        talkReading = null;
+        typeI = q.length;
+        typeEnd();
+        talkDone();
+        return;
+      }
+      if (line.ask !== undefined) { stage.classList.add('asking'); typeI = line.ask + 1; next(); return; }
+      let shown = 0, heard = false, est = 0, guess = 0;
+      const reveal = (upto) => {
+        while (shown < line.items.length && line.items[shown].at <= upto) {
+          const it = line.items[shown++];
+          it.el.classList.add('on');
+          typeI = it.i + 1;
+          const b = stageBody.getBoundingClientRect(), r = it.el.getBoundingClientRect();   // keep the word he's on in view
+          if (r.bottom > b.bottom - 4) stageBody.scrollTop += r.bottom - b.bottom + 8;
+        }
+      };
+      if (!spoken(line.say)) { reveal(Infinity); next(); return; }
+      if (/[a-z0-9]$/i.test(line.say)) line.say += '.';   // (a pause at the end of a line)
+      speakOne(line.say, tok, {
+        start: () => {
+          reveal(0);
+          flap(200);
+          est = setInterval(() => { if (!heard) { reveal(++guess); flap(240); } }, 330);   // no word timing from this voice: a guess
+        },
+        word: (k) => { heard = true; reveal(k); flap(200); },
+        end: (ok) => {
+          clearInterval(est);
+          if (ok === null) return;
+          if (!ok) { talkBroke(); return; }
+          reveal(Infinity);
+          next();
+        }
+      });
+    };
+    next();
+  }
+  // A chat message (or a quick bubble) out loud: one sentence at a time, after anything he's still saying
+  function talkLine(text) {
+    const parts = sentencesOf(text);
+    if (!parts.length) return;
+    talkLines = talkLines.concat(parts);
+    if (!talkBusy) talkNext(talkTok);
+  }
+  function talkNext(tok) {
+    if (tok !== talkTok) return;
+    const s = talkLines.shift();
+    if (!s) { talkBusy = false; talkDone(); return; }
+    talkBusy = true;
+    let est = 0, heard = false;
+    speakOne(s, tok, {
+      start: () => { flap(200); est = setInterval(() => { if (!heard) flap(240); }, 330); },
+      word: () => { heard = true; flap(200); },
+      end: (ok) => {
+        clearInterval(est);
+        if (ok === null) return;
+        if (!ok) { talkStop(); talkFailed = true; return; }
+        talkNext(tok);
+      }
+    });
+  }
+  // A chat message or a quick bubble: read out loud in Listen mode, otherwise a few chirps (hello: his "hi-hi!")
+  function utter(text, hello) {
+    if (talking()) talkLine(text);
+    else if (hello) voiceHello();
+    else voiceTalk(text);
+  }
+  function unlockSpeech() {                          // inside a click or tap: some phones only allow speech after one
+    if (!canTalk) return;
+    try {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      synth.speak(u);
+    } catch (e) { /* no speech here */ }
+  }
+  function sayAgain() {                              // his speech bubble from the top again, out loud this time
+    if (!staging || song) return;
+    talkStop();
+    typeStop();
+    typeQ.forEach((w) => { if (w !== ASK) w.classList.remove('on'); });
+    typeI = 0;
+    clearTimeout(sayAutoTimer);
+    sayAutoTimer = 0;
+    stage.classList.remove('asking', 'said');
+    stageBody.scrollTop = 0;
+    typeOn();
+  }
+  function setTalk(on) {
+    talkOn = canTalk && !!on;
+    try { if (talkOn) localStorage.setItem(TALK_KEY, 'on'); else localStorage.removeItem(TALK_KEY); } catch (e) { /* private mode */ }
+    if (talkOn) {
+      talkFailed = false;
+      if (!voiceOn) setVoice(true);                  // listening needs his voice on
+    } else if (talkReading || talkBusy) {
+      talkStop();
+      typeOn();                                      // the rest of his bubble comes out as usual
+    }
+    paintTalk();
+    return talkOn;
+  }
+  function toggleTalk(where) {                       // inside the click, so he can start speaking right away
+    track('feature', talkOn ? 'listen-off' : 'listen-on');
+    if (!setTalk(!talkOn)) return;
+    unlockSpeech();
+    audioUnlock();
+    if (where === 'stage' && staging && !song) sayAgain();
+    else talkLine("Okay! I'll read everything out loud for you.");
+  }
+  function paintTalk() {                             // the 🎧 buttons in the chat header and on his speech bubble
+    $$('[data-chat="talk"], [data-stage="talk"]', root).forEach((b) => {
+      b.hidden = !canTalk;
+      b.setAttribute('aria-pressed', String(talkOn));
+      b.title = talkOn ? 'Reading out loud (click to stop)' : 'Listen: he reads it out loud';
+    });
+  }
+  paintTalk();
+  let talkUnlocked = false;
+  ['pointerup', 'keydown'].forEach((t) => addEventListener(t, () => {   // each click or key: speech may work now
+    talkFailed = false;
+    if (talkOn && !talkUnlocked) { talkUnlocked = true; unlockSpeech(); }
+  }, true));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (talkReading || talkBusy) talkStop(); }
+    else if (staging) typeOn();                      // back on the tab: he carries on where he stopped
+  });
 
   /* ---------- He pops in once the intro loader is gone ---------- */
   function whenLoaded(cb) {
@@ -4698,6 +5241,7 @@
     setTimeout(() => { mo.disconnect(); fire(); }, 8000);   // never stay hidden if the loader breaks
   }
   whenLoaded(() => {
+    track('visit', VISIT.back ? 'returning' : 'new');
     setTimeout(() => { root.classList.add('ready'); appear(); }, reduceMotion ? 0 : 600);
     scheduleRoam();
     scheduleAntic(true);                             // his first broom trick, a little while in
@@ -4715,6 +5259,7 @@
     narrate: (id) => sayAbout(id || current),     // explain a section now, e.g. PortfolioBot.narrate('skills')
     quiet: (on) => setQuiet(on !== false),        // no explaining as you scroll (false: back on)
     voice: (on) => (on === undefined ? voiceOn : setVoice(on !== false)),   // his chirps: off with false, on with true; no argument: is it on?
+    talk: (on) => (on === undefined ? talkOn : setTalk(on !== false)),      // Listen mode (he reads out loud): on / off; no argument: is it on?
     visit: () => Object.assign({ part: dayPart().key }, VISIT),   // { back, n, away (ms), part of the day }
     mood: (m) => setMood(m, 6000),                // a face or an emotion, e.g. PortfolioBot.mood('nostalgia')
     act: (act, extra) => ezDo(EZ(act, extra)),    // e.g. PortfolioBot.act('dance')

@@ -259,6 +259,7 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .chat-avatar { width: 26px; height: 26px; flex: none; }     /* his little face beside each message */
 .chat-avatar svg { width: 100%; height: 100%; }
 .chat-id { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.chat-id > * { min-width: 0; }                             /* (a long status trails off instead of running under the buttons) */
 .chat-id strong { font-family: var(--font-head); font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; }
 .chat-status { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; font-size: .68rem; color: var(--muted); letter-spacing: .05em; }
 .chat-status .pulse { width: 7px; height: 7px; flex: none; }
@@ -271,6 +272,29 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 }
 .chat-icon-btn svg { width: 18px; height: 18px; }
 .chat-icon-btn:hover { color: var(--text); background: rgba(255, 255, 255, .07); }
+.chat-icon-btn[hidden] { display: none; }
+/* Listen mode on: the 🎧 button glows */
+.chat-icon-btn:is([data-chat="talk"], [data-stage="talk"])[aria-pressed="true"] { color: var(--a1); background: rgba(110, 231, 183, .14); }
+/* Typing "/": the shortcuts that match, just above the box you type in */
+.chat-cmds {
+  flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 2px;
+  max-height: 132px; overflow-y: auto; border-top: 1px solid var(--border);
+}
+.chat-cmds[hidden] { display: none; }
+.chat-cmd {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+  font-size: .76rem; color: var(--muted); background: rgba(255, 255, 255, .03);
+  transition: color .2s, border-color .2s, background .2s;
+}
+.chat-cmd .mono { color: var(--a1); margin-right: 2px; }
+.chat-cmd:hover, .chat-cmd:focus-visible { color: var(--text); border-color: rgba(110, 231, 183, .45); background: rgba(110, 231, 183, .08); }
+/* Narrow phones: six things in the chat header */
+.chat-head .chat-icon-btn + .chat-icon-btn { margin-left: -8px; }   /* (the icons carry their own room: more for the name and mood) */
+@media (max-width: 420px) {
+  .chat-head { gap: 6px; padding-left: 12px; padding-right: 6px; }
+  .chat-head .chat-icon-btn { width: 32px; height: 32px; }
+  .chat-head .chat-icon-btn + .chat-icon-btn { margin-left: -4px; }
+}
 
 /* ---------- Conversation ---------- */
 .chat-log {

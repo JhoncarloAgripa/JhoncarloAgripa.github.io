@@ -167,6 +167,10 @@ window.PORTFOLIO_CONFIG = {
       endpoint: "https://ezeekiel-brain.ezeekiel-brain.workers.dev"
     },
 
+    // Anonymous visitor counts: the topic of each question (never the text), sections viewed and features used,
+    // kept by the same Worker. See them at the Worker's address + /stats. false = count nothing.
+    analytics: true,
+
     // Your own answers. "ask" = words or phrases that trigger it, "answer" = what the bot replies.
     // You can use **bold** and [link text](https://...) in answers.
     faq: [
