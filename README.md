@@ -19,7 +19,7 @@ The site is built with plain HTML, CSS and JavaScript, with no framework, build 
 | Page | `index.html`, `css/`, `js/app.js` | Section layout, rendering and interactions |
 | 3D scene | `js/scene.js` | Animated background built with Three.js |
 | Algorithms | `js/algorithms.js` | Shared math and text algorithms |
-| Assistant (Ezeekiel) | `js/chatbot.js` | Built-in engine (spell-check, intent matching, TF-IDF search), guided tours, section explanations, recruiter summary, project recommendations, slash commands and a read-aloud mode (Web Speech API) |
+| Assistant (Ezeekiel) | `js/chatbot.js` | Built-in engine (spell-check, intent matching, TF-IDF search, Filipino and Taglish phrase mapping), guided tours, section explanations, recruiter summary, project recommendations, slash commands and a read-aloud mode (Web Speech API) |
 | AI proxy | Cloudflare Worker | Holds the API key, allows only the site's origin, applies a rate limit, calls Claude Haiku 5.5 and returns structured JSON; also receives usage counts (`/event`) and shows them (`/stats`) |
 | Analytics store | Cloudflare D1 | Daily counts of question topics, sections viewed and features used, with no message text or personal data |
 | Hosting | GitHub Pages | Serves the `main` branch as static files |

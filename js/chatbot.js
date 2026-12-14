@@ -1234,6 +1234,51 @@
       '• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom and do tricks 🧹 — and change colour with my mood\n• help you get in touch',
       [CHIP.tour, CHIP.about, funChip()], [], 'enthusiasm');
   }
+  /* ---------- Filipino and Taglish ----------
+     The built-in brain thinks in English, so a Filipino or Taglish message is turned into the English it knows first:
+     whole phrases ("ipakita mo", "sino si", "paano ko siya makokontak"), then words ("kasanayan" → skills), and the
+     little words that only hold a sentence together are dropped. Claude gets the visitor's own words, and answers in
+     their language. */
+  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya)\b/;
+  const FIL_PHRASES = [
+    [/^(ano|anong|anu) (ang |ung |yung )?(kaya mong gawin|kaya mo|pwede mong gawin|puwede mong gawin|magagawa mo)\b.*$/, 'what can you do'],
+    [/\b(sino|cno) ka( ba)?\b/, 'who are you'],
+    [/\b(sino|cno) (ba )?(si|c) /, 'who is '],
+    [/\b(ilibot mo ako|i libot mo ako|ilibot mo kami|libutin natin|ikot tayo|tour tayo|samahan mo ako)\b/, 'give me the tour'],
+    [/\b(magbiro ka|mag joke ka|joke ka( naman)?|bigyan mo ako ng biro|patawanin mo ako)\b/, 'tell me a joke'],
+    [/\b(maglaro tayo|laro tayo|tara laro|tara maglaro)\b/, 'lets play a game'],
+    [/\b(kumanta ka|kanta ka|kantahan mo ako|kumanta ka naman)\b/, 'sing a song'],
+    [/\b(sumayaw ka|sayaw ka|sumayaw ka naman)\b/, 'dance'],
+    [/^(pwede |puwede |paki ?)?(basahin mo|basa mo|ikaw na (ang )?magbasa|ayoko(ng)? magbasa|ayaw ko(ng)? magbasa|tamad ako(ng)? magbasa)\b.*$/, 'read it to me'],
+    [/^(tumahimik ka|tahimik ka|tumahimik)\b.*$/, 'be quiet'],
+    [/\b(paano|pano) (ko |kita |ba )*(siya |sya |sila )?(makokontak|makontak|ma contact|macontact|kokontakin|maabot)\b|\b(paano|pano) (makipag ugnayan|kumontak)\b/, 'how can i contact him'],
+    [/\b(taga saan|tagasaan|taga san) (siya|sya|si \w+)\b|\b(saan|san) (siya|sya) (nakatira|galing|nakabase)\b/, 'where is he based'],
+    [/\b((saan|san) )?(siya |sya |ba |po )*(nag ?aral|nag aaral|nagaaral|nag ?tapos|grumaduate|nag graduate)\b/, 'education'],
+    [/\b(ilang taon|ilan taon) (na )?(siya|sya)\b/, 'how old is he'],
+    [/\b(magaling|galing) (ba )?(siya |sya )?(sa|mag) /, 'how good is he at '],
+    [/\b(isa akong|ako ay isang|ako ay|ako si|ako yung) (recruiter|hr|employer|hiring manager)\b/, 'i am a $2'],
+    [/\b(ipakita mo|pakita mo|ipakita|pakita|patingin( ng)?|patingin naman ng|tingnan natin( ang)?)\b/, 'show me'],
+    [/\b(dalhin mo ako sa|dalhin mo ko sa|punta tayo sa|pumunta tayo sa|pumunta sa|tara sa|puntahan natin( ang)?|puntahan( ang)?)\b/, 'go to'],
+    [/\b(anong|ano ang|ano ung|ano yung|ano|anu)\b/, 'what'], [/\b(paano|pano)\b/, 'how'], [/\bsaan\b|\bsan(?= (siya|sya|ka|ba|po|nag|galing|nakatira|ang|ung|yung)\b)/, 'where'],
+    [/\bbakit\b/, 'why'], [/\b(ilan|ilang)\b/, 'how many'], [/\b(gusto ko|gusto kong|gusto ko ng)\b/, 'i want'],
+    [/\b(pwede|puwede) (ba|bang|mo)\b/, 'can you']
+  ];
+  const FIL_WORD = { kasanayan: 'skills', abilidad: 'skills', galing: 'skills', proyekto: 'projects', gawa: 'projects', trabaho: 'work',
+    karanasan: 'experience', paaralan: 'school', eskwelahan: 'school', eskwela: 'school', kolehiyo: 'college', pinag: '', aralan: 'education',
+    nag: '', aaral: 'education', aral: 'education', sertipiko: 'certificate', tirahan: 'location', telepono: 'phone', numero: 'number', edad: 'age',
+    pangalan: 'name', larawan: 'pictures', litrato: 'pictures', wika: 'languages', lenggwahe: 'languages', biro: 'joke', laro: 'game',
+    kanta: 'song', tungkol: 'about', salamat: 'thanks', oo: 'yes', hindi: 'no' };
+  const FIL_GLUE = new Set(['ba', 'naman', 'nga', 'po', 'ho', 'mo', 'ko', 'niya', 'nya', 'nila', 'ang', 'ng', 'nang', 'mga', 'yung', 'ung',
+    'si', 'kay', 'sa', 'na', 'pa', 'lang', 'din', 'rin', 'ito', 'iyan', 'yan', 'dito', 'siya', 'sya', 'ka', 'kayo', 'natin', 'namin',
+    'ni', 'ay', 'kanya', 'kaniya', 'kanyang', 'kaniyang', 'niyang', 'nyang', 'akin', 'sakin', 'mong', 'kong', 'daw', 'raw', 'kasi', 'eh']);
+  function fromFilipino(text) {
+    let t = normalize(text);
+    if (!FIL_HINT.test(t) || GREETING.test(t) && t.split(' ').length <= 3) return text;   // English, or a Filipino hello (already known)
+    FIL_PHRASES.forEach(([re, en]) => { t = t.replace(re, en); });
+    const out = t.split(' ').map((w) => (w in FIL_WORD ? FIL_WORD[w] : w)).filter((w) => w && !FIL_GLUE.has(w));
+    return out.length ? out.join(' ') : text;
+  }
+
   /* ---------- Recruiter mode: everything a recruiter needs, in one message ---------- */
   function hRecruiter() {
     ctx.last = { kind: 'recruiter' };
@@ -1441,6 +1486,8 @@
       `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
       '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song”, “dance!”, “look proud”, “show me your faces”\n' +
       '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
+      `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”\n` +
+      '• **Shortcuts** — type “/” for commands like /skills, /projects, /resume, /recruiter\n' +
       '• **My broom** — “do a trick”, “loop-de-loop”, “turn blue”, “party mode”, “stay still” / “fly around”\n' +
       'You can also drag me around the screen — even mid-trick 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
   }
@@ -1697,6 +1744,7 @@
     const sl = slashText(text);                      // "/skills": what it stands for; "/" alone: the list
     if (sl && sl.help) return Object.assign(hSlash(sl.typed, sl.some), { why: 'slash', mood: 'eagerness' });
     if (sl) text = sl.text;
+    text = fromFilipino(text);                       // "ipakita mo ang projects" → "show me projects"
     let q = prep(text);
     if (/^hello,? (world|wolrd)$/.test(q.raw)) {     // (before "hello" is taken as a greeting)
       return Object.assign(R("Hello, World! 👋🌍 Every programmer's very first program, and you just ran it on me.", [sayChip('Any other secrets?', 'Secrets')],
@@ -3620,6 +3668,9 @@
       case 'tour': return [{ do: 'tour' }];
       case 'copy_email': return EMAIL ? [{ do: 'copy', text: EMAIL, what: 'email address' }] : [];
       case 'resume': { const cv = cvInfo(); return cv && cv.inViewer ? [{ do: 'resume' }] : []; }
+      case 'listen': return canTalk ? [{ do: 'talk', on: true }] : [];
+      case 'sing': return hSing().actions;
+      case 'color': { if (/^(reset|normal|default)$/.test(k)) return hUncolor().actions; const r = hRecolor(normalize('turn ' + (k || 'colors'))); return r ? r.actions : []; }
       case 'trick': return TRICKS[k] || [];
       default: return [];
     }
@@ -3806,8 +3857,29 @@
     }));
   }
 
+  // Turning talk into action: each thing he does on the page leaves a little note in the chat ("⚡ Flew you to Skills")
+  function did(text) {
+    const el = document.createElement('div');
+    el.className = 'chat-did';
+    el.innerHTML = '<span aria-hidden="true">⚡</span> ' + esc(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    log.appendChild(el);
+    scrollLog();
+  }
+  const DID = {
+    section: (a) => `Flew you to **${navLabel(a.id)}**`,
+    skill: (a) => `Showed you **${a.name}**${P.sphere ? ' and turned the globe to it' : ''}`,
+    group: (a) => `Showed you the **${a.name}** skills`,
+    project: (a) => `Showed you **${(PROJECTS[a.index] || {}).title || 'the project'}**`,
+    timeline: (a) => `Showed you **${(TIMELINE[a.index] || {}).title || 'that step'}**`,
+    info: (a) => `Pointed at **${a.key}**`,
+    el: (a) => `Pointed it out in **${navLabel(a.section)}**`,
+    cred: (a) => `Opened the **${a.filter === 'diplomas' ? 'diplomas' : a.filter === 'certificates' ? 'certificates' : 'credentials'}**`,
+    globe: () => 'Spun the **skills globe**', laptop: () => 'Spun the **laptop**', resume: () => 'Opened the **résumé**',
+    tour: () => 'Started the **guided tour**', talk: (a) => (a.on ? 'Turned on **Listen mode** 🎧' : 'Turned off **Listen mode**')
+  };
   async function run(actions) {
     for (const a of actions || []) {
+      if (DID[a.do]) did(DID[a.do](a));
       track('action', a.do === 'section' ? 'go-' + a.id : a.do === 'ez' ? 'ez-' + a.act : a.do);   // what visitors ask him to do
       switch (a.do) {
         case 'section': await go(byId(a.id), a.id === 'home' ? null : sectionTitle(a.id)); break;
@@ -4868,7 +4940,7 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden && song) stageHide(); });
 
   /* ---------- His voice: little chirps as he talks ----------
-     The soft square wave he sings with, in quick sliding blips: one per word in his speech bubble, a short burst for
+     Soft, round triangle-wave blips that slide up like a little voice: one per word in his speech bubble, a short burst for
      a chat message, a rising "hi-hi!" when he says hello and a "hehehe" when he's tickled. Questions go up at the
      end, full stops go down. A browser only lets a page make a sound after the visitor's first click, tap or key, so
      until then he talks silently. 🔊 in the chat or his bubble (or "mute" / "unmute") switches it, and the choice is
@@ -4890,16 +4962,16 @@
     if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
     const lp = actx.createBiquadFilter(), g = actx.createGain();
     lp.type = 'lowpass';
-    lp.frequency.value = 1200;                       // (mellower than his singing voice, at 2300)
-    g.gain.value = 0.15;                             // (softer than a song, at 0.42)
+    lp.frequency.value = 1500;                       // (mellower than his singing voice, at 2300)
+    g.gain.value = 0.14;                             // (softer than a song, at 0.42)
     lp.connect(g);
     g.connect(actx.destination);
     voiceOut = { ctx: actx, inp: lp, out: g };
     return lp;
   }
-  function chirp(at, f, dur, vol, bend) {           // one "syllable": a blip that slides from f to f × bend
+  function chirp(at, f, dur, vol, bend) {           // one "syllable": a soft, round blip that slides from f to f × bend
     const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'square';
+    o.type = 'triangle';
     o.frequency.setValueAtTime(f, at);
     o.frequency.exponentialRampToValueAtTime(f * bend, at + dur);
     g.gain.setValueAtTime(0.0001, at);
@@ -4924,12 +4996,12 @@
   const endOf = (s) => (/\?[^a-z0-9]*$/i.test(s) ? 1.3 : /![^a-z0-9]*$/i.test(s) ? 1.18 : /[.…][^a-z0-9]*$/i.test(s) ? 0.84 : 0);
   function nextPitch() {                             // his pitch wanders a little from word to word, like talking
     voiceStep = Math.max(-4, Math.min(5, voiceStep + Math.round(Math.random() * 4 - 2)));
-    return 540 * Math.pow(2, voiceStep / 12);
+    return 640 * Math.pow(2, voiceStep / 12);         // (a small, high voice: cute)
   }
   function voiceWord(word, ms) {                     // one word in his speech bubble
     if (!voiced(word)) return;
     const end = endOf(word);                         // the end of a sentence: a longer blip, up for ? and !, down for .
-    voiceGo((t) => chirp(t, nextPitch(), end ? 0.1 : Math.max(0.045, Math.min(0.075, ms / 2000)), 0.07, end || 1.06));
+    voiceGo((t) => chirp(t, nextPitch(), end ? 0.1 : Math.max(0.045, Math.min(0.075, ms / 2000)), 0.07, end || 1.12));
   }
   function voiceTalk(text) {                         // a chat message or a quick bubble: a short burst of chatter
     const words = String(text || '').split(/\s+/).filter(voiced);
@@ -4939,16 +5011,16 @@
       const n = Math.max(2, Math.min(7, Math.round(words.length / 2.5)));
       for (let i = 0; i < n; i++) {
         const last = i === n - 1, dur = last ? 0.11 : 0.055;
-        chirp(t, nextPitch(), dur, 0.07, last ? end : 1.06);
+        chirp(t, nextPitch(), dur, 0.07, last ? end : 1.12);
         t += dur + 0.035 + Math.random() * 0.035;
       }
     });
   }
   function voiceHello() {                            // "hi-hi!"
-    voiceGo((t) => { chirp(t, 620, 0.07, 0.07, 1.12); chirp(t + 0.11, 830, 0.17, 0.075, 1.25); });
+    voiceGo((t) => { chirp(t, 740, 0.07, 0.07, 1.12); chirp(t + 0.11, 990, 0.17, 0.075, 1.25); });
   }
   function voiceGiggle() {                           // "hehehe"
-    voiceGo((t) => [940, 880, 830, 780].forEach((f, i) => chirp(t + i * 0.08, f, 0.055, 0.065, 1.2)));
+    voiceGo((t) => [1110, 1040, 980, 920].forEach((f, i) => chirp(t + i * 0.08, f, 0.055, 0.065, 1.2)));
   }
   function setVoice(on) {
     voiceOn = !!on;
@@ -4983,9 +5055,9 @@
   const TALK_KEY = 'portfolio-chat-talk';
   const synth = window.speechSynthesis || null;
   const canTalk = !!(synth && typeof window.SpeechSynthesisUtterance === 'function');
-  const TONE = { pitch: 1.25, rate: 1.05, volume: 0.7 };   // his tone: a young guide, a touch quicker than normal
+  const TONE = { pitch: 1.35, rate: 1.05, volume: 0.6 };   // his tone: a small, cute guide, soft and a touch quick
   let talkOn = canTalk && (() => { try { return localStorage.getItem(TALK_KEY) === 'on'; } catch (e) { return false; } })();
-  let talkVoice, talkTok = 0, talkU = null, talkFailed = false, talkCutAt = 0;
+  let talkVoices = {}, talkTok = 0, talkU = null, talkFailed = false, talkCutAt = 0;
   let talkReading = null, talkAfter = null, talkLines = [], talkBusy = false;
   const talking = () => talkOn && voiceOn && !talkFailed && !document.hidden &&
     (!navigator.userActivation || navigator.userActivation.hasBeenActive);   // (no speech before a click: browsers refuse it)
@@ -4994,14 +5066,18 @@
     'tony', 'jason', 'alex', 'aaron', 'arthur', 'daniel', 'evan', 'nathan', 'tom', 'oliver', 'gordon', 'lee', 'rishi', 'david', 'mark', 'george', 'james', 'male'];
   const GIRLS = /female|zira|aria|jenny|ava|emma|michelle|samantha|karen|moira|tessa|fiona|victoria|susan|hazel|libby|sonia|natasha|clara|\bana\b|allison|nicky|martha|catherine|serena/;
   const ODD_VOICE = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|fred|good news|jester|junior|organ|superstar|trinoids|whisper|wobble|zarvox|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/;
-  function pickVoice() {
-    if (talkVoice !== undefined) return talkVoice;
+  // Filipino (or Taglish) words: read with a Filipino voice where the device has one (Angelo in Edge)
+  const FIL_WORDS = /\b(ang|ng|mga|sa|ay|ko|mo|niya|nya|siya|sya|ako|ikaw|hindi|naman|po|opo|na|din|rin|lang|ba|kasi|yung|talaga|para|kung|pero|dahil|ito|nito|natin|tayo|kayo|salamat|maganda|magaling|kaya|gusto|wala|meron|dito|diyan)\b/gi;
+  const isFil = (s) => { const n = (String(s).match(FIL_WORDS) || []).length; return n >= 2 && n / String(s).split(/\s+/).length >= 0.18; };
+  function pickVoice(want) {
+    want = want === 'fil' ? 'fil' : 'en';
+    if (talkVoices[want] !== undefined) return talkVoices[want];
     const list = synth.getVoices() || [];
     let best = null, top = -Infinity;
     list.forEach((v) => {
       const lang = String(v.lang || '').toLowerCase().replace('_', '-'), name = String(v.name || '').toLowerCase();
-      if (!lang.startsWith('en')) return;
-      let s = lang === 'en-us' ? 1 : /^en-(gb|au|ca|ie|nz)/.test(lang) ? 0.6 : 0.4;
+      if (want === 'fil' ? !/^(fil|tl)\b/.test(lang) : !lang.startsWith('en')) return;
+      let s = want === 'fil' ? (/angelo/.test(name) ? 3 : 1) : lang === 'en-us' ? 1 : /^en-(gb|au|ca|ie|nz)/.test(lang) ? 0.6 : 0.4;
       if (/natural|neural|premium|enhanced|wavenet/.test(name)) s += 4;
       if (/google/.test(name)) s += 1;
       const k = BOYS.findIndex((b) => new RegExp(`(^|[^a-z])${b}([^a-z]|$)`).test(name));
@@ -5010,10 +5086,11 @@
       if (ODD_VOICE.test(name)) s -= 9;
       if (s > top) { top = s; best = v; }
     });
-    if (list.length) talkVoice = best;               // (none yet: the voices are still loading)
+    if (want === 'fil' && !best) best = pickVoice('en');   // no Filipino voice here: his English one
+    if (list.length) talkVoices[want] = best;        // (none yet: the voices are still loading)
     return best;
   }
-  if (canTalk && synth.addEventListener) synth.addEventListener('voiceschanged', () => { talkVoice = undefined; });
+  if (canTalk && synth.addEventListener) synth.addEventListener('voiceschanged', () => { talkVoices = {}; });
   // What he says out loud: no emoji, markup or addresses read letter by letter
   function speechText(s) {
     return String(s || '')
@@ -5033,7 +5110,7 @@
   const sentencesOf = (text) => (speechText(text).match(/[^.!?…]+(?:[.!?…]+["”’)]*|$)/g) || []).map((x) => x.trim()).filter(spoken);
   /** One sentence out loud. o: { start(), word(k), end(ok) }; ok is null when something newer cut it off. */
   function speakOne(text, tok, o) {
-    const u = new SpeechSynthesisUtterance(text), v = pickVoice();
+    const u = new SpeechSynthesisUtterance(text), v = pickVoice(isFil(text) ? 'fil' : 'en');
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
     Object.assign(u, TONE);
     let started = false, done = false, k = 0;

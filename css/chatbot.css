@@ -319,6 +319,14 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   background: var(--grad); color: #06130e; font-weight: 500;
   border-bottom-right-radius: 6px;
 }
+/* "⚡ Flew you to Skills": a small note of what he just did on the page */
+.chat-did {
+  align-self: flex-start; margin: -4px 0 0 40px; padding: 3px 10px; border-radius: 999px;
+  font-size: .74rem; line-height: 1.4; color: #9fd8bf;
+  background: rgba(110, 231, 183, .08); border: 1px dashed rgba(110, 231, 183, .28);
+  animation: chat-in .45s var(--ease) both;
+}
+.chat-did strong { color: var(--a1); font-weight: 600; }
 .chat-rich p { margin: 0; }
 .chat-rich p + p, .chat-rich p + ul, .chat-rich ul + p { margin-top: 6px; }
 .chat-rich ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 3px; }
@@ -544,7 +552,7 @@ html.chat-lock { overflow: hidden; }
 /* ---------- Reduced motion: no bobbing or flying (JS teleports him), fades only ---------- */
 @media (prefers-reduced-motion: reduce) {
   .chat-panel, .stage-card, .ez-bubble, .chat-send, .ez-squash, .chat-face { translate: none !important; scale: none !important; rotate: none !important; }
-  .ez-bob, .ez-btn::before, .chat-msg, .chat-chips, .chat-faces { animation: none !important; }
+  .ez-bob, .ez-btn::before, .chat-msg, .chat-did, .chat-chips, .chat-faces { animation: none !important; }
   .ez-leg, .ez-arm, .ez-scarf-tail, .ez-broom { animation: none !important; }   /* he still changes pose, just without the swinging */
   .ez-rig, .ez-arm { transition: none !important; }
   .stage-body .w { transition: none; }
