@@ -43,7 +43,7 @@ window.PORTFOLIO_CONFIG = {
     "Location": "Daet, Camarines Norte, Philippines",
     "Education": "BS Computer Science",
     "Languages": "English, Filipino",
-    "Focus": "Web & Software Development"
+    "Focus": "AI Engineering"
   },
 
   // Skills: shown on the 3D globe AND as icon tiles in grouped boxes (each gets a fitting icon by its name).
