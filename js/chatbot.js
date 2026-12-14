@@ -70,7 +70,7 @@
   const lowerFirst = (s) => String(s || '').charAt(0).toLowerCase() + String(s || '').slice(1);
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const BOT_NAME = String(BOT.name || 'Ezeekiel');
-  // ChatGPT brain: the address of your Cloudflare Worker (ai-proxy/worker.js). Empty = built-in brain only.
+  // Claude brain: the address of your Cloudflare Worker (ai-proxy/worker.js). Empty = built-in brain only.
   const AI = Object.assign({ endpoint: '', timeout: 20000 }, BOT.ai);
   const AI_ON = /^https?:\/\/\S+$/i.test(String(AI.endpoint || '').trim());
 
@@ -871,7 +871,7 @@
   const hLove = () => R(`Aww! 💚 That made my day. ${FIRST} would love to hear from you too${EMAIL ? ` — **${EMAIL}**` : ''}!`, [emailChip(), CHIP.projects], [EZ('love')], 'affection');
   const hInsult = () => R("Ouch… 😢 I'm still learning. Tell me what you were looking for and I'll do my best!", [CHIP.help, CHIP.projects, CHIP.contact], [], 'sadness');
   const hMaker = () => R(`${FIRST} made me, as part of this portfolio. 🛠️ ` + (AI_ON
-    ? 'For open questions I think with ChatGPT (OpenAI); moving around, my faces and the games are plain JavaScript in your browser.'
+    ? 'For open questions I think with Claude (Anthropic); moving around, my faces and the games are plain JavaScript in your browser.'
     : "I'm plain JavaScript living in your browser — no AI service, nothing is sent anywhere."), [CHIP.built, CHIP.about], [], 'pride');
   const hDoing = () => R(pick(['Just floating around, keeping an eye on your cursor. 👀', 'Hanging out in my corner, waiting for questions! 🙂',
     'Polishing my broom. 🧹 Want to see a trick?']), mainChips(), [], 'contentment');
@@ -1191,7 +1191,7 @@
   }
 
   function hIdentity() {
-    const brain = AI_ON ? 'I think with ChatGPT (OpenAI), and I know this portfolio inside out' : 'I run entirely in your browser (no AI service, nothing is sent anywhere)';
+    const brain = AI_ON ? 'I think with Claude (Anthropic), and I know this portfolio inside out' : 'I run entirely in your browser (no AI service, nothing is sent anywhere)';
     return R(`I'm **${BOT_NAME}** — the little round guide who lives in ${FIRST}'s portfolio. 😄 ${brain}. I can:\n` +
       `• fly you to anything and explain it — or give you a hands-free tour\n• answer ${AI_ON ? 'just about any question' : 'questions about skills, projects and experience'}\n` +
       '• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom and do tricks 🧹 — and change colour with my mood\n• help you get in touch',
@@ -1430,14 +1430,14 @@
     'copy-email': 'happiness', 'copy-discord': 'happiness', 'intent:compliment': 'gratitude', 'intent:personal': 'curiosity',
     'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
-  // With ChatGPT on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
+  // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
   const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
     'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'party', 'uncolor', 'recolor', 'sing']);
 
   /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects.
       aiFirst: only answer what must stay local (games, yes/no to our own question, page commands)
-      and return null for the rest, which then goes to ChatGPT. */
+      and return null for the rest, which then goes to Claude. */
   function think(text, aiFirst) {
     const ball = game && game.kind === '8ball' ? game : null;
     const r = understand(text, aiFirst);
@@ -1470,7 +1470,7 @@
 
     for (const [why, re, fn] of COMMANDS) {
       if (!re.test(q.raw)) continue;
-      // "tell me more" continues our own list (projects, timeline...) but follows up on ChatGPT's own answers there
+      // "tell me more" continues our own list (projects, timeline...) but follows up on Claude's own answers there
       const local = LOCAL_ONLY.has(why) || (why === 'more' && ctx.last && ctx.last.kind !== 'ai');
       if (aiFirst && !local) return null;
       const r = fn(q);
@@ -1878,7 +1878,7 @@
         <input class="chat-input" id="chat-input" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" spellcheck="false" placeholder="Ask me anything — e.g. “show projects”">
         <button type="submit" class="chat-send" aria-label="Send" disabled>${ICON.send}</button>
       </form>
-      <p class="chat-foot mono">${AI_ON ? 'typed questions are answered by ChatGPT · please don\'t share private info' : 'runs in your browser · nothing is sent anywhere'}</p>
+      <p class="chat-foot mono">${AI_ON ? 'typed questions are answered by Claude · please don\'t share private info' : 'runs in your browser · nothing is sent anywhere'}</p>
     </section>
     <section class="chat-stage" data-mode="show" data-tail="left" tabindex="-1" aria-label="${name} is talking">
       <div class="stage-card">
@@ -3247,17 +3247,17 @@
     scrollLog();
   }
 
-  /* ---------- ChatGPT brain: typed questions go through your own Worker (ai-proxy/worker.js) ---------- */
+  /* ---------- Claude brain: typed questions go through your own Worker (ai-proxy/worker.js) ---------- */
   let aiFails = 0, aiNoted = false, briefText = '';
   const aiReady = () => AI_ON && aiFails < 2;               // two failures in a row: built-in brain for the rest of the visit
-  const talk = [];                                          // the conversation so far, as ChatGPT sees it
+  const talk = [];                                          // the conversation so far, as Claude sees it
   const plain = (s) => String(s || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1');
   function note(role, text) {
     if (!AI_ON || !text) return;
     talk.push({ role, content: clip(plain(text), role === 'user' ? 600 : 1000) });
     if (talk.length > 14) talk.splice(0, talk.length - 14);
   }
-  // What the page says about you, in a compact form ChatGPT answers from (all of it is public on the site anyway)
+  // What the page says about you, in a compact form Claude answers from (all of it is public on the site anyway)
   function brief() {
     if (briefText) return briefText;
     const L = [];
@@ -3304,7 +3304,7 @@
       return r;
     } catch (err) {
       aiFails++;
-      console.warn('[chatbot] ChatGPT unavailable, the built-in brain answers instead:', err && err.message);
+      console.warn('[chatbot] Claude unavailable, the built-in brain answers instead:', err && err.message);
       return null;
     } finally {
       clearTimeout(timer);
@@ -3315,7 +3315,7 @@
     sleep: [EZ('sleep')], hide: [{ do: 'close' }, EZ('peek')], 'spin-laptop': [{ do: 'laptop' }], 'spin-globe': [{ do: 'section', id: 'skills' }, { do: 'globe' }] };
   Object.keys(TRICK_LINES).forEach((k) => { TRICKS[k] = [EZ('trick', { name: k })]; });    // broom tricks: loop, zoom, sweep, heart…
   TRICKS.party = [EZ('party')];
-  // ChatGPT's answer { reply, emotion, action, target, followUp, chips } → one of our replies
+  // Claude's answer { reply, emotion, action, target, followUp, chips } → one of our replies
   function fromAI(d) {
     if (!d || typeof d.reply !== 'string' || !d.reply.trim()) return null;
     const word = String(d.emotion || '').toLowerCase();
@@ -3365,7 +3365,7 @@
     if (r) r.instant = true;                         // we already waited for it
     else if (!aiReady() && !aiNoted) {
       aiNoted = true;
-      addBot("My ChatGPT brain isn't answering right now, so I'll use my built-in one. 🧠", 'awkwardness');
+      addBot("My Claude brain isn't answering right now, so I'll use my built-in one. 🧠", 'awkwardness');
     }
     return r;
   }
@@ -3374,7 +3374,7 @@
   let queue = Promise.resolve();
   const enqueue = (fn) => (queue = queue.then(fn).catch((err) => console.error('[chatbot]', err)));
   const botSay = (r) => enqueue(() => render(r));
-  /** Something the visitor said. With ChatGPT set up, typed messages go to it unless they're a page command, a game
+  /** Something the visitor said. With Claude set up, typed messages go to it unless they're a page command, a game
       move or an answer to our own question; `local` (our own suggestion buttons) always uses the built-in brain. */
   function converse(text, shown, local) {
     return enqueue(async () => {

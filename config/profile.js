@@ -18,7 +18,7 @@ window.PORTFOLIO_CONFIG = {
 
   // Rotating lines in the hero (typewriter effect)
   roles: [
-    "Aspiring Software Developer",
+    "Aspiring AI Engineer",
     "Web Developer",
     "Creative Problem Solver",
     "Lifelong Learner"
@@ -151,7 +151,7 @@ window.PORTFOLIO_CONFIG = {
      tells jokes, plays games, sings little songs, shows over a hundred
      emotions (his colour changes with his mood) and does broom tricks.
      His built-in brain answers from the content in this file, right in
-     the visitor's browser. To make ChatGPT his brain for typed questions,
+     the visitor's browser. To make Claude his brain for typed questions,
      set ai.endpoint below (setup steps: ai-proxy/worker.js).
      ================================================================== */
   chatbot: {
@@ -159,12 +159,12 @@ window.PORTFOLIO_CONFIG = {
     name: "Ezeekiel",       // the bot's name
     flyAround: true,        // he rides his broom: tricks now and then, and along with the page as visitors scroll (false = only when asked)
 
-    // ChatGPT brain (optional). Paste the address of your Cloudflare Worker here, e.g.
+    // Claude brain (optional). Paste the address of your Cloudflare Worker here, e.g.
     // "https://ezeekiel-brain.yourname.workers.dev". Empty = built-in brain only.
     // When set, typed questions — plus the public content of this file, so he can answer
-    // about you — go to OpenAI through the Worker. Your OpenAI key stays in the Worker.
+    // about you — go to Anthropic's Claude through the Worker. Your API key stays in the Worker.
     ai: {
-      endpoint: ""
+      endpoint: "https://ezeekiel-brain.ezeekiel-brain.workers.dev"
     },
 
     // Your own answers. "ask" = words or phrases that trigger it, "answer" = what the bot replies.
