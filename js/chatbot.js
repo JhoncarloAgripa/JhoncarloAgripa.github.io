@@ -4890,8 +4890,8 @@
     if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
     const lp = actx.createBiquadFilter(), g = actx.createGain();
     lp.type = 'lowpass';
-    lp.frequency.value = 1400;                       // (mellower than his singing voice, at 2300)
-    g.gain.value = 0.2;                              // (softer than a song, at 0.42)
+    lp.frequency.value = 1200;                       // (mellower than his singing voice, at 2300)
+    g.gain.value = 0.15;                             // (softer than a song, at 0.42)
     lp.connect(g);
     g.connect(actx.destination);
     voiceOut = { ctx: actx, inp: lp, out: g };
@@ -4983,7 +4983,7 @@
   const TALK_KEY = 'portfolio-chat-talk';
   const synth = window.speechSynthesis || null;
   const canTalk = !!(synth && typeof window.SpeechSynthesisUtterance === 'function');
-  const TONE = { pitch: 1.25, rate: 1.05, volume: 0.85 };   // his tone: a young guide, a touch quicker than normal
+  const TONE = { pitch: 1.25, rate: 1.05, volume: 0.7 };   // his tone: a young guide, a touch quicker than normal
   let talkOn = canTalk && (() => { try { return localStorage.getItem(TALK_KEY) === 'on'; } catch (e) { return false; } })();
   let talkVoice, talkTok = 0, talkU = null, talkFailed = false, talkCutAt = 0;
   let talkReading = null, talkAfter = null, talkLines = [], talkBusy = false;
