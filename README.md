@@ -33,10 +33,10 @@ The site is built with plain HTML, CSS and JavaScript, with no framework, build 
 
 ## Deployment
 
-- `deploy.ps1` refreshes the asset list, commits and pushes to `main`. GitHub Pages republishes the site within a few minutes.
+- `deploy.ps1` (local, not in this repository) refreshes the asset list, commits and pushes to `main`. GitHub Pages republishes the site within a few minutes.
 - `update-gallery.ps1` rebuilds `assets/manifest.js` from the `assets/` folders.
 - `update-social-card.ps1` renders the link-preview image, `assets/social/og-image.jpg`.
-- `serve.ps1` serves the site on the local network for testing on a phone.
+- `serve.ps1` (local, not in this repository) serves the site on the local network for testing on a phone.
 
 The Worker is deployed separately with Wrangler, and the API key is stored as a Worker secret. The Worker's source code is not included in this repository.
 
