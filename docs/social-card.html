@@ -48,7 +48,7 @@
   .main { margin: auto 0; }
   .main > :last-child { margin-bottom: 0; }
   .brand svg { width: 54px; height: 54px; overflow: visible; }
-  .url { font-family: var(--mono); font-size: 20px; font-weight: 500; color: var(--muted); }
+  .url { font-family: var(--mono); font-size: 20px; font-weight: 500; color: var(--muted); white-space: nowrap; }
   .eyebrow {
     display: inline-flex; align-items: center; gap: 12px; padding: 10px 20px; border-radius: 999px;
     border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.045);
@@ -147,7 +147,7 @@
 <script src="../assets/manifest.js"></script>
 <script>
 (function () {
-  var SITE = 'jhoncarloagripa.github.io';           // the address printed on the card
+  var SITE = 'jhoncarloagripa.github.io/Agripa_Personal-Portfolio';   // the address printed on the card
   var C = window.PORTFOLIO_CONFIG || {};
   var A = window.PORTFOLIO_ASSETS || {};
   var info = C.info || {};
