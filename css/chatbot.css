@@ -501,6 +501,48 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 }
 .chat-face:active { scale: .92; }
 
+/* a message for the owner, written right in the chat */
+.chat-compose {
+  position: relative; display: grid; gap: 8px;
+  margin-left: 34px; padding: 12px; border-radius: 16px;
+  border: 1px solid var(--chat-line); background: rgba(110, 231, 183, .05);
+  animation: chat-in .45s var(--ease) .08s both;
+}
+.chat-compose-title { margin: 0; font-size: .84rem; font-weight: 600; color: #f3fcf7; }
+.chat-compose textarea, .chat-compose-from {
+  width: 100%; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid var(--border); background: rgba(0, 0, 0, .3);
+  color: var(--text); font: inherit; font-size: .86rem; line-height: 1.5;
+  outline: none; transition: border-color .2s, box-shadow .2s;
+}
+.chat-compose textarea { min-height: 96px; max-height: 220px; resize: vertical; }
+.chat-compose :is(textarea, .chat-compose-from)::placeholder { color: rgba(147, 171, 159, .75); }
+.chat-compose :is(textarea, .chat-compose-from):focus { border-color: rgba(110, 231, 183, .55); box-shadow: 0 0 0 3px rgba(110, 231, 183, .13); }
+.chat-compose :is(textarea, .chat-compose-from):focus-visible { outline: none; }
+.chat-compose-count { margin-top: -4px; text-align: right; font-size: .68rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chat-compose-count.near { color: #fbbf24; }
+.chat-compose-note { margin: 0; font-size: .72rem; line-height: 1.45; color: var(--muted); }
+.chat-compose-err { margin: 0; font-size: .76rem; line-height: 1.45; color: #fca5a5; }
+.chat-compose-err a { color: var(--a1); text-decoration: underline; text-underline-offset: 3px; }
+.chat-compose-row { display: flex; justify-content: flex-end; gap: 8px; }
+.chat-compose-row button {
+  padding: 8px 16px; border-radius: 999px; font-size: .82rem; font-weight: 600; line-height: 1.2;
+  transition: background .2s, color .2s, border-color .2s, opacity .2s, scale .25s var(--ease);
+}
+.chat-compose-cancel { border: 1px solid var(--border); color: var(--muted); }
+.chat-compose-send { background: var(--grad); color: #06130e; }
+@media (hover: hover) {
+  .chat-compose-cancel:not(:disabled):hover { border-color: rgba(110, 231, 183, .45); color: var(--text); }
+  .chat-compose-send:not(:disabled):hover { scale: 1.04; }
+}
+.chat-compose :disabled { opacity: .5; cursor: default; }
+.chat-compose.busy .chat-compose-send { opacity: .75; }
+.chat-compose .chat-hp { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.chat-compose.sent { gap: 6px; border-style: dashed; }
+.chat-compose-sent { margin: 0; font-size: .86rem; line-height: 1.5; color: #d3e6dc; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 160px; overflow-y: auto; }
+.chat-compose-by { margin: 0; font-size: .72rem; color: var(--muted); overflow-wrap: anywhere; }
+.chat .chat-compose-row button:focus-visible { border-radius: 999px; }
+
 /* ---------- Input ---------- */
 .chat-form { flex: none; display: flex; gap: 8px; padding: 10px 12px 6px; border-top: 1px solid var(--border); }
 .chat-input {
@@ -673,7 +715,8 @@ html.chat-lock { overflow: hidden; }
 /* ---------- Reduced motion: no bobbing or flying (JS teleports him), fades only ---------- */
 @media (prefers-reduced-motion: reduce) {
   .chat-panel, .stage-card, .ez-bubble, .chat-send, .ez-squash, .chat-face { translate: none !important; scale: none !important; rotate: none !important; }
-  .ez-bob, .ez-btn::before, .chat-msg, .chat-did, .chat-chips, .chat-faces { animation: none !important; }
+  .ez-bob, .ez-btn::before, .chat-msg, .chat-did, .chat-chips, .chat-faces, .chat-compose { animation: none !important; }
+  .chat-compose-send { scale: none !important; }
   .ez-leg, .ez-arm, .ez-scarf-tail, .ez-broom { animation: none !important; }   /* he still changes pose, just without the swinging */
   .ez-ground.lava, .ez-load i { animation: none !important; transition: none !important; }
   .ez-rig, .ez-arm { transition: none !important; }

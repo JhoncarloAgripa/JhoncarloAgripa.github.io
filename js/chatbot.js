@@ -96,6 +96,11 @@
   // Claude brain: the address of your Cloudflare Worker (ai-proxy/worker.js). Empty = built-in brain only.
   const AI = Object.assign({ endpoint: '', timeout: 20000 }, BOT.ai);
   const AI_ON = /^https?:\/\/\S+$/i.test(String(AI.endpoint || '').trim());
+  // Messages for you: visitors write one in the chat and it goes to the same Worker (/message), which keeps it for
+  // the Inbox on its /stats page (and can ping you on Discord). It is never sent to Claude. messages: false turns it off.
+  const MSG_ON = AI_ON && BOT.messages !== false;
+  const MSG_URL = String(AI.endpoint || '').trim().replace(/\/+$/, '') + '/message';
+  const MSG_MAX = 1000;                              // characters (the Worker takes no more)
 
   /* ================= Your content (from config/profile.js) ================= */
   const FIRST = C.firstName || 'the developer';
@@ -1252,7 +1257,8 @@
     SOCIALS.forEach((s) => lines.push(s.url ? `• ${platformName(s)}: [${prettyUrl(s.url)}](${s.url})` : `• ${platformName(s)}: **${s.copy}**`));
     const status = C.status ? ` ${FIRST} is ${lowerFirst(C.status)}.` : '';
     const r = R(`📬 Let's connect!${status}${lines.length ? '\n' + lines.join('\n') : ''}`,
-      SOCIALS.filter((s) => s.url).slice(0, 2).map((s) => linkChip(platformName(s), s.url)).concat(resumeChip()), [{ do: 'section', id: 'contact' }], 'hope');
+      [MSG_ON ? sayChip(`✉️ Message ${FIRST}`, `Send ${FIRST} a message`) : null]
+        .concat(SOCIALS.filter((s) => s.url).slice(0, 2).map((s) => linkChip(platformName(s), s.url)), resumeChip()), [{ do: 'section', id: 'contact' }], 'hope');
     if (!EMAIL) return r;
     return withAsk(r, `Want me to copy ${FIRST}'s email for you?`, () => R(null, [], [{ do: 'copy', text: EMAIL, what: 'email address' }]), '📋 Copy the email');
   }
@@ -1266,6 +1272,69 @@
     if (!PHONE) return hContact();
     return R(`📱 ${FIRST}'s number is **${PHONE_SHOWN}**`, [linkChip('Call', 'tel:' + PHONE.replace(/[^\d+]/g, '')), copyChip(PHONE, 'phone number', 'Copy number')],
       [{ do: 'el', sel: '#contact-phone', section: 'contact' }]);
+  }
+
+  /* ---------- Messages for the owner: "send Jhoncarlo a message", "tell him that…", "pakisabi kay…" ----------
+     A message box opens in the chat; what the visitor writes there goes to the Worker's Inbox (never to Claude). */
+  let msgRes = null;
+  function msgRe() {                                 // built on first use (the names come from the config)
+    if (msgRes) return msgRes;
+    const names = uniq(normalize(FULL).split(' ').filter((w) => w.length > 2)).join('|') || 'owner';
+    const who = `(?:him|them|the (?:owner|developer|dev|creator|author)|(?:mr |sir |kuya )?(?:${names})(?: (?:${names}))*)`;
+    const det = '(?: (?:a|an|my|some|this|the|one|quick|little|short|small|nice|private|anonymous))';
+    const ask = new RegExp([
+      // send / leave / drop… (him) a message, a note, feedback, a review…
+      `\\b(?:send|leave|drop|pass|shoot|post)(?: (?:${who}|it))?${det}* (?:messages?|msgs?|notes?|dms?|pms?|feedback|comments?|reviews?|shout ?outs?)\\b`,
+      `\\bgive(?: ${who})?${det}* (?:messages?|notes?|feedback|shout ?outs?)\\b|\\bwrite(?: ${who})?${det}+ (?:messages?|msgs?|notes?)\\b`,
+      `\\b(?:send|leave|drop) (?:a |some |my )?suggestions?\\b|\\bdrop (?:${who} )?a line\\b`,
+      // message / dm / talk to… him or the owner by name
+      `\\b(?:message|msg|dm|pm|ping|talk to|talk with|speak to|speak with|chat with|write to) ${who}\\b`,
+      `\\b(?:say|send) (?:hi|hello|thanks|thank you|something|my regards|regards|greetings) to ${who}\\b`,
+      // tell him… / let Jhoncarlo know… (but not "tell him about", and "let him cook" is a meme)
+      `^(?:(?:hey|hi|hello|yo|ok|okay) )?(?:(?:can|could|would|will) (?:you|u) |please |pls |plz |kindly )*(?:tell ${who}|let ${who} know)\\b(?! about\\b)`,
+      `\\b(?:contact|message) form\\b|^(?:messages?|feedback|leave a message|send a message|send feedback|leave feedback|suggestion box|guest ?book)$`
+    ].join('|'));
+    // "can you give feedback on my code?" asks for HIS opinion: not a message for the owner, unless the owner is named
+    const forMe = /\b(?:can|could|would|will) (?:you|u) (?:please )?(?:give|leave|post|write|drop)\b/;
+    const named = new RegExp(`\\b${who}\\b`);
+    // Where the message itself sits in what they typed (in their own words, case and all)
+    const whoText = who.replace(/ /g, '\\s+');
+    const tell = [
+      /\b(?:saying|that says|which says)\b[\s:,–—-]*(.+)$/i,
+      /\b(?:message|msg|note|dm|pm|mensahe)\b[^:]{0,50}:\s*(.+)$/i,
+      new RegExp(`\\b(?:tell\\s+${whoText}|let\\s+${whoText}\\s+know)\\b(?!\\s+about\\b)[\\s,:–—-]*(?:that\\b[\\s,:]*)?(.+)$`, 'i'),
+      new RegExp(`\\b(?:message|msg|dm|pm|ping|write to)\\s+${whoText}\\s*(?::\\s*|\\s+that\\s+)(.+)$`, 'i'),
+      /\b(?:paki ?sabi(?:han)?|sabihin mo|sabihan mo|paki ?parating|iparating mo)\b(?:\s+(?:po|naman|nga))*(?:\s+(?:sa\s+(?:kanya|kaniya)|kay\s+\S+(?:\s+\S+)?|kina\s+\S+))?\s+(?:na|that)\b[\s,:]*(.+)$/i
+    ];
+    return (msgRes = { ask, forMe, named, tell });
+  }
+  const msgAsk = (s) => { const m = msgRe(); return m.ask.test(s) && !(m.forMe.test(s) && !m.named.test(s)); };   // (on normalized text)
+  function msgPrefill(said) {
+    const s = String(said || '').replace(/\s+/g, ' ').trim();
+    for (const re of msgRe().tell) {
+      const m = s.match(re);
+      if (!m) continue;
+      const t = m[1].trim().replace(/^["“'‘]+|["”'’]+$/g, '').replace(/[\s,]+(?:please|pls|po|for me|thanks|thank you)[.!?]*$/i, '').trim();
+      if (t.length < 2 || /^(?:that|na|about)$/i.test(t)) continue;
+      return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, MSG_MAX);
+    }
+    return '';
+  }
+  function hMessage(prefill) {
+    ctx.last = { kind: 'message' };
+    if (!MSG_ON) {                                   // no Worker: the email it is
+      if (!EMAIL) return hContact();
+      return R(filAsked ? `Hindi ako makapagpasa ng mensahe mula rito, pero puwede mong i-email si ${FIRST}! 📧`
+        : `I can't pass messages along from here, but you can email ${FIRST} directly! 📧`,
+      [emailChip(), linkChip('✉️ Write an email', 'mailto:' + EMAIL)], [], 'sympathy');
+    }
+    const text = prefill
+      ? (filAsked ? 'Sige! ✉️ Naisulat ko na para sa iyo: basahin mo muna, tapos pindutin ang **Send**.'
+        : `Got it! ✉️ I wrote that down for you: check it, then hit **Send** and it goes straight to ${FIRST}.`)
+      : filAsked ? pick([`Sige! ✉️ Isulat mo sa ibaba ang mensahe mo para kay ${FIRST}, at ipapadala ko.`,
+        `Oo naman! 💌 I-type mo lang sa ibaba, at diretso itong makakarating kay ${FIRST}.`])
+        : pick([`Sure! ✉️ Write your message for ${FIRST} below and I'll deliver it.`, `Of course! 💌 Type it below and it goes straight to ${FIRST}.`]);
+    return R(text, [], [{ do: 'compose', text: prefill || '' }], 'eagerness');
   }
   function hLocation() {
     if (!LOCATION) return R(`The location isn't listed, but ${FIRST} is easy to reach online.`, [CHIP.contact]);
@@ -1364,10 +1433,15 @@
      whole phrases ("ipakita mo", "sino si", "paano ko siya makokontak"), then words ("kasanayan" → skills), and the
      little words that only hold a sentence together are dropped. Claude gets the visitor's own words, and answers in
      their language. */
-  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan)\b/;
+  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan|mensahe|sabi|pakisabi|sabihin|sabihan|iparating|pakiparating|iwan|iiwan|iwanan|padala|magpadala|ipadala|padalhan|sulat)\b/;
   const FIL_PHRASES = [
     [/^(ano|anong|anu) (ang |ung |yung )?(kaya mong gawin|kaya mo|pwede mong gawin|puwede mong gawin|magagawa mo)\b.*$/, 'what can you do'],
     [/\b(sino|cno) ka( ba)?\b/, 'who are you'],
+    // a message for the owner: "pakisabi kay Jhoncarlo na…", "mag-iwan ng mensahe", "magpadala ng mensahe", "i-message"
+    [/\b(paki ?sabi(han)?|sabihin mo|sabihan mo|paki ?parating|iparating mo)( (po|naman|nga))*( sa (kanya|kaniya))?( (kay|kina))?\b/, 'tell him'],
+    [/\b(mag ?iwan|mag iiwan|iiwan|iwanan|iwan)( (ako|ko|kita|po|lang|ka|na))*( (ng|nang))? (mensahe|message|msg|sulat|note|feedback)\b/, 'leave a message'],
+    [/\b(mag ?padala|magpapadala|padalhan|ipadala|mag ?send|i ?send)( (ako|ko|kita|po|lang|mo|ka|siya|sya|na))*( (ng|nang))? (mensahe|message|msg|sulat|dm)\b/, 'send a message'],
+    [/\b(i ?message|i ?dm|mag ?message|mag ?dm)\b/, 'message him'],
     [/\b(sino|cno) (ba )?(si|c) /, 'who is '],
     [/\b(ilibot mo ako|i libot mo ako|ilibot mo kami|libutin natin|ikot tayo|tour tayo|samahan mo ako)\b/, 'give me the tour'],
     [/\b(magbiro ka|mag joke ka|joke ka( naman)?|bigyan mo ako ng biro|patawanin mo ako)\b/, 'tell me a joke'],
@@ -1399,6 +1473,14 @@
   const FIL_GLUE = new Set(['ba', 'naman', 'nga', 'po', 'ho', 'mo', 'ko', 'niya', 'nya', 'nila', 'ang', 'ng', 'nang', 'mga', 'yung', 'ung',
     'si', 'kay', 'sa', 'na', 'pa', 'lang', 'din', 'rin', 'ito', 'iyan', 'yan', 'dito', 'siya', 'sya', 'ka', 'kayo', 'natin', 'namin',
     'ni', 'ay', 'kanya', 'kaniya', 'kanyang', 'kaniyang', 'niyang', 'nyang', 'akin', 'sakin', 'mong', 'kong', 'daw', 'raw', 'kasi', 'eh']);
+  // Is the visitor writing in Filipino? English is the default: one short word that also turns up in English
+  // ("ng-model", "PO box", "Tara", "with gusto") isn't enough on its own, a clearly Filipino word or two of them are.
+  const FIL_SHY = new Set(['ang', 'ng', 'ko', 'mo', 'po', 'tara', 'gusto', 'ilan', 'yung']);
+  const FIL_HINT_ALL = new RegExp(FIL_HINT.source, 'g');
+  function filWrites(t) {
+    const hits = uniq(String(t || '').match(FIL_HINT_ALL) || []);
+    return hits.some((w) => !FIL_SHY.has(w)) || hits.length >= 2;
+  }
   function fromFilipino(text) {
     let t = normalize(text);
     if (!FIL_HINT.test(t) || GREETING.test(t) && t.split(' ').length <= 3) return text;   // English, or a Filipino hello (already known)
@@ -1491,9 +1573,11 @@
     ['listen', 'Read it to me', 'I read everything out loud'], ['mute', 'Mute', 'no sounds'], ['unmute', 'Unmute', 'sounds back on'],
     ['journey', 'Show the journey', 'education & experience'], ['certificates', 'Show the certificates', 'certificates & diplomas'],
     ['email', 'Copy the email', 'copy the email address'], ['games', "Let's play a game", 'games'], ['joke', 'Tell me a joke', 'a joke'],
+    ['message', `Send ${FIRST} a message`, `send ${FIRST} a message`],
     ['secrets', 'Secrets', 'the hidden secrets you found'], ['privacy', 'Privacy', 'what I keep track of'], ['clear', 'Clear', 'a fresh start']
   ];
-  const SLASH_ALIAS = { cv: 'resume', 'résumé': 'resume', hire: 'recruiter', recruit: 'recruiter', certs: 'certificates', mail: 'email', commands: 'help', eggs: 'secrets', read: 'listen', reset: 'clear' };
+  const SLASH_ALIAS = { cv: 'resume', 'résumé': 'resume', hire: 'recruiter', recruit: 'recruiter', certs: 'certificates', mail: 'email', commands: 'help', eggs: 'secrets', read: 'listen', reset: 'clear',
+    msg: 'message', dm: 'message', feedback: 'message', note: 'message' };
   // "/skills" → what it stands for; "/rec ai" → "Recommend a project about ai"; null = not a slash command
   function slashText(text) {
     const m = String(text || '').trim().match(/^\/\s*([^\s/]*)\s*(.*)$/);
@@ -1504,7 +1588,7 @@
     if (hits[0][0] !== word && hits.length > 1) return { help: true, typed: m[1], some: hits.map(([c]) => c) };   // "/rec": which one?
     const [cmd, means] = hits[0];
     if (cmd === 'help') return { help: true };
-    return { cmd, text: cmd === 'recommend' && m[2] ? `${means} about ${m[2]}` : means };
+    return { cmd, text: cmd === 'recommend' && m[2] ? `${means} about ${m[2]}` : means, arg: m[2] };   // ("/message Hi!" keeps "Hi!")
   }
   function hSlash(typed, some) {
     if (some) return R(`Did you mean ${joinList(some.map((c) => `**/${c}**`)).replace(/ and /, ' or ')}? 🤔`, some.map((c) => ({ label: '/' + c, say: '/' + c })), [], 'curiosity');
@@ -1607,6 +1691,7 @@
     return R(`🔒 Here's what I keep track of:\n• **Your visits and the secrets you've found** stay on your own device.\n` +
       (TRACK_ON ? `• **Anonymous counts** go to ${FIRST}'s own server: the topic of each question (like “skills”, never what you typed), which sections get viewed, and which features get used. No names, no cookies, no ID.\n` : '') +
       (AI_ON ? "• **Typed questions** are answered by Claude, so please don't share private info here.\n" : "• **Everything I say** comes from this page. Nothing you type is sent anywhere.\n") +
+      (MSG_ON ? `• **Messages you send ${FIRST}** go to ${FIRST}'s own inbox, with the name or email you add (if any). They are never sent to Claude.\n` : '') +
       (TRACK_ON ? 'Turn on “Do Not Track” in your browser and I count nothing at all.' : ''), [CHIP.projects, CHIP.contact], [], 'reassurance');
   }
 
@@ -1621,6 +1706,7 @@
       '• **Tricks** — “dance!”, “moonwalk”, “do the robot”, “walk around”, “run!”, “barrel roll”, “do a meme”, “the floor is lava”\n' +
       `• **Play with the page** — “spin ${FIRST}'s name”, “spin the laptop”, “spin the globe”, “flip the cards”, “page party”\n` +
       '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
+      (MSG_ON ? `• **Message ${FIRST}** — “send ${FIRST} a message”, “tell ${FIRST} that…” and I'll deliver it\n` : '') +
       `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”\n` +
       '• **Shortcuts** — type “/” for commands like /skills, /projects, /resume, /recruiter\n' +
       '• **Colours** — “turn blue”, “party mode”; and “stay still” / “fly around”\n' +
@@ -1764,6 +1850,8 @@
     ['close', /^(close|exit|quit|minimi[sz]e|close (the )?chat)$/, () => R(pick([`See you around! I'll be right here in the corner — ${tap} me anytime. 👋`,
       `Closing up — ${tap} me whenever you need me! 👋`]), [], [{ do: 'close' }])],
     ['hide', /^(hide|go away|hide yourself|go hide|leave me alone|get lost|shoo|hide and seek|peekaboo|peek a boo)( please| bro)?$/, () => hHide()],
+    // a message for the owner (before "tour", "recruiter" and the tricks: "leave him a note about the tour" is a message)
+    ['message', { test: (s) => msgAsk(s) }, () => hMessage(msgPrefill(heard))],
     // his voice, the little chirps as he talks: off / back on (before "quiet", which is about explaining as you scroll)
     ['recruiter', /^(recruiter|recruiter mode|recruiter view|hr mode|hiring mode|for recruiters?|summary|quick summary)$|\b(i ?m|i am|we ?re|we are) (a |an |from )?(recruiter|recruiters|hiring manager|hr|headhunter|talent (scout|acquisition)|employer|hiring|company looking)\b|\b(recruiter|hiring|hr|employer) (summary|overview|view|mode)\b|\bwhy (should (i|we) )?hire\b|\bsummar(y|ize|ise) (of )?(his |the |your owner s )?(qualifications|profile|resume|cv|skills and experience)\b|\bqualifications\b|\b(tl ?dr|elevator pitch)\b/, () => hRecruiter()],
     ['recommend', /\brecommend\b|\bsuggest (a |me a |one |some )?projects?\b|\bwhich project (should|to|do you)\b|\b(best|top) project for me\b|\bwhat (project )?should i (see|look at|check( out)?)\b|^(i m|im|i am) (really |very |mostly |more )?(into|interested in)\b|\bprojects? (about|for|on|with) (ai|web|design|data|games?|mobile|backend)\b/, (q) => hRecommend(q)],
@@ -1864,11 +1952,11 @@
     globe: 'excitement', help: 'eagerness', identity: 'enthusiasm', 'how-are-you': 'happiness', thanks: 'gratitude', bye: 'bittersweet joy',
     nice: 'gratitude', ack: 'happiness', close: 'cheekiness', search: 'interest', fallback: 'confusion', project: 'fascination',
     skill: 'confidence', timeline: 'happy nostalgia', credential: 'pride', tag: 'interest', faq: 'happiness', 'game-hint': 'patience',
-    'copy-email': 'happiness', 'copy-discord': 'happiness', 'intent:compliment': 'gratitude', 'intent:personal': 'curiosity',
+    'copy-email': 'happiness', 'copy-discord': 'happiness', message: 'eagerness', 'intent:compliment': 'gratitude', 'intent:personal': 'curiosity',
     'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
-  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
+  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'message', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
     'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'fun', 'party', 'uncolor', 'recolor', 'sing']);
 
@@ -1883,11 +1971,13 @@
     if (ball && game === ball && !(r && r.why === 'game-hint')) game = null;
     return r;
   }
+  let heard = '';                                    // what the visitor typed, as typed (a message for the owner keeps their words)
   function understand(text, aiFirst) {
     const sl = slashText(text);                      // "/skills": what it stands for; "/" alone: the list
     if (sl && sl.help) return Object.assign(hSlash(sl.typed, sl.some), { why: 'slash', mood: 'eagerness' });
-    if (sl) text = sl.text;
-    filAsked = FIL_HINT.test(normalize(text));
+    heard = String(text || '');
+    if (sl) { text = sl.text; heard = sl.cmd === 'message' && sl.arg ? 'message: ' + sl.arg : ''; }
+    filAsked = filWrites(normalize(text));
     text = fromFilipino(text);                       // "ipakita mo ang projects" → "show me projects"
     let q = prep(text);
     if (/^hello,? (world|wolrd)$/.test(q.raw)) {     // (before "hello" is taken as a greeting)
@@ -5075,6 +5165,124 @@
     scrollLog();
   }
 
+  /* A message for the owner, written right here in the chat. One box at a time; an unsent draft is kept (Cancel or
+     asking again brings it back). What's typed in the box goes to the Worker's Inbox only, never to Claude, and the
+     box speaks English unless the visitor is writing in Filipino. */
+  const MSG_UI = {
+    en: { title: `Message for ${FIRST}`, ph: 'Write your message…', from: 'Your name or email (optional)', fromPh: 'Your name or email (optional)',
+      note: `Add your email if you'd like a reply. Only ${FIRST} reads this, so please don't include passwords or other private info.`, cancel: 'Cancel', send: 'Send', sending: 'Sending…',
+      sent: `Sent to ${FIRST}`, fromLine: 'From', empty: 'Write your message first. ✍️', or: 'or', mail: 'email it instead', mailAlt: 'Or email it instead.' },
+    fil: { title: `Mensahe para kay ${FIRST}`, ph: 'Isulat dito ang mensahe mo…', from: 'Pangalan o email mo (opsyonal)', fromPh: 'Pangalan o email mo (opsyonal)',
+      note: `Ilagay ang email mo kung gusto mong masagot. Si ${FIRST} lang ang makakabasa nito, kaya huwag maglagay ng password o pribadong impormasyon.`, cancel: 'Huwag na', send: 'Ipadala', sending: 'Ipinapadala…',
+      sent: `Naipadala kay ${FIRST}`, fromLine: 'Mula kay', empty: 'Sumulat ka muna ng mensahe. ✍️', or: 'o kaya', mail: 'i-email na lang', mailAlt: 'O kaya, i-email na lang.' }
+  };
+  let draft = '', composeN = 0;
+  function addComposer(prefill) {
+    const old = $('.chat-compose:not(.sent)', log);
+    if (old) { draft = $('textarea', old).value; old.remove(); }
+    const lang = filAsked ? 'fil' : 'en', T = MSG_UI[lang], id = 'chat-msg-' + (++composeN);
+    const box = document.createElement('form');
+    box.className = 'chat-compose';
+    box.noValidate = true;
+    box.dataset.lang = lang;
+    box.setAttribute('aria-label', T.title);
+    box.innerHTML = `<label class="chat-compose-title" for="${id}-text"><span aria-hidden="true">✉️</span> ${esc(T.title)}</label>` +
+      `<textarea id="${id}-text" rows="4" maxlength="${MSG_MAX}" placeholder="${esc(T.ph)}" aria-describedby="${id}-note"></textarea>` +
+      `<span class="chat-compose-count" aria-hidden="true"></span>` +
+      `<label class="chat-sr" for="${id}-from">${esc(T.from)}</label>` +
+      `<input class="chat-compose-from" id="${id}-from" type="text" maxlength="120" autocomplete="email" spellcheck="false" placeholder="${esc(T.fromPh)}">` +
+      `<div class="chat-hp" aria-hidden="true" inert><input type="text" name="ez-website" tabindex="-1" autocomplete="off"></div>` +
+      `<p class="chat-compose-note" id="${id}-note">${esc(T.note)}</p>` +
+      '<p class="chat-compose-err" role="alert" hidden></p>' +
+      `<div class="chat-compose-row"><button type="button" class="chat-compose-cancel">${esc(T.cancel)}</button>` +
+      `<button type="submit" class="chat-compose-send">${esc(T.send)} <span aria-hidden="true">➤</span></button></div>`;
+    const ta = $('textarea', box), count = $('.chat-compose-count', box);
+    const recount = () => { count.textContent = `${ta.value.length}/${MSG_MAX}`; count.classList.toggle('near', ta.value.length > MSG_MAX - 100); };
+    ta.value = (prefill || draft || '').slice(0, MSG_MAX);
+    recount();
+    ta.addEventListener('input', () => { recount(); msgErr(box, ''); });
+    ta.addEventListener('keydown', (e) => {                    // Ctrl/⌘ + Enter sends (Enter alone is a new line)
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendMessage(box); }
+    });
+    box.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(box); });
+    $('.chat-compose-cancel', box).addEventListener('click', () => {
+      draft = ta.value;
+      box.remove();
+      const kept = draft.trim();
+      botSay(R(lang === 'fil' ? (kept ? 'Sige! Itinabi ko ang naisulat mo, kung sakaling magbago ang isip mo. ✉️' : 'Sige, sa susunod na lang! 👋')
+        : kept ? "No problem! I kept what you wrote, in case you change your mind. ✉️" : 'No problem! Maybe later. 👋',
+      [sayChip(kept ? '✉️ Back to my message' : `✉️ Message ${FIRST}`, `Send ${FIRST} a message`), CHIP.projects, CHIP.contact], [], 'contentment'));
+    });
+    log.appendChild(box);
+    scrollLog();
+    // (phones: no keyboard popping up uninvited; they tap the box)
+    if (!isTouch) setTimeout(() => { if (box.isConnected && isOpen()) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); } }, 120);
+  }
+  function msgErr(box, html) {
+    const p = $('.chat-compose-err', box);
+    if (!p) return;
+    p.innerHTML = html;
+    p.hidden = !html;
+  }
+  async function sendMessage(box) {
+    if (box.classList.contains('busy') || box.classList.contains('sent')) return;
+    const T = MSG_UI[box.dataset.lang] || MSG_UI.en, fil = box.dataset.lang === 'fil';
+    const ta = $('textarea', box), text = ta.value.trim(), from = $('.chat-compose-from', box).value.trim().replace(/\s+/g, ' ');
+    if (text.length < 2) { msgErr(box, esc(T.empty)); ta.focus(); return; }
+    msgErr(box, '');
+    const controls = $$('textarea, input, button', box), sendBtn = $('.chat-compose-send', box);
+    box.classList.add('busy');
+    box.setAttribute('aria-busy', 'true');
+    controls.forEach((el) => { el.disabled = true; });
+    sendBtn.textContent = T.sending;
+    let status = 0;
+    const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      if (navigator.onLine === false) throw new Error('offline');
+      const res = await fetch(MSG_URL, {
+        method: 'POST', credentials: 'omit', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, from, hp: $('.chat-hp input', box).value, lang: box.dataset.lang, page: current })
+      });
+      const j = await res.json().catch(() => null);
+      status = res.ok ? (j && j.ok === true ? 200 : 502) : res.status;
+    } catch (e) {
+      status = 0;                                    // offline, blocked or timed out
+    } finally {
+      clearTimeout(timer);
+    }
+    box.classList.remove('busy');
+    box.removeAttribute('aria-busy');
+    if (status === 200) { messageSent(box, text, from); return; }
+    controls.forEach((el) => { el.disabled = false; });
+    sendBtn.innerHTML = `${esc(T.send)} <span aria-hidden="true">➤</span>`;
+    const why = status === 429 ? (fil ? 'Ang dami nang mensahe! Maghintay ng isang minuto, tapos subukan ulit. ⏳' : "That's a lot of messages in a row! Wait a minute, then try again. ⏳")
+      : status === 413 ? (fil ? `Medyo mahaba: hanggang ${MSG_MAX} na letra lang.` : `That's a bit long: please keep it under ${MSG_MAX} characters.`)
+        : status === 503 ? (fil ? 'Hindi muna tumatanggap ng mensahe ngayon. 📪' : "The inbox isn't taking messages right now. 📪")
+          : fil ? 'Hindi ko ito naipadala (walang internet?). Nandito pa ang mensahe mo: subukan ulit' : "I couldn't send it (no connection?). Your message is still here: try again";
+    const mail = EMAIL ? `mailto:${EMAIL}?subject=${encodeURIComponent(fil ? 'Mensahe mula sa portfolio mo' : 'A message from your portfolio')}&body=${encodeURIComponent(text)}` : '';
+    const link = (label) => `<a href="${esc(mail)}">${esc(label)}</a>`;
+    msgErr(box, esc(why) + (!mail ? (status ? '' : '.') : status ? ` ${link(T.mailAlt)}` : `, ${esc(T.or)} ${link(T.mail)}.`));
+    setMood(status === 429 ? 'patience' : 'awkwardness', 3000);
+  }
+  function messageSent(box, text, from) {
+    const fil = box.dataset.lang === 'fil', T = MSG_UI[box.dataset.lang] || MSG_UI.en;
+    const email = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(from);
+    draft = '';
+    box.className = 'chat-compose sent';
+    box.setAttribute('aria-label', T.sent);
+    box.innerHTML = `<p class="chat-compose-title"><span aria-hidden="true">✓</span> ${esc(T.sent)}</p><p class="chat-compose-sent">${esc(text)}</p>` +
+      (from ? `<p class="chat-compose-by">${esc(T.fromLine)}: ${esc(from)}</p>` : '');
+    track('feature', 'message-sent');
+    // (what was written, and who by, stays out of his reply: replies are part of what Claude reads later)
+    const said = fil
+      ? `Naipadala na! 💌 Mababasa ito ni ${FIRST} sa lalong madaling panahon` + (email ? ', at puwede kang sagutin sa email na iniwan mo.'
+        : from ? '.' : '. Wala kang iniwang email kaya hindi ka masasagot, pero siguradong mapapangiti si ' + FIRST + '!')
+      : `Delivered! 💌 ${FIRST} will read it soon` + (email ? ', and can reply to the email you left.'
+        : from ? '.' : `. You didn't leave an email, so there's no way to reply, but it'll still make ${FIRST}'s day!`);
+    botSay(R(said, [sayChip('✉️ Send another', `Send ${FIRST} a message`), CHIP.projects, CHIP.skills], [EZ('love')], 'delight'));
+    if (!isTouch && isOpen()) input.focus({ preventScroll: true });
+  }
+
   /* ---------- Claude brain: typed questions go through your own Worker (ai-proxy/worker.js) ---------- */
   let aiFails = 0, aiNoted = false, briefText = '';
   const aiReady = () => AI_ON && aiFails < 2 && navigator.onLine !== false;   // (offline: the built-in brain, at once)               // two failures in a row: built-in brain for the rest of the visit
@@ -5155,6 +5363,7 @@
     if (game) return Object.assign(game(), { why: 'ai' });     // games run here (they keep score), so start the real one
     const chips = (Array.isArray(d.chips) ? d.chips : []).filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
       .map((c) => ({ label: clip(c, 40), say: clip(c, 200), ai: true }));
+    if (d.action === 'message' && !MSG_ON) return Object.assign(hMessage(''), { why: 'ai', topic: 'ai-message' });   // (messages turned off: the email)
     const own = d.action === 'sing' ? songDef(d.song) : null;    // a song Claude wrote for this visitor
     if (d.action === 'sing' && !own) {               // none came back (an older Worker, or lines that didn't pass): if a song about
       const asked = lastAsked();                     // something was asked for, he writes it here instead
@@ -5194,6 +5403,7 @@
       case 'resume': { const cv = cvInfo(); return cv && cv.inViewer ? [{ do: 'resume' }] : []; }
       case 'listen': return canTalk ? [{ do: 'talk', on: true }] : [];
       case 'sing': return hSing().actions;
+      case 'message': return MSG_ON ? [{ do: 'compose', text: target.slice(0, MSG_MAX) }] : [];
       case 'color': { if (/^(reset|normal|default)$/.test(k)) return hUncolor().actions; const r = hRecolor(normalize('turn ' + (k || 'colors'))); return r ? r.actions : []; }
       case 'trick': return k === 'dance' ? hDance().actions : k === 'meme' ? hMeme().actions : k === 'spin-laptop' ? hLaptop().actions
         : k === 'spin-globe' ? hGlobe().actions : TRICKS[k] || [];
@@ -5441,6 +5651,10 @@
           break;
         }
         case 'resume': if (P.resume) P.resume.open(); break;
+        case 'compose':                              // the message box (asked for from his speech bubble: the chat opens)
+          if (!isOpen()) { welcomed = true; open(); }
+          addComposer(a.text);
+          break;
         case 'quiet': setQuiet(true); break;
         case 'unquiet': setQuiet(false); break;
         case 'voice': if (setVoice(a.on)) voiceHello(); break;
