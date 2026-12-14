@@ -4601,12 +4601,12 @@
     else actx.resume().then(() => { if (actx && actx.state === 'running') ok(); }).catch(() => {});
   }
   HEAR.forEach((t) => addEventListener(t, hear, true));
-  function voiceBus() {                              // his chirps → a soft low-pass (as when he sings) → the speakers
+  function voiceBus() {                              // his chirps → a low-pass that rounds off the buzz → the speakers
     if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
     const lp = actx.createBiquadFilter(), g = actx.createGain();
     lp.type = 'lowpass';
-    lp.frequency.value = 2400;
-    g.gain.value = 0.42;
+    lp.frequency.value = 1800;                       // (mellower than his singing voice, at 2300)
+    g.gain.value = 0.3;                              // (softer than a song, at 0.42)
     lp.connect(g);
     g.connect(actx.destination);
     voiceOut = { ctx: actx, inp: lp, out: g };
