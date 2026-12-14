@@ -1,6 +1,6 @@
 # Portfolio System Design
 
-Architecture of the personal portfolio of Jhoncarlo Astillero Agripa, live at [jhoncarloagripa.github.io/Agripa_Personal_Portfolio](https://jhoncarloagripa.github.io/Agripa_Personal_Portfolio/).
+Architecture of the personal portfolio of Jhoncarlo Astillero Agripa, live at [jhoncarloagripa.github.io](https://jhoncarloagripa.github.io/).
 
 <p align="center">
   <img src="docs/system-design.svg" alt="System design diagram. Content files are published with deploy.ps1 to GitHub and served by GitHub Pages. The browser loads the page scripts in order. The assistant sends typed questions to a Cloudflare Worker, which calls the Anthropic API, and sends anonymous usage counts that the Worker stores in Cloudflare D1." width="880">
