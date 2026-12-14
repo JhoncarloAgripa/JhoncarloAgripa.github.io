@@ -195,6 +195,127 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%;
   background: #fef08a; box-shadow: 0 0 10px 4px rgba(250, 204, 21, .75), 0 0 26px 8px rgba(250, 204, 21, .3);
 }
+.ez-spark.smoke { left: -10px; top: -10px; width: 20px; height: 20px; background: rgba(203, 213, 225, .55); box-shadow: none; }
+.ez-shout.mono { font: 600 .72rem/1.3 var(--font-mono, ui-monospace, monospace); color: #4ade80; background: #07110d; border: 1px solid rgba(74, 222, 128, .45); }
+
+/* ---------- On his own two feet: the broom goes away, he stands, walks and runs (JS: .standing .walking .running) ---------- */
+.ez-broom { transition: opacity .25s, scale .3s var(--ease); }
+.ez.standing .ez-broom { opacity: 0; scale: .3; }
+.chat .ez.standing .ez-bob { animation: none; }
+.chat .ez.flying:not(.standing) .ez-btn::before { opacity: 0; }
+.chat .ez.standing .ez-btn::before { opacity: 1; }
+.chat .ez.standing .ez-rig .ez-leg { animation: none; }
+.standing .ez-arm.l { transform: rotate(6deg); }             /* arms by his sides (a pose still wins: 0,4,0 beats 0,3,0) */
+.standing .ez-arm.r { transform: rotate(-6deg); }
+.chat .ez.walking .ez-rig .ez-leg { animation: ez-walk .38s ease-in-out infinite alternate; }
+.chat .ez.walking .ez-rig .ez-leg.r { animation-delay: -.38s; }
+.chat .ez.running .ez-rig .ez-leg { animation: ez-run .2s ease-in-out infinite alternate; }
+.chat .ez.running .ez-rig .ez-leg.r { animation-delay: -.2s; }
+.walking .ez-arm.l { animation: ez-swing-l .38s ease-in-out infinite alternate; }
+.walking .ez-arm.r { animation: ez-swing-r .38s ease-in-out infinite alternate; }
+.running .ez-arm.l { animation: ez-pump-l .2s ease-in-out infinite alternate; }
+.running .ez-arm.r { animation: ez-pump-r .2s ease-in-out infinite alternate; }
+.ez.walking .ez-squash { animation: ez-trot .19s ease-in-out infinite alternate; }
+.ez.running .ez-squash { animation: ez-trot .1s ease-in-out infinite alternate; }
+.npc .ez-arm.l, .npc .ez-arm.r { transform: rotate(0deg); animation: none; }
+@keyframes ez-walk { from { transform: rotate(20deg); } to { transform: rotate(-20deg); } }
+@keyframes ez-run { from { transform: rotate(36deg); } to { transform: rotate(-38deg); } }
+@keyframes ez-swing-l { from { transform: rotate(-22deg); } to { transform: rotate(26deg); } }
+@keyframes ez-swing-r { from { transform: rotate(22deg); } to { transform: rotate(-26deg); } }
+@keyframes ez-pump-l { from { transform: rotate(-60deg); } to { transform: rotate(40deg); } }
+@keyframes ez-pump-r { from { transform: rotate(40deg); } to { transform: rotate(-60deg); } }
+@keyframes ez-trot { to { translate: 0 -3px; } }
+
+/* ---------- His dances: arms and legs (JS: data-dance; his body's moves and the beat are in chatbot.js DANCES) ---------- */
+.chat .ez[data-dance] .ez-rig .ez-leg { animation: ez-tap .5s ease-in-out infinite alternate; }
+.chat .ez[data-dance] .ez-rig .ez-leg.r { animation-delay: -.5s; }
+.ez[data-dance="robot"] .ez-arm.l { animation: ez-robot-l 1.09s steps(1, end) infinite; }
+.ez[data-dance="robot"] .ez-arm.r { animation: ez-robot-r 1.09s steps(1, end) infinite; }
+.ez[data-dance="floss"] .ez-arm.l, .ez[data-dance="floss"] .ez-arm.r { animation: ez-floss .48s ease-in-out infinite alternate; }
+.ez[data-dance="dab"] .ez-arm.l { transform: rotate(-72deg); }
+.ez[data-dance="dab"] .ez-arm.r { transform: rotate(-142deg); }
+.chat .ez[data-dance="moonwalk"] .ez-rig .ez-leg { animation: ez-walk .56s ease-in-out infinite alternate; }
+.chat .ez[data-dance="moonwalk"] .ez-rig .ez-leg.r { animation-delay: -.56s; }
+.ez[data-dance="moonwalk"] .ez-arm.l { animation: ez-swing-l .56s ease-in-out infinite alternate; }
+.ez[data-dance="moonwalk"] .ez-arm.r { animation: ez-swing-r .56s ease-in-out infinite alternate; }
+.chat .ez[data-dance="shuffle"] .ez-rig .ez-leg { animation: ez-kick-out .235s ease-in-out infinite alternate; }
+.chat .ez[data-dance="shuffle"] .ez-rig .ez-leg.r { animation-delay: -.235s; }
+.ez[data-dance="shuffle"] .ez-arm.l { transform: rotate(30deg); }
+.ez[data-dance="shuffle"] .ez-arm.r { transform: rotate(-30deg); }
+.ez[data-dance="disco"] .ez-arm.l { transform: rotate(44deg); }
+.ez[data-dance="disco"] .ez-arm.r { animation: ez-disco 1.02s ease-in-out infinite; }
+.ez[data-dance="sprinkler"] .ez-arm.l { transform: rotate(150deg); }
+.ez[data-dance="sprinkler"] .ez-arm.r { transform: rotate(-90deg); }
+.chat .ez[data-dance="running-man"] .ez-rig .ez-leg { animation: ez-run .25s ease-in-out infinite alternate; }
+.chat .ez[data-dance="running-man"] .ez-rig .ez-leg.r { animation-delay: -.25s; }
+.ez[data-dance="running-man"] .ez-arm.l { animation: ez-pump-l .25s ease-in-out infinite alternate; }
+.ez[data-dance="running-man"] .ez-arm.r { animation: ez-pump-r .25s ease-in-out infinite alternate; }
+.chat .ez[data-dance="headspin"] .ez-rig .ez-leg.l { animation: none; transform: rotate(34deg); }
+.chat .ez[data-dance="headspin"] .ez-rig .ez-leg.r { animation: none; transform: rotate(-34deg); }
+.ez[data-dance="headspin"] .ez-arm.l { transform: rotate(96deg); }
+.ez[data-dance="headspin"] .ez-arm.r { transform: rotate(-96deg); }
+.ez[data-dance="wave-dance"] .ez-arm.l { animation: ez-wave-l 1.15s ease-in-out infinite; }
+.ez[data-dance="wave-dance"] .ez-arm.r { animation: ez-wave-r 1.15s ease-in-out infinite; }
+.ez[data-dance="hype"] .ez-arm.l { animation: ez-hype-l .455s ease-in-out infinite alternate; }
+.ez[data-dance="hype"] .ez-arm.r { animation: ez-hype-r .455s ease-in-out infinite alternate; }
+.ez[data-dance="vibe"] .ez-arm.l { animation: ez-swing-l 1.3s ease-in-out infinite alternate; }
+.ez[data-dance="vibe"] .ez-arm.r { animation: ez-swing-r 1.3s ease-in-out infinite alternate; }
+.ez[data-dance="stir"] .ez-arm.r { animation: ez-stir .5s ease-in-out infinite alternate; }
+@keyframes ez-tap { from { transform: rotate(6deg); } to { transform: rotate(-8deg); } }
+@keyframes ez-robot-l { 0% { transform: rotate(-90deg); } 25% { transform: rotate(0deg); } 50% { transform: rotate(-90deg); } 75% { transform: rotate(-150deg); } }
+@keyframes ez-robot-r { 0% { transform: rotate(0deg); } 25% { transform: rotate(-90deg); } 50% { transform: rotate(-150deg); } 75% { transform: rotate(-90deg); } }
+@keyframes ez-floss { from { transform: rotate(-48deg); } to { transform: rotate(42deg); } }
+@keyframes ez-kick-out { from { transform: rotate(4deg); } to { transform: rotate(-40deg); } }
+@keyframes ez-disco { 0%, 100% { transform: rotate(-160deg); } 50% { transform: rotate(-20deg); } }
+@keyframes ez-wave-l { 0%, 100% { transform: rotate(20deg); } 30% { transform: rotate(120deg); } }
+@keyframes ez-wave-r { 0%, 30%, 100% { transform: rotate(-20deg); } 60% { transform: rotate(-120deg); } }
+@keyframes ez-hype-l { from { transform: rotate(110deg); } to { transform: rotate(150deg); } }
+@keyframes ez-hype-r { from { transform: rotate(-110deg); } to { transform: rotate(-150deg); } }
+@keyframes ez-stir { from { transform: rotate(-40deg); } to { transform: rotate(-84deg); } }
+
+/* ---------- Props for his memes (JS adds them for a trick and takes them away after) ---------- */
+.ez-squash { position: relative; }
+.ez-shades { position: absolute; left: 17%; top: 35%; width: 66%; pointer-events: none; z-index: 2; }
+.ez-shades svg { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.ez-load {
+  position: absolute; left: 50%; bottom: calc(100% + 12px); width: 82px; height: 11px; translate: -50% 0; z-index: 3;
+  border: 1.5px solid #e2e8f0; border-radius: 6px; background: rgba(6, 15, 11, .85); overflow: hidden; pointer-events: none;
+}
+.ez-load i { display: block; width: 0; height: 100%; background: #facc15; transition: width .08s linear; }
+.ez-load { overflow: visible; }
+.ez-load i { border-radius: 4px; }
+.ez-load b { position: absolute; left: 0; right: 0; top: -17px; font: 700 .66rem var(--font-head); color: #fef9c3; text-align: center; }
+.ez-load.done i { background: #4ade80; }
+.chat .ez.glitch .ez-bob { animation: ez-glitch .24s steps(2, end) infinite; }
+.ez.gone .ez-btn { opacity: 0; }
+.ez-flash { position: fixed; inset: 0; z-index: 80; background: #fff; opacity: 0; pointer-events: none; }
+.ez-dim {
+  position: fixed; inset: 0; z-index: 70; opacity: 0; pointer-events: none;
+  background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), transparent 0 70px, rgba(0, 0, 0, .74) 170px);
+}
+.ez-scan {
+  position: fixed; left: 0; right: 0; top: 0; height: 3px; z-index: 71; pointer-events: none;
+  background: #4ade80; box-shadow: 0 0 14px 4px rgba(74, 222, 128, .6);
+}
+.ez-ground.lava {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 28px; z-index: 70; opacity: 0; pointer-events: none;
+  background: linear-gradient(0deg, #b91c1c, #f97316 60%, rgba(251, 191, 36, 0)); filter: drop-shadow(0 0 12px rgba(249, 115, 22, .7));
+  animation: ez-lava .6s ease-in-out infinite alternate;
+}
+.ez-sprout { position: absolute; left: 0; top: 0; font-size: 18px; line-height: 1; }
+.ez-confetti { position: absolute; left: -3px; top: -5px; width: 7px; height: 11px; border-radius: 2px; }
+.ez-string { position: absolute; left: -.75px; top: 0; width: 1.5px; height: 1px; background: rgba(226, 232, 240, .75); transform-origin: 0 0; }
+@keyframes ez-glitch {
+  0% { translate: 2px 0; filter: hue-rotate(90deg); }
+  50% { translate: -2px 1px; filter: hue-rotate(-90deg) saturate(2); }
+  100% { translate: 0 0; filter: none; }
+}
+@keyframes ez-lava { to { height: 34px; } }
+
+/* the big name and the section titles, one letter per box while their letters spin (JS: letterize) */
+.ez-letter { display: inline-block; white-space: pre; }
+.gradient-text.ez-split { background: none; }
+.ez-letter.grad { background-image: var(--grad); background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* floating hearts, notes, z's */
 .ez-fx { position: absolute; left: 50%; top: 18%; width: 0; height: 0; pointer-events: none; }
@@ -554,6 +675,7 @@ html.chat-lock { overflow: hidden; }
   .chat-panel, .stage-card, .ez-bubble, .chat-send, .ez-squash, .chat-face { translate: none !important; scale: none !important; rotate: none !important; }
   .ez-bob, .ez-btn::before, .chat-msg, .chat-did, .chat-chips, .chat-faces { animation: none !important; }
   .ez-leg, .ez-arm, .ez-scarf-tail, .ez-broom { animation: none !important; }   /* he still changes pose, just without the swinging */
+  .ez-ground.lava, .ez-load i { animation: none !important; transition: none !important; }
   .ez-rig, .ez-arm { transition: none !important; }
   .stage-body .w { transition: none; }
   .chat-spot { animation: none !important; outline: 2px solid rgba(110, 231, 183, .85); outline-offset: 6px; }

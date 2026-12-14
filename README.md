@@ -19,7 +19,7 @@ The site is built with plain HTML, CSS and JavaScript, with no framework, build 
 | Page | `index.html`, `css/`, `js/app.js` | Section layout, rendering and interactions |
 | 3D scene | `js/scene.js` | Animated background built with Three.js |
 | Algorithms | `js/algorithms.js` | Shared math and text algorithms |
-| Assistant (Ezeekiel) | `js/chatbot.js` | Built-in engine (spell-check, intent matching, TF-IDF search, Filipino and Taglish phrase mapping), guided tours, section explanations, recruiter summary, project recommendations, slash commands and a read-aloud mode (Web Speech API) |
+| Assistant (Ezeekiel) | `js/chatbot.js` | Built-in engine (spell-check, intent matching, TF-IDF search, Filipino and Taglish phrase mapping), guided tours, section explanations, recruiter summary, project recommendations, slash commands and a read-aloud mode (Web Speech API). Character animation (flying, walking, dances, page interactions such as spinning headings, the 3D laptop and the skills globe) and Web Audio sound: a synthesized robot voice and songs composed in the browser from lyrics |
 | AI proxy | Cloudflare Worker | Holds the API key, allows only the site's origin, applies a rate limit, calls Claude Haiku 5.5 and returns structured JSON; also receives usage counts (`/event`) and shows them (`/stats`) |
 | Analytics store | Cloudflare D1 | Daily counts of question topics, sections viewed and features used, with no message text or personal data |
 | Hosting | GitHub Pages | Serves the `main` branch as static files |
@@ -30,7 +30,7 @@ The site is built with plain HTML, CSS and JavaScript, with no framework, build 
 2. `js/app.js` renders each section from `config/profile.js`, and `js/scene.js` starts the 3D background.
 3. Typed questions are sent to the Worker together with the site's public content. Page commands, game moves and answers to the assistant's own questions are handled locally.
 4. The Worker validates the request and calls the Claude Messages API. The site content is prompt-cached to reduce cost.
-5. The assistant renders the reply: text, an emotion, an optional page action and suggested follow-ups. When the browser is offline, or after two failed requests, the built-in engine answers instead.
+5. The assistant renders the reply: text, an emotion, an optional page action, optional song lyrics (set to a melody in the browser) and suggested follow-ups. When the browser is offline, or after two failed requests, the built-in engine answers instead.
 6. When the visitor leaves, the page sends one batch of anonymous counts to the Worker, which adds them to D1. Nothing is sent when the browser asks not to be tracked.
 
 ## Deployment

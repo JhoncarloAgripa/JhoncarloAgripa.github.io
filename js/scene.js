@@ -567,7 +567,17 @@
 
   // Click the laptop → it spins (angular impulse + damping)
   let spinVel = 0;
-  window.PortfolioScene = { spin(v = 9) { spinVel += v; } };   // lets the chatbot spin it too
+  const onScr = new THREE.Vector3(), edge = new THREE.Vector3();
+  window.PortfolioScene = {
+    spin(v = 9) { spinVel += v; },                     // lets the chatbot spin it too…
+    where() {                                          // …and fly over to it: where it is on screen (px) and how wide
+      onScr.copy(laptop.position).project(camera);
+      edge.set(laptop.position.x + 1.6 * ls, laptop.position.y, laptop.position.z).project(camera);
+      const x = ((onScr.x + 1) / 2) * window.innerWidth, y = ((1 - onScr.y) / 2) * window.innerHeight;
+      const w = Math.abs(edge.x - onScr.x) * window.innerWidth;
+      return { x, y, w, visible: onScr.z < 1 && x > w / 2 && x < window.innerWidth - w / 2 && y > 0 && y < window.innerHeight };
+    }
+  };
   document.addEventListener('click', (e) => {
     if (e.target.closest('a, button, input, textarea, .carousel, .sphere, .lightbox, .chat')) return;
     ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);

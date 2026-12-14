@@ -777,17 +777,95 @@
   /* ---------- Ezeekiel's own tricks and small talk (his body moves through { do: 'ez' } actions) ---------- */
   const EZ = (act, extra) => Object.assign({ do: 'ez', act }, extra);
   const tap = isTouch ? 'tap' : 'click';
-  const hDance = () => R(pick(['💃 Watch this!', '🕺 Let me show you my moves!', '🎶 Dance break!']), [{ label: 'Again! 🎵', reply: hDance }, sayChip('🎤 Sing!', 'Sing a song'), sayChip('Do a flip'), funChip()], [EZ('dance')], 'excitement');
+  // "dance": one of his dances (the one they named, if they named one: "dance the robot"), with a beat
+  const DANCE_IN = [[/\brobot/, 'robot'], [/\bfloss/, 'floss'], [/\bdab/, 'dab'], [/\bmoon ?walk/, 'moonwalk'], [/\bshuffl/, 'shuffle'], [/\bdisco\b/, 'disco'],
+    [/\bsprinkler/, 'sprinkler'], [/\brunning man\b/, 'running-man'], [/\b(head ?spin|break ?danc)/, 'headspin'], [/\bwave\b/, 'wave-dance'], [/\bhype/, 'hype'],
+    [/\b(vibe|vibing|chill)/, 'vibe']];
+  function hDance(raw) {
+    if (reduceMotion) return R(pick(['💃 Watch this!', '🕺 Let me show you my moves!', '🎶 Dance break!']), [sayChip('🎤 Sing!', 'Sing a song'), funChip()], [EZ('dance')], 'excitement');
+    const named = raw && DANCE_IN.find(([re]) => re.test(raw));
+    return hTrick(named ? named[1] : pick(KINDS.dance.filter((n) => n !== anticLast)));
+  }
+  const hMeme = () => hTrick(reduceMotion ? '' : pick(KINDS.meme.filter((n) => n !== anticLast)));
+  // "play with the website": something with the page that's on screen now (a party, if nothing is)
+  function hPagePlay() {
+    if (reduceMotion) return hTrick();
+    const can = KINDS.page.filter((n) => n !== anticLast && canDo(n));
+    return hTrick(can.length ? pick(can) : 'page-party');
+  }
   const hFlip = () => R(pick(['Hup! 🤸', 'Watch this — backflip! 🤸', 'Wheee! 🌀']), [{ label: 'Again!', reply: hFlip }, sayChip('Dance!', 'Dance'), CHIP.projects], [EZ('flip')], 'whimsy');
   const hJump = () => R(pick(['Boing! 🐸', 'Hop hop! 🐰']), [{ label: 'Higher!', reply: hJump }, sayChip('Dance!', 'Dance')], [EZ('jump')], 'delight');
   const hComeHere = () => R(pick(['Coming! 🏃', "I'm right here! 👋"]), mainChips(), [EZ('home')], 'happiness');
   const hHide = () => R(`Okay, I'll hide… 🙈 I'll be peeking from the side — ${tap} me when you need me!`, [], [{ do: 'close' }, EZ('peek')], 'mischief');
   const hSleep = () => R(pick(['Yaaawn… 😴 Wake me if you need anything.', 'Nap time! 😴 Zzz…']), [sayChip('Wake up!', 'Wake up')], [EZ('sleep')], 'sleepy');
 
-  // Broom tricks: he flies off and does one (on phones the chat folds away so you can watch). `staged`: the trick
-  // itself is the answer, so it isn't repeated in his speech bubble (that would call him straight back).
+  // Tricks: broom stunts, dances, memes, walking and running, playing with the page. He goes off and does one (on
+  // phones the chat folds away so you can watch). `staged`: the trick itself is the answer, so it isn't repeated in
+  // his speech bubble (that would call him straight back).
   const TRICK_LINES = { loop: 'Loop-de-loop, coming up! 🎢', zoom: 'Zoom zoom! 💨', sweep: 'Time to tidy up! 🧹', heart: 'Watch the sky! 💚',
-    spin: 'Round and round… 🌀', sneeze: 'Ah… ah… 🤧', firefly: 'Ooh — a firefly! ✨', surf: "Surf's up! 🏄", hello: 'Hiii! 👋', peekaboo: 'Now you see me… 🙈' };
+    spin: 'Round and round… 🌀', sneeze: 'Ah… ah… 🤧', firefly: 'Ooh — a firefly! ✨', surf: "Surf's up! 🏄", hello: 'Hiii! 👋', peekaboo: 'Now you see me… 🙈',
+    'barrel-roll': 'Do a barrel roll! 🌀', 'figure-eight': 'One figure eight, coming up! ♾️', zigzag: 'Zig… zag! ⚡', dvd: 'Screensaver mode… will I hit the corner? 📀',
+    orbit: 'Entering orbit! 🪐', teleport: 'Teleporting in 3… 2… ⚡', rocket: 'Countdown started! 🚀', yoyo: 'Yo-yo time! 🪀', tornado: 'Tornado mode! 🌪️', bounce: 'Boing boing! 🏀',
+    walk: 'Off for a little stroll! 🚶', run: 'Watch me run! 🏃💨',
+    robot: 'Activating robot mode… 🤖', floss: 'Time to floss! 🕺', dab: 'Dab incoming! 😎', moonwalk: 'Smooth moves, coming up… 🌙', shuffle: 'Shuffle time! 👟',
+    disco: 'Disco fever! 🪩', sprinkler: 'The sprinkler — a classic! 💦', 'running-man': 'Running man, go! 🏃', headspin: 'Headspin! Hold my broom… 🌀',
+    'wave-dance': 'Riding the wave! 🌊', hype: "LET'S GOOO! 🔥", vibe: 'Just gonna vibe for a bit… 🎧',
+    'deal-with-it': 'Deal with it. 😎', 'big-brain': 'Big brain time! 🧠', stonks: 'Stonks! 📈', loading: 'Loading… please wait ⏳',
+    'works-on-my-machine': 'Well… it works on my machine. 🤷', 'error-404': 'Uh oh… ⚠️', sheesh: 'SHEEEESH 🥶', bruh: 'bruh. 😐', npc: 'Entering NPC mode… 🎮',
+    'vibe-check': 'Vibe check incoming! 🔍', 'touch-grass': 'Okay, okay — going to touch grass. 🌱', 'floor-is-lava': 'Uh oh… the floor is lava! 🔥',
+    speedrun: 'Any% speedrun, starting now! ⏱️', hacker: "I'm going in… 💻", 'mic-drop': 'Mic check… 🎤', 'let-him-cook': 'Let him cook! 🧑‍🍳',
+    'caught-4k': '*sneaks around* 🤫', sus: 'Hmm… something is sus. 🤨', 'ctrl-z': 'Watch this… and undo! ⏪', 'main-character': 'Main character moment! ✨',
+    'spin-name': `Spinning the letters of ${FULL}! 🔤`, 'spin-title': 'Spinning the title! 🔤', 'spin-laptop': 'Off to give the laptop a spin! 💻',
+    'spin-globe': 'Off to spin the skills globe! 🌐', 'flip-cards': 'Card flip time! 🃏', 'bounce-socials': 'Boop boop boop! 🎵', 'page-party': 'PAGE PARTY! 🎉' };
+  // Asked for by name: "do the robot", "moonwalk!", "can you walk?", "the floor is lava", "spin his name", "flip the cards"
+  const FUN_SAY = {
+    'barrel-roll': 'barrel roll', 'figure-eight': 'figure eight|figure 8|infinity|infinity sign', zigzag: 'zigzag|zig zag',
+    dvd: 'dvd|dvd logo|dvd screensaver|screensaver|screensaver mode|bounce like a dvd logo|hit the corner', orbit: 'orbit|orbit me|orbit around me|circle me|circle around me|fly around me',
+    teleport: 'teleport|teleportation', rocket: 'rocket|blast off|liftoff|lift off|launch|to the moon|countdown', yoyo: 'yoyo|yo yo', tornado: 'tornado|twister|spiral',
+    bounce: 'bounce|bounce around|bouncy ball|bounce like a ball',
+    walk: 'walk|walking|walk around|go for a walk|take a walk|stroll|go for a stroll|take a stroll|use your legs|stretch your legs|walk on your feet',
+    run: 'run|running|run around|go for a run|sprint|jog|jogging|race|run fast|run really fast',
+    robot: 'robot|robot dance|robot mode|beep boop', floss: 'floss|flossing', dab: 'dab|dabbing|dab on them|dab on em', moonwalk: 'moonwalk|moon walk|moonwalking',
+    shuffle: 'shuffle|shuffling|cutting shapes', disco: 'disco|disco dance', sprinkler: 'sprinkler', 'running-man': 'running man',
+    headspin: 'headspin|head spin|breakdance|break dance|breakdancing', 'wave-dance': 'wave dance|the wave', hype: 'hype|hype dance|hype up|get hype|get hyped',
+    vibe: 'vibe|vibing|just vibe|vibe out',
+    'deal-with-it': 'deal with it|sunglasses|put on your sunglasses|put on sunglasses|shades|put on your shades|cool glasses',
+    'big-brain': 'big brain|galaxy brain|big brain time|think hard|think really hard', stonks: 'stonks|stonk', loading: 'loading|loading bar|buffering',
+    'works-on-my-machine': 'works on my machine|it works on my machine', 'error-404': 'error 404|404|404 error|glitch|blue screen', sheesh: 'sheesh',
+    bruh: 'bruh|bruh moment', npc: 'npc|npc mode|act like an npc|be an npc', 'vibe-check': 'vibe check', 'touch-grass': 'touch grass|go touch grass',
+    'floor-is-lava': 'floor is lava|the floor is lava|lava', speedrun: 'speedrun|speed run|speedrunning|any percent',
+    hacker: 'hack|hacker|hacking|hacker mode|hack the mainframe|hack the website|hack this|hack the site', 'mic-drop': 'mic drop|drop the mic',
+    'let-him-cook': 'let him cook|let me cook|cook|cooking', 'caught-4k': 'caught in 4k|caught in 4 k', sus: 'sus|kinda sus|that s sus|thats sus|among us|amogus',
+    'ctrl-z': 'ctrl z|control z|undo', 'main-character': 'main character|main character energy|spotlight',
+    'page-party': 'page party|website party|site party|make the page dance|make the website dance|make everything dance|party on the page',
+    '*meme': 'meme|memes|meme mode|random meme|funny meme|meme trick|something funny|be funny',
+    '*page': 'play with the website|play with the page|play with the site|play with my website|play with the portfolio|interact with the website|interact with the page|mess with the website|mess with the page|play with something|play around with the website'
+  };
+  const FUN_PRE = /^(?:(?:can|could|would|will) (?:you|u) |please |pls |now |ok |okay |hey |yo |let s |lets |let us |i want to see (?:you )?|i wanna see (?:you )?|show me (?:you )?|show us )*(?:do |try |perform |give me |go |start |play )?(?:a |an |the |another |some |your |ur |one more |a cool |a funny |that |this )?/;
+  const FUN_POST = /(?: (?:for me|for us|please|pls|bro|po|again|now|real quick|quickly|ezeekiel|ezekiel|zeke|dance|meme|trick|move|moves|mode))+$/;
+  let FUN_INDEX = null, NAME_RE = null;               // (built on first use)
+  function funName(raw) {
+    if (!FUN_INDEX) {
+      FUN_INDEX = new Map();
+      Object.keys(FUN_SAY).forEach((k) => FUN_SAY[k].split('|').forEach((p) => FUN_INDEX.set(normalize(p), k)));
+      const owner = uniq(normalize(FULL).split(' ').filter((w) => w.length > 2));     // "spin jhoncarlo", "flip agripa"
+      NAME_RE = new RegExp('\\b(name|names|letters?' + owner.map((w) => '|' + reEsc(w)).join('') + ')\\b');
+    }
+    const s = raw.replace(FUN_PRE, '').trim();
+    const hit = FUN_INDEX.get(s) || FUN_INDEX.get(s.replace(FUN_POST, '').replace(FUN_PRE, '').trim());
+    if (hit) return hit;
+    if (/^she+sh+$/.test(s) || /^bru+h+$/.test(s)) return /^s/.test(s) ? 'sheesh' : 'bruh';
+    // playing with the page: "spin his name", "flip the letters", "turn the title", "flip the cards", "bounce the icons"
+    if (/\b(spin|twirl|flip|rotate|turn|roll|wave|animate|move|play with|mess with)\b/.test(raw)) {
+      if (/\b(title|heading|headline|header)\b/.test(raw)) return 'spin-title';
+      if (/\bcards?\b/.test(raw)) return 'flip-cards';
+      if (NAME_RE.test(raw) && !/\b(your|ur) name\b/.test(raw)) return 'spin-name';
+    }
+    if (/\b(bounce|boop|tap|hop on|jump on|play with)\b.*\b(socials?|social (icons|links|media)|icons|links)\b/.test(raw)) return 'bounce-socials';
+    return '';
+  }
+  // A named one (from FUN_SAY), or "*meme" / "*page" for any of those
+  const hFun = (name) => (name === '*meme' ? hMeme() : name === '*page' ? hPagePlay() : hTrick(name));
   function trickName(raw) {
     const has = (re) => re.test(raw);
     return has(/\bloop/) ? 'loop' : has(/\bzoom\b/) ? 'zoom' : has(/\b(sweep|clean|tidy)\b/) ? 'sweep' : has(/\bheart\b/) ? 'heart'
@@ -796,10 +874,15 @@
   }
   function hTrick(name) {
     if (reduceMotion) return R('Your device asks for less motion, so my broom stays parked. 🧹 I can still make faces — try “look proud”!', [sayChip('Look proud'), funChip()], [], 'awkwardness');
-    const n = TRICK_LINES[name] ? name : '';
+    const n = TRICK_LINES[name] ? name : '', kind = n ? kindOf(n) : '';
+    const again = kind === 'dance' ? { label: 'Another dance! 💃', reply: () => hDance() } : kind === 'meme' ? { label: 'Another meme! 😂', reply: hMeme }
+      : kind === 'page' ? { label: 'Play with the page! 🎮', reply: hPagePlay } : kind === 'feet' ? { label: n === 'walk' ? 'Now run! 🏃' : 'Now walk! 🚶', reply: () => hTrick(n === 'walk' ? 'run' : 'walk') }
+        : { label: 'Another trick! 🧹', reply: () => hTrick() };
+    const ideas = [['broom', sayChip('Barrel roll 🌀', 'Do a barrel roll')], ['dance', sayChip('Moonwalk 🌙', 'Moonwalk')], ['meme', sayChip('Do a meme 😂', 'Do a meme')],
+      ['page', sayChip(`Spin ${FIRST}'s name 🔤`, `Spin ${FIRST}'s name`)], ['feet', sayChip('Walk around 🚶', 'Walk around')], ['dance', sayChip('Dance! 💃', 'Dance')]];
+    const idea = pick(ideas.filter(([k]) => k !== (kind || 'broom')))[1];
     return Object.assign(R(n ? TRICK_LINES[n] : pick(['Watch this! 🧹✨', 'Hold my broom… 🧹', 'Okay — eyes on me! 👀']),
-      [{ label: 'Another trick! 🧹', reply: () => hTrick() }, sayChip('Party mode 🌈', 'Party mode'), sayChip('Stay still', 'Stay still')],
-      [EZ('trick', { name: n })], 'excitement'), { staged: true });
+      [again, idea, sayChip('Stay still', 'Stay still')], [EZ('trick', { name: n })], 'excitement'), { staged: true });
   }
   const STILL_KEY = 'portfolio-chat-still';
   const hStill = () => Object.assign(R("Okay — I'll stay put in my corner. 🧹 No tricks unless you ask; say “fly around” when you miss them!",
@@ -892,6 +975,48 @@
   // so his bubble doesn't repeat this line (it would stop the song)
   const SING_RE = /\b(sing|sings|singing|song|songs|serenade|karaoke|kanta|kantahan|kumanta|awit|umawit)\b/;   // (on normalized text)
   let songAt = -1;
+  let filAsked = false;                              // the visitor wrote in Filipino or Taglish (his made-up songs answer in it)
+  // A song of his own on any topic or mood: "sing a song about coffee", "a sad song", "happy birthday to Ana", "kantahan
+  // mo ako tungkol sa kape". He never sings other artists' songs: a named one gets an original of his own instead.
+  const SONG_MOODS = [[/\b(birthday|bday|kaarawan)\b/, 'birthday'], [/\b(lullaby|bedtime|sleepy|goodnight|good night|hele|oyayi)\b/, 'lullaby'],
+    [/\b(love|romantic|crush|valentine|sweetheart|pag ?ibig|kilig|mahal)\b/, 'love'], [/\b(sad|sorrow|heartbreak|broken|lonely|crying|malungkot|lungkot)\b/, 'sad'],
+    [/\b(hype|party|energetic|pump|edm|club|banger)\b/, 'hype'], [/\b(rock|metal|punk|guitar)\b/, 'rock'],
+    [/\b(chill|lofi|lo fi|relax|relaxing|calm|jazz|smooth|mellow)\b/, 'chill'], [/\b(funny|silly|goofy|nakakatawa)\b/, 'funny'],
+    [/\b(happy|cheerful|joyful|upbeat|masaya)\b/, 'happy']];
+  function songAsk(raw) {
+    if (!SING_RE.test(raw)) return null;
+    const lang = /\b(tagalog|filipino|pinoy|taglish|opm)\b/.test(raw);
+    const hit = SONG_MOODS.find(([re]) => re.test(raw));
+    const mood = hit ? hit[1] : '';
+    let topic = '', named = '';
+    const about = raw.match(/\b(?:about|regarding|tungkol sa|tungkol kay|para kay|para sa|dedicated to|for)\s+(.+)$/) ||
+      (mood === 'birthday' ? raw.match(/\b(?:to|kay)\s+(.+)$/) : null);
+    if (about) topic = about[1].replace(/(?: (?:please|pls|po|bro|now|again|naman|nga|ok|okay))+$/, '').trim();
+    if (/^(me|us|myself|ourselves|everyone|everybody)$/.test(topic)) topic = mood ? 'you' : '';     // "sing for me": any song
+    topic = topic.replace(/\bmy\b/g, 'your').replace(/\b(me|myself)\b/g, 'you').split(' ').slice(0, 4).join(' ');
+    if (!mood && !topic && !lang) {
+      const m = raw.match(/^(?:(?:can|could|would|will) (?:you|u) |please |pls |now |ok |hey |yo )*sing (?:me |us )?(?:that song )?(.+?)(?: (?:please|pls|po|bro|now|again|for me|for us))*$/);
+      const x = m ? m[1].trim() : '';
+      if (x && !/^(?:a|an|another|one|some|your|ur|any|something|anything|again|along|it|that|this|more|song|songs|me|us|to|with|together|in|for|karaoke|the song|the one)\b/.test(x)) named = x;
+      if (!named) return null;                       // just "sing": one of his own songs, as ever
+    }
+    return { topic, mood: mood || (named ? pick(['happy', 'chill', 'hype']) : 'happy'), named, fil: lang || filAsked };
+  }
+  function hSingFor(raw) {
+    const a = songAsk(raw);
+    if (!a) return hSing();
+    const def = composeSong(writeSong(a.topic, a.mood, a.fil));
+    const t = `**“${def.title}”** ${def.emoji}`;
+    const intro = a.named
+      ? (a.fil ? `Hindi ko puwedeng kantahin ang kanta ng ibang artist (copyright 🙈), kaya heto ang sarili kong original — ${t}`
+        : `I can't sing other artists' songs (copyright 🙈), so here's an original of my own instead — ${t}`)
+      : a.fil ? pick([`🎤 Heto ang bagong kanta ko — ${t}`, `🎶 Ginawa ko ito para sa iyo: ${t}`])
+        : pick([`🎤 I just wrote this one — ${t}`, `🎶 A brand-new song, just for you: ${t}`, `🎤 Fresh off my circuits — ${t}`]);
+    return hSingDef(def, intro);
+  }
+  const hSingDef = (def, intro) => Object.assign(R(intro || `🎤 Once more — **“${def.title}”** ${def.emoji}`,
+    [{ label: '🔁 Sing it again', reply: () => hSingDef(def), sing: true }, sayChip('🎵 Another song', 'Sing another song'), sayChip('💃 Dance!', 'Dance')],
+    [EZ('sing', { def })], 'excitement'), { staged: true });
   function hSing(which) {
     songAt = which >= 0 ? which % SONGS.length : songAt < 0 ? Math.floor(Math.random() * SONGS.length) : (songAt + 1) % SONGS.length;
     const s = SONGS[songAt];
@@ -1239,7 +1364,7 @@
      whole phrases ("ipakita mo", "sino si", "paano ko siya makokontak"), then words ("kasanayan" → skills), and the
      little words that only hold a sentence together are dropped. Claude gets the visitor's own words, and answers in
      their language. */
-  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya)\b/;
+  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan)\b/;
   const FIL_PHRASES = [
     [/^(ano|anong|anu) (ang |ung |yung )?(kaya mong gawin|kaya mo|pwede mong gawin|puwede mong gawin|magagawa mo)\b.*$/, 'what can you do'],
     [/\b(sino|cno) ka( ba)?\b/, 'who are you'],
@@ -1249,6 +1374,9 @@
     [/\b(maglaro tayo|laro tayo|tara laro|tara maglaro)\b/, 'lets play a game'],
     [/\b(kumanta ka|kanta ka|kantahan mo ako|kumanta ka naman)\b/, 'sing a song'],
     [/\b(sumayaw ka|sayaw ka|sumayaw ka naman)\b/, 'dance'],
+    [/\b(maglakad ka|lakad ka|lumakad ka|mag lakad ka|maglakad lakad|maglakad)\b/, 'walk'],
+    [/\b(tumakbo ka|takbo ka|tumakbo)\b/, 'run'],
+    [/\b(paikutin mo|paikutin|ikutin mo|ikutin|iikot mo)\b/, 'spin'],
     [/^(pwede |puwede |paki ?)?(basahin mo|basa mo|ikaw na (ang )?magbasa|ayoko(ng)? magbasa|ayaw ko(ng)? magbasa|tamad ako(ng)? magbasa)\b.*$/, 'read it to me'],
     [/^(tumahimik ka|tahimik ka|tumahimik)\b.*$/, 'be quiet'],
     [/\b(paano|pano) (ko |kita |ba )*(siya |sya |sila )?(makokontak|makontak|ma contact|macontact|kokontakin|maabot)\b|\b(paano|pano) (makipag ugnayan|kumontak)\b/, 'how can i contact him'],
@@ -1267,7 +1395,7 @@
     karanasan: 'experience', paaralan: 'school', eskwelahan: 'school', eskwela: 'school', kolehiyo: 'college', pinag: '', aralan: 'education',
     nag: '', aaral: 'education', aral: 'education', sertipiko: 'certificate', tirahan: 'location', telepono: 'phone', numero: 'number', edad: 'age',
     pangalan: 'name', larawan: 'pictures', litrato: 'pictures', wika: 'languages', lenggwahe: 'languages', biro: 'joke', laro: 'game',
-    kanta: 'song', tungkol: 'about', salamat: 'thanks', oo: 'yes', hindi: 'no' };
+    kanta: 'song', tungkol: 'about', salamat: 'thanks', oo: 'yes', hindi: 'no', lakad: 'walk', takbo: 'run', sayaw: 'dance', ikot: 'spin' };
   const FIL_GLUE = new Set(['ba', 'naman', 'nga', 'po', 'ho', 'mo', 'ko', 'niya', 'nya', 'nila', 'ang', 'ng', 'nang', 'mga', 'yung', 'ung',
     'si', 'kay', 'sa', 'na', 'pa', 'lang', 'din', 'rin', 'ito', 'iyan', 'yan', 'dito', 'siya', 'sya', 'ka', 'kayo', 'natin', 'namin',
     'ni', 'ay', 'kanya', 'kaniya', 'kanyang', 'kaniyang', 'niyang', 'nyang', 'akin', 'sakin', 'mong', 'kong', 'daw', 'raw', 'kasi', 'eh']);
@@ -1412,7 +1540,12 @@
     ['party', 'I love a good party. 🌈'],
     ['tickle', "Click me while I'm sitting in the chat header… I'm ticklish. 🤭"],
     ['caught', 'Grab me in the middle of a broom trick. 🧹'],
-    ['fling', 'Drag me and throw me across the screen. 🚀']
+    ['fling', 'Drag me and throw me across the screen. 🚀'],
+    ['letters', 'Click the big name at the top of the page. 🔤'],
+    ['pet', 'Pet me: stroke your pointer back and forth over me, gently. 🫳'],
+    ['overheat', 'Tickle me too many times in a row and I might overheat. 🔥'],
+    ['inspect', 'Developers love to right-click things. Try it on me. 🔍'],
+    ['dvd', 'Ask for the DVD screensaver… and hope I hit the corner. 📀']
   ];
   const eggs = new Set((() => { try { return JSON.parse(localStorage.getItem(EGG_KEY) || '[]'); } catch (e) { return []; } })());
   function found(id) {                               // a secret found: a little fanfare (the first time only)
@@ -1484,12 +1617,14 @@
       '• **Show me around** — “give me the tour” (I do all the flying), “go to projects”, “back to top”\n' +
       `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”${AI_ON ? ', or anything else at all' : ''}\n` +
       `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
-      '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song”, “dance!”, “look proud”, “show me your faces”\n' +
+      '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song about pizza”, “look proud”, “show me your faces”\n' +
+      '• **Tricks** — “dance!”, “moonwalk”, “do the robot”, “walk around”, “run!”, “barrel roll”, “do a meme”, “the floor is lava”\n' +
+      `• **Play with the page** — “spin ${FIRST}'s name”, “spin the laptop”, “spin the globe”, “flip the cards”, “page party”\n` +
       '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
       `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”\n` +
       '• **Shortcuts** — type “/” for commands like /skills, /projects, /resume, /recruiter\n' +
-      '• **My broom** — “do a trick”, “loop-de-loop”, “turn blue”, “party mode”, “stay still” / “fly around”\n' +
-      'You can also drag me around the screen — even mid-trick 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
+      '• **Colours** — “turn blue”, “party mode”; and “stay still” / “fly around”\n' +
+      'You can also drag me around the screen (even mid-trick), or double-click an empty spot and I\'ll fly over 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
   }
   // "good morning" at 9 pm gets a playful nudge; the visitor's clock decides what time it is
   const SAID_PART = { morning: 'morning', afternoon: 'afternoon', evening: 'evening', umaga: 'morning', tanghali: 'afternoon', hapon: 'afternoon', gabi: 'evening' };
@@ -1522,11 +1657,14 @@
       `${EMAIL ? ` If you'd like to reach ${FIRST}, it's **${EMAIL}**.` : ''}`, [emailChip()], [], 'bittersweet joy');
   }
   const hAck = () => R(pick(['😊 What would you like to see next?', 'Got it! Where to next?', 'Alright — anything else?']), mainChips());
+  // He flies over and gives it a push (less motion: it just spins)
   function hLaptop() {
-    if (!window.PortfolioScene) return R("The 3D scene isn't running on this device, so there's no laptop to spin. 😅", mainChips());
+    const PS = window.PortfolioScene;
+    if (!PS) return R("The 3D scene isn't running on this device, so there's no laptop to spin. 😅", mainChips());
+    if (!reduceMotion && PS.where && PS.where().visible) return hTrick('spin-laptop');
     return R(pick(['Wheee! 🌀', 'One spin, coming right up! 🌀', 'Round and round it goes! 🌀']), [{ label: 'Again!', reply: hLaptop }, CHIP.built], [{ do: 'laptop' }]);
   }
-  const hGlobe = () => R('Spinning the skills globe! 🌐', [CHIP.skills], [{ do: 'section', id: 'skills' }, { do: 'globe' }]);
+  const hGlobe = () => (reduceMotion || !P.sphere ? R('Spinning the skills globe! 🌐', [CHIP.skills], [{ do: 'section', id: 'skills' }, { do: 'globe' }]) : hTrick('spin-globe'));
 
   function hWhere() {
     const i = SECTIONS.indexOf(current), next = SECTIONS[i + 1];
@@ -1667,6 +1805,9 @@
       (q) => (q.toks.some((w) => OWNER.has(w)) || /\b(him|the developer|the owner)\b/.test(q.raw) ? hOwnerFact() : hFact())],
     ['emotions', /\b(show|see)( me)? (all )?(of )?(your|ur) (emotions|faces|moods|expressions|feelings)\b|\b(what|which) (emotions|faces|moods|expressions) (can|do) (you|u)\b|\bcan (you|u) (show )?(emotions|feelings|expressions)\b|^(emotions|moods|faces|expressions)$/, () => hEmotions()],
     ['feel', /\bhow (do|are) (you|u) feel(ing)?\b|\bwhat (are|r) (you|u) feeling\b|\bhow is your mood\b|\bare (you|u) (happy|sad|ok|okay)\b/, () => hFeel()],
+    // a trick, dance, meme or page play asked for by name (before "party": "disco" is a dance; "dance": "robot dance";
+    // "flip": "barrel roll"; "jump": "bounce"; "face": "be sus")
+    ['fun', { test: (s) => !!funName(s) }, (q) => hFun(funName(q.raw))],
     // his broom and his colours (before "face": "be blue" is a colour, "stay still" isn't a feeling)
     ['still', /^(please )?(stay still|stop flying( around)?|stop (doing )?tricks|no (more )?(flying|tricks)|don ?t fly( around)?( anymore)?|sit still|be still|stay put|stay in (your|the) corner|stop moving( around)?|land)( please| po| bro| now| for now)?$/, () => hStill()],
     ['fly-on', /^(please )?(fly around|fly around again|you can fly( around)?( again)?|start flying( again)?|keep flying|do tricks( again)?|you can do tricks( again)?|move around( again)?|go have fun|have fun)( please| po| bro| now)?$/, () => hFlyOn()],
@@ -1678,9 +1819,11 @@
     ['uncolor', /^(?:go |turn |change |switch )?(?:back )?(?:to )?(?:your )?(?:normal|default|original|usual|regular|own) colou?rs?(?: (?:please|bro|po|again))*$|^(?:go |turn )?back to (?:normal|mint|your (?:normal )?colou?r)(?: (?:please|bro|po))*$/, () => hUncolor()],
     ['recolor', RECOLOR, (q) => hRecolor(q.raw)],
     ['face', /\b(make|show|do|give)( me)? (a |an |your |the )?[a-z ]{2,30}? ?(face|look|mood|expression|emotion)\b|^(be|look|act|feel|get|show|show me|do) (so |very |really |a bit |a little )?[a-z]+( [a-z]+)?( please| po| bro)?$/, (q) => hFace(q.raw)],
+    // a song about something, in a mood, or a named one (Claude writes it when it's on; else his own little composer)
+    ['song', { test: (s) => SING_RE.test(s) && !!songAsk(s) }, (q) => hSingFor(q.raw)],
     ['sing', SING_RE, () => hSing()],                // (before "dance": "sing and dance" gets a song)
-    ['dance', /\b(dance|dancing|boogie|groove)\b/, () => hDance()],
-    ['flip', /^(do )?(a )?(back ?flip|front ?flip|flip|somersault|cartwheel|spin around|do a spin|twirl|barrel roll)( for me)?( please)?$/, () => hFlip()],
+    ['dance', /\b(dance|dancing|boogie|groove|bust a move|dance moves)\b/, (q) => hDance(q.raw)],
+    ['flip', /^(do )?(a )?(back ?flip|front ?flip|flip|somersault|cartwheel|spin around|do a spin|twirl)( for me)?( please)?$/, () => hFlip()],
     ['jump', /^(jump|hop|bounce|jump around|do a jump)( for me)?( please)?$|\bcan (you|u) jump\b/, () => hJump()],
     ['come', /^(come|come here|come back|get back here|come to me|come closer|here boy)( please| bro)?$/, () => hComeHere()],
     ['sleep', /^(go to sleep|sleep|take a nap|nap|go to bed|good night|goodnight|nighty night)( please| bro)?$/, () => hSleep()],
@@ -1727,7 +1870,7 @@
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
   const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
-    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'party', 'uncolor', 'recolor', 'sing']);
+    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'fun', 'party', 'uncolor', 'recolor', 'sing']);
 
   /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects.
       aiFirst: only answer what must stay local (games, yes/no to our own question, page commands)
@@ -1744,6 +1887,7 @@
     const sl = slashText(text);                      // "/skills": what it stands for; "/" alone: the list
     if (sl && sl.help) return Object.assign(hSlash(sl.typed, sl.some), { why: 'slash', mood: 'eagerness' });
     if (sl) text = sl.text;
+    filAsked = FIL_HINT.test(normalize(text));
     text = fromFilipino(text);                       // "ipakita mo ang projects" → "show me projects"
     let q = prep(text);
     if (/^hello,? (world|wolrd)$/.test(q.raw)) {     // (before "hello" is taken as a greeting)
@@ -2288,14 +2432,24 @@
   const me = { x: 0, y: 0, s: 1, r: 0 };       // where he is now: top-left (px), scale, tilt (deg)
   let mode = 'home';                           // home | docked | perched | peek | drag | fling | play (a broom trick)
   let homeAt = null;                           // a spot the visitor dropped him on (else the corner)
+  let hang = null;                             // where he's hanging out while he wanders around (else his corner)
+  let stand = null;                            // { el, dx }: he's standing on top of something on the page
+  let wTok = 0;                                // a wandering step in progress stops when this changes
   let dockSlot = null;                         // the chat-header seat he sits in
   let autoScrollUntil = 0;                     // we're scrolling the page ourselves: don't get dizzy
   let facing = 'left';                         // which way his broom points (in his corner: into the page)
   function setMode(m) {
     if (mode === 'peek' && m !== 'peek') gazeHold = 0;       // stop staring at the page once he's out
     if (mode === 'play' && m !== 'play') anticStop();        // anything else he's asked to do ends a trick
+    if (m !== 'home') offFloor();                            // …and a wander
     mode = m;
     root.dataset.ez = m;
+  }
+  function offFloor() {                        // he isn't hanging out anywhere (on his feet or in the air) any more
+    hang = null;
+    stand = null;
+    wTok++;
+    ez.classList.remove('standing', 'walking', 'running');
   }
   function setFacing(dir) {
     if (dir === facing) return;
@@ -2318,7 +2472,11 @@
   const below = () => S * 0.42;                // his body and broom hang this far below his head (CSS --ez-below)
   const clampX = (x) => Math.min(Math.max(x, 8), innerWidth - S - 8);
   const clampY = (y) => Math.min(Math.max(y, 8), innerHeight - S - below() - 8);
-  const homeSpot = () => (homeAt ? { x: clampX(homeAt.x), y: clampY(homeAt.y) } : { x: base.x, y: base.y });
+  const homeBase = () => (homeAt ? { x: clampX(homeAt.x), y: clampY(homeAt.y) } : { x: base.x, y: base.y });
+  const homeSpot = () => (hang ? { x: clampX(hang.x), y: hang.floor ? floorY() : clampY(hang.y) } : homeBase());   // (wandering: where he's hanging out)
+  const FEET = 89.4 / 64;                      // the soles of his shoes, below the top of his head (in head sizes)
+  const floorY = () => base.y;                 // "the floor": along the bottom of the screen, level with his corner
+  const onFloor = () => Math.abs(me.y - floorY()) < 3;
 
   // Little body animations run on the graphics card (Web Animations on an HTML element)
   const moveFx = (frames, opts) => (!reduceMotion && ezSquash.animate ? ezSquash.animate(frames, Object.assign({ easing: 'ease-out' }, opts)) : null);
@@ -2329,13 +2487,14 @@
   function stopMoving() {
     cancelAnimationFrame(anim);
     anim = 0;
-    ez.classList.remove('flying');
+    ez.classList.remove('flying', 'walking', 'running');
     if (flightDone) { const done = flightDone; flightDone = null; done(); }
   }
   /** Fly to a spot ({x, y, s}, or a function returning one for targets that move) with a little hop and lean. */
   function flyTo(to, o = {}) {
     stopMoving();
     hideBubble();
+    ez.classList.remove('standing');           // (back on his broom)
     const target = typeof to === 'function' ? to : () => to;
     const from = { x: me.x, y: me.y, s: me.s };
     const first = target();
@@ -2372,8 +2531,60 @@
   const faceIn = () => setFacing(me.x + S / 2 > innerWidth / 2 ? 'left' : 'right');
   function goHome(o) {
     dockSlot = null;
+    offFloor();                                // (from wherever he was wandering: back to his corner)
     setMode('home');
     return flyTo(homeSpot, o).then(() => { if (mode === 'home' && !anim) faceIn(); });
+  }
+
+  /** Walk (or run, o.run) along what he's standing on, to x; o.y(): the height to keep (it may scroll), or null when
+      it's gone. o.back: moonwalk (he keeps facing the other way). Like flyTo, stopMoving() cuts it short. */
+  function walkTo(x, o = {}) {
+    stopMoving();
+    hideBubble();
+    const x0 = me.x, dist = Math.abs(x - x0), dir = x < x0 ? -1 : 1;
+    const ms = reduceMotion ? 0 : (dist / (o.run ? 270 : o.back ? 70 : 95)) * 1000;
+    if (dist > 2) setFacing((o.back ? -dir : dir) < 0 ? 'left' : 'right');
+    return new Promise((resolve) => {
+      const finish = () => {
+        anim = 0; flightDone = null; me.r = 0; place();
+        ez.classList.remove('walking', 'running');
+        ez.classList.add('standing');
+        resolve();
+      };
+      if (!ms || dist < 2) { me.x = x; if (o.y) { const y = o.y(); if (y != null) me.y = y; } finish(); return; }
+      flightDone = resolve;
+      ez.classList.remove('flying');
+      ez.classList.add('standing', o.run ? 'running' : 'walking');
+      const t0 = performance.now(), lean = o.run ? dir * 9 : 0;
+      (function step(now) {
+        const t = Math.min(1, (now - t0) / ms), e = t * t * (3 - 2 * t);
+        me.x = x0 + (x - x0) * (t < 1 ? (e + t) / 2 : 1);      // (a gentle start and stop, a steady pace between)
+        if (o.y) {
+          const y = o.y();
+          if (y == null) { finish(); return; }                  // what he was walking on has scrolled away
+          me.y = y;
+        }
+        me.r = lean * Math.min(1, t * 5, (1 - t) * 5);
+        place();
+        if (o.run) trail(now, 'feet');
+        if (t < 1) anim = requestAnimationFrame(step); else finish();
+      })(t0);
+    });
+  }
+  // Standing on top of something (a heading, a card): his feet on its top edge, wherever it has scrolled to
+  function standSpot() {
+    if (!stand || !stand.el.isConnected) return null;
+    const r = anchorRect(stand.el), y = r.top - FEET * S + 2, A = area();
+    if (y < A.t - S * 0.3 || y > innerHeight - S * FEET - 4 || r.width < S * 0.8) return null;
+    return { x: clamp(r.left + stand.dx, r.left - S * 0.15, r.right - S * 0.85), y };
+  }
+  function followStand() {                     // the page scrolled under him: ride along on it, or hop off once it's gone
+    const p = standSpot();
+    if (!p) { goHome(); return; }
+    me.x = p.x;
+    me.y = p.y;
+    hang = p;
+    place();
   }
 
   // Sitting in the chat header: follow the seat while the panel slides in
@@ -2565,6 +2776,7 @@
     // dropped near his corner: back into it; anywhere else becomes his new spot (but never on the menu bar)
     const floor = navBottom() + 6;
     homeAt = Math.hypot(me.x - base.x, me.y - base.y) < 90 ? null : { x: me.x, y: Math.max(me.y, floor) };
+    wanderPauseUntil = Date.now() + (homeAt ? 120000 : 20000);   // put somewhere on purpose: he stays there a while
     setMode('home');
     const spot = homeSpot();                          // (let go past an edge: back onto the screen)
     if (homeAt && spot.x === me.x && spot.y === me.y) { place(); land(); sayFar = false; faceIn(); }
@@ -2722,7 +2934,23 @@
     moveFx([{ transform: 'none' }, { transform: 'translateY(-40px) scale(.95, 1.05)', offset: 0.45 }, { transform: 'translateY(0) scale(1.14, .86)', offset: 0.82 },
       { transform: 'none' }], { duration: 680 });
   }
-  function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); voiceGiggle(); found('tickle'); }
+  let giggles = [];
+  function giggle() {
+    const now = performance.now();
+    giggles = giggles.filter((t) => now - t < 4000).concat(now);
+    if (giggles.length >= 6) { giggles = []; overheat(); return; }       // six tickles in four seconds: too much!
+    setMood('laugh', 1800); puff(['😆', '✨'], 2); voiceGiggle(); found('tickle');
+  }
+  function overheat() {
+    holdHue('red', 3500);
+    ez.classList.add('glitch');
+    setTimeout(() => ez.classList.remove('glitch'), 900);
+    setMood('dizzy', 2800);
+    puff(['🔥', '💨', '♨️'], 5);
+    sfx('error');
+    shout('⚠️ Overheating! Too many tickles! 🔥', 2200);
+    found('overheat');
+  }
 
   /* ---------- His colours: his whole body follows his mood ----------
      Each palette: highlight, middle, base, shade, glow, accent (scarf and shoes). They're CSS variables on
@@ -2791,11 +3019,11 @@
 
   // A word that pops up over his head ("Wheee!"). It stays where he said it, like in a comic (so it doesn't
   // spin along with him), and always fits on the screen.
-  function shout(text, ms = 1400) {
+  function shout(text, ms = 1400, cls) {             // (cls 'mono': looks like code, for the hacker and 404 memes)
     if (document.hidden) return;
     $$('.ez-shout', root).forEach((s) => s.remove());
     const s = document.createElement('span');
-    s.className = 'ez-shout';
+    s.className = 'ez-shout' + (cls ? ' ' + cls : '');
     s.textContent = text;
     root.appendChild(s);
     const w = s.offsetWidth, h = s.offsetHeight;
@@ -2812,22 +3040,24 @@
     a.onfinish = a.oncancel = () => s.remove();
   }
 
-  // What he leaves in the air behind him: sparkles off the end of his broom, dust when he sweeps, a heart he draws
+  // What he leaves in the air behind him: sparkles off the end of his broom, dust when he sweeps (or runs: 'feet'),
+  // a heart he draws, smoke from a rocket ride
   let trailAt = 0, trailLive = 0;
   function trail(now, kind) {
     if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function') return;
-    if (trailLive > (kind === 'heart' ? 90 : 40) || now - trailAt < (kind === 'heart' ? 26 : kind === 'dust' ? 110 : 50)) return;
+    const feet = kind === 'feet';
+    if (trailLive > (kind === 'heart' ? 90 : 40) || now - trailAt < (kind === 'heart' ? 26 : kind === 'dust' ? 110 : feet ? 130 : 50)) return;
     trailAt = now;
-    const back = kind === 'heart' ? 0 : facing === 'left' ? 0.77 : -0.77;
-    const a = (me.r * Math.PI) / 180, ox = back * S * me.s, oy = (kind === 'heart' ? 0.7 : 0.74) * S * me.s;
+    const back = kind === 'heart' ? 0 : (facing === 'left' ? 1 : -1) * (feet ? 0.25 : 0.77);
+    const a = (me.r * Math.PI) / 180, ox = back * S * me.s, oy = (kind === 'heart' ? 0.7 : feet ? 0.84 : 0.74) * S * me.s;
     const x = me.x + S / 2 + ox * Math.cos(a) - oy * Math.sin(a) + (Math.random() - 0.5) * (kind === 'heart' ? 2 : 7);
     const y = me.y + S / 2 + ox * Math.sin(a) + oy * Math.cos(a) + (Math.random() - 0.5) * (kind === 'heart' ? 2 : 7);
     const p = document.createElement('span');
-    p.className = 'ez-spark' + (kind ? ' ' + kind : '');
-    if (kind !== 'dust') p.style.color = kind === 'heart' ? '#f472b6' : HUES[hueNow][1];
+    p.className = 'ez-spark' + (kind ? ' ' + (feet ? 'dust' : kind) : '');
+    if (kind !== 'dust' && !feet && kind !== 'smoke') p.style.color = kind === 'heart' ? '#f472b6' : HUES[hueNow][1];
     trailLayer.appendChild(p);
     trailLive++;
-    const dust = kind === 'dust', drift = dust ? (back > 0 ? 1 : -1) * 16 : (Math.random() - 0.5) * 10;
+    const dust = kind === 'dust' || feet || kind === 'smoke', drift = dust ? (back > 0 ? 1 : -1) * 16 : (Math.random() - 0.5) * 10;
     const at = (dx, dy, sc) => `translate(${(x + dx).toFixed(1)}px, ${(y + dy).toFixed(1)}px) scale(${sc})`;
     const an = p.animate([{ transform: at(0, 0, dust ? 0.5 : 1), opacity: 0.95 }, { transform: at(drift, dust ? -12 : 8, dust ? 1.6 : 0.2), opacity: 0 }],
       { duration: kind === 'heart' ? 1800 : dust ? 900 : 650, easing: kind === 'heart' ? 'cubic-bezier(.7, 0, .9, .4)' : 'ease-out', fill: 'both' });
@@ -2839,10 +3069,11 @@
   function flyPath(at, ms, o = {}) {
     stopMoving();
     hideBubble();
+    ez.classList.toggle('standing', !!o.onFoot);    // (o.onFoot: a hop or a bounce on his feet, broom away)
     return new Promise((resolve) => {
       if (reduceMotion || !ms) { const p = at(1); me.x = p.x; me.y = p.y; me.r = 0; me.s = 1; place(); resolve(); return; }
       flightDone = resolve;
-      ez.classList.add('flying');
+      if (!o.onFoot) ez.classList.add('flying');
       const t0 = performance.now();
       let px = me.x, push = 0;
       (function step(now) {
@@ -2851,8 +3082,10 @@
         if (!o.keepFacing) {                         // he turns round once he's really heading the other way
           if (dx && (dx < 0) !== (facing === 'left')) { push += Math.abs(dx); if (push > 14) { setFacing(dx < 0 ? 'left' : 'right'); push = 0; } } else push = 0;
         }
-        me.x = p.x; me.y = p.y; me.r = p.r || 0; me.s = 1;
+        me.x = p.x; me.y = p.y; me.r = p.r || 0; me.s = p.s || 1;
         place();
+        // (spinning letters as he passes them, a DVD bounce's corners…; returning true ends the path there)
+        if (o.each && o.each(t, now) === true) { anim = 0; flightDone = null; ez.classList.remove('flying'); resolve(); return; }
         if (o.trail) trail(now, o.trail === true ? '' : o.trail);
         if (t < 1) anim = requestAnimationFrame(step);
         else { anim = 0; flightDone = null; ez.classList.remove('flying'); resolve(); }
@@ -2876,6 +3109,338 @@
     const l = 8 + S * 0.3, t = navBottom() + 12;
     return { l, t, r: Math.max(l, right - S * 1.3), b: Math.max(t, innerHeight - S - below() - 8) };
   }
+
+  /* ---------- What his newer tricks are made of: props, a beat, the dance floor, and the page itself ---------- */
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // Wait up to ms, but stop waiting as soon as the trick is called off
+  async function hold(ok, ms) {
+    const end = performance.now() + ms;
+    while (ok() && performance.now() < end) await wait(Math.min(200, end - performance.now()));
+    return ok();
+  }
+  const onScreen = (el, pad = 0) => {
+    if (!el || !el.isConnected) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > navBottom() + pad && r.top < innerHeight - pad && r.right > 0 && r.left < innerWidth;
+  };
+  // Something a trick needs on screen: there already, or (only when the visitor asked for that trick) scrolled into view
+  async function bringUp(el, asked, ok) {
+    if (!el) return false;
+    if (onScreen(el, 40)) return true;
+    if (!asked) return false;
+    await scrollIntoArea(el);
+    return ok() && onScreen(el);
+  }
+  // What's under a spot on the page (not him, not the 3D background)
+  const pageAt = (x, y) => (document.elementsFromPoint ? document.elementsFromPoint(x, y) : [])
+    .find((el) => !root.contains(el) && el.id !== 'bg' && el !== document.documentElement && el !== document.body) || null;
+  const BUSY = 'a, button, input, textarea, select, label, summary, [role="button"], .magnetic, .sphere, .cred-card, .nav';
+  function spotFree(x, y) {                          // resting there, would he cover something the visitor might click?
+    for (const [dx, dy] of [[0.5, 0.5], [0.15, 0.3], [0.85, 0.3], [0.5, 1.1], [0.5, 1.35]]) {
+      const el = pageAt(x + S * dx, y + S * dy);
+      if (el && el.closest(BUSY)) return false;
+    }
+    return true;
+  }
+  // Things he can stand on: headings and the tops of cards. topSpot: his feet on its top edge, dx from its left
+  const SURFACES = '.section-head h2, #hero-first, #hero-last, .stat.glass, .skill-group.glass, .project-card.glass, .tl-card.glass, .profile-badge';
+  function topSpot(el, dx) {
+    const r = anchorRect(el);
+    return { x: clamp(r.left + dx, r.left - S * 0.15, r.right - S * 0.85), y: r.top - FEET * S + 2 };
+  }
+  function pickSurface(avoid) {
+    const A = area(), panelL = isOpen() && !sheet() ? panel.getBoundingClientRect().left : innerWidth;
+    const ok = $$(SURFACES).filter((el) => {
+      if (el === avoid || (stand && el === stand.el)) return false;
+      const r = anchorRect(el), y = r.top - FEET * S + 2;
+      if (r.width < S * 1.2 || y < A.t || y > A.b - S * 0.3 || r.left < 4 || r.right > Math.min(innerWidth - 4, panelL - S)) return false;
+      const above = pageAt(r.left + Math.min(r.width / 2, S), r.top - S * 0.6);   // (nothing sitting on it there)
+      return !above || !above.closest('a, button, input, .nav, .project-card, .stat, .skill-group, .tl-card');
+    });
+    return ok.length ? pick(ok) : null;
+  }
+  async function landOn(el, dx, ok) {
+    await flyTo(() => topSpot(el, dx), { arc: 36 });
+    if (!ok()) return false;
+    ez.classList.add('standing');
+    return true;
+  }
+  // Somewhere in the open for a trick done on the spot (out of the chat header, off the floor, room around him)
+  async function toStage(ok) {
+    const A = area();
+    const x = clamp(me.x + towardMiddle() * S * 1.2, A.l + S * 0.5, A.r - S * 0.5), y = clamp(me.y - S * 1.4, A.t + S * 1.2, A.b - S * 0.6);
+    await flyTo({ x, y }, { arc: 20, quiet: true });
+    return ok();
+  }
+  // The dance floor: the bottom of the screen (beside the open chat, if it's open)
+  async function toFloor(ok, x) {
+    const A = area(), y = floorY();
+    let tx = clamp(x != null ? x : me.x, A.l, A.r);
+    if (sheet()) tx = clamp(tx, innerWidth * 0.3, A.r);
+    if (Math.abs(me.y - y) > 2 || Math.abs(me.x - tx) > 2) await flyTo({ x: tx, y }, { arc: 24 });
+    if (!ok()) return false;
+    ez.classList.add('standing');
+    return true;
+  }
+
+  // Props for the memes (sunglasses, a loading bar, a flash, a spotlight…): all of them go when the trick ends
+  let props = [];
+  function prop(cls, html, where) {
+    const el = document.createElement('span');
+    el.className = cls;
+    el.setAttribute('aria-hidden', 'true');
+    if (html) el.innerHTML = html;
+    (where || root).appendChild(el);
+    props.push(el);
+    return el;
+  }
+  function propsOff() {
+    props.forEach((p) => p.remove());
+    props = [];
+    ez.classList.remove('glitch', 'gone', 'npc', 'hot');
+    delete ez.dataset.dance;
+  }
+  const fade = (el, to, ms = 300) => (el && el.animate ? el.animate([{ opacity: to ? 0 : 1 }, { opacity: to ? 1 : 0 }], { duration: ms, fill: 'forwards' }) : null);
+  const SHADES = '<svg viewBox="0 0 16 5" shape-rendering="crispEdges"><path fill="#0b0f0e" d="M0 0h16v1H0zM1 1h6v2H1zM2 3h4v1H2zM9 1h6v2H9zM10 3h4v1h-4z"/>' +
+    '<path fill="#fff" d="M2 1h1v1H2zM3 2h1v1H3zM10 1h1v1h-1zM11 2h1v1h-1z"/></svg>';
+  function sprout(chars, n) {                        // little things popping up out of the ground at his feet
+    if (reduceMotion || typeof trailLayer.animate !== 'function') return;
+    const fy = me.y + FEET * S;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('span');
+      p.className = 'ez-sprout';
+      p.textContent = chars[i % chars.length];
+      trailLayer.appendChild(p);
+      props.push(p);
+      const x = me.x + S / 2 + (i - (n - 1) / 2) * 15 + rnd(-3, 3), at = (sc) => `translate(${x.toFixed(1)}px, ${fy.toFixed(1)}px) translate(-50%, -100%) scale(${sc})`;
+      p.animate([{ transform: at(0) }, { transform: at(1) }], { duration: 420, delay: i * 90, easing: 'cubic-bezier(.3, 1.6, .5, 1)', fill: 'both' });
+    }
+  }
+  function confetti(n) {                             // paper confetti raining down the screen
+    if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function') return;
+    const cols = ['#f472b6', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#fb923c'];
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('span');
+      p.className = 'ez-confetti';
+      p.style.background = cols[i % cols.length];
+      trailLayer.appendChild(p);
+      const x = Math.random() * innerWidth, dx = rnd(-70, 70), rot = rnd(-600, 600);
+      const a = p.animate([{ transform: `translate(${x.toFixed(0)}px, -20px) rotate(0deg)` },
+        { transform: `translate(${(x + dx).toFixed(0)}px, ${innerHeight + 20}px) rotate(${rot.toFixed(0)}deg)` }],
+      { duration: rnd(1700, 2700), delay: rnd(0, 600), easing: 'cubic-bezier(.3, .1, .7, 1)', fill: 'both' });
+      a.onfinish = a.oncancel = () => p.remove();
+    }
+  }
+  const boop = (i) => voiceGo((t) => beep(t, BEEPS[i % BEEPS.length], 0.08, 0.06));   // a little note (rising, one after another)
+
+  // Moving the page itself: cards flip over in 3D, icons bounce… added on top of whatever they're already doing
+  function play3D(el, kind) {
+    if (!el || typeof el.animate !== 'function') return null;
+    const K = {
+      flip: [[{ transform: 'perspective(900px) rotateY(0deg)' }, { transform: 'perspective(900px) rotateY(360deg)' }], 950, 'cubic-bezier(.45, .05, .3, 1)'],
+      tumble: [[{ transform: 'perspective(900px) rotateX(0deg)' }, { transform: 'perspective(900px) rotateX(360deg)' }], 950, 'cubic-bezier(.45, .05, .3, 1)'],
+      bounce: [[{ transform: 'translateY(0)' }, { transform: 'translateY(-14px) scale(1.08)', offset: 0.35 }, { transform: 'translateY(0) scale(1.04, .96)', offset: 0.7 },
+        { transform: 'translateY(0)' }], 620, 'ease-out'],
+      wobble: [[{ transform: 'rotate(0deg)' }, { transform: 'rotate(-3deg)' }, { transform: 'rotate(3deg)' }, { transform: 'rotate(-2deg)' }, { transform: 'rotate(0deg)' }], 700, 'ease-in-out']
+    }[kind];
+    if (!K) return null;
+    try { return el.animate(K[0], { duration: K[1], easing: K[2], composite: 'add' }); } catch (e) { return el.animate(K[0], { duration: K[1], easing: K[2] }); }
+  }
+  // The big name at the top (or a heading), one letter per box so each one can spin in 3D; put back afterwards
+  function letterize(el) {
+    if (!el) return null;
+    if (el.ezSplit) return el.ezSplit;
+    const text = el.dataset.text || el.textContent;
+    if (!text.trim() || el.textContent !== text) return null;             // (still decoding its scramble: leave it be)
+    const cs = getComputedStyle(el);
+    const grad = /text/.test(cs.backgroundClip || '') || /text/.test(cs.webkitBackgroundClip || '');
+    el.textContent = '';
+    const spans = [];
+    for (const ch of text) {
+      if (/\s/.test(ch)) { el.appendChild(document.createTextNode(ch)); continue; }
+      const s = document.createElement('span');
+      s.className = 'ez-letter' + (grad ? ' grad' : '');
+      s.textContent = ch;
+      el.appendChild(s);
+      spans.push(s);
+    }
+    if (grad) {                                      // each letter gets its own slice of the gradient, so the word still reads as one
+      el.classList.add('ez-split');
+      const b = el.getBoundingClientRect();
+      spans.forEach((s) => {
+        const r = s.getBoundingClientRect();
+        s.style.backgroundSize = `${b.width.toFixed(1)}px ${b.height.toFixed(1)}px`;
+        s.style.backgroundPosition = `${(b.left - r.left).toFixed(1)}px ${(b.top - r.top).toFixed(1)}px`;
+      });
+    }
+    el.ezSplit = { el, text, spans };
+    return el.ezSplit;
+  }
+  function unletterizeLater(el, ms) {
+    clearTimeout(el.ezSplitTimer);
+    el.ezSplitTimer = setTimeout(() => {
+      if (!el.ezSplit) return;
+      el.textContent = el.ezSplit.text;
+      el.classList.remove('ez-split');
+      el.ezSplit = null;
+    }, ms);
+  }
+  function spinLetter(s) {
+    if (!s || typeof s.animate !== 'function') return;
+    s.animate([{ transform: 'perspective(600px) rotateY(0deg)' },
+      { transform: 'perspective(600px) rotateY(180deg) translateY(-14px) scale(1.15)', offset: 0.5 },
+      { transform: 'perspective(600px) rotateY(360deg)' }], { duration: 720, easing: 'cubic-bezier(.35, .6, .35, 1)' });
+  }
+  function waveLetters(el) {                         // all the letters, one after another (clicking the name does this)
+    const sp = letterize(el);
+    if (!sp) return false;
+    sp.spans.forEach((s, i) => setTimeout(() => spinLetter(s), i * 55));
+    unletterizeLater(el, sp.spans.length * 55 + 900);
+    return true;
+  }
+  // He flies along just above the words, and each letter spins as he passes over it
+  async function spinWords(els, ok, asked) {
+    els = els.filter(Boolean);
+    if (!els.length || !(await bringUp(els[0], asked, ok))) return false;
+    let any = false;
+    for (const el of els) {
+      if (!ok()) return any;
+      const sp = onScreen(el) && letterize(el);
+      if (!sp) continue;
+      any = true;
+      const A = area(), r = anchorRect(el), y = clamp(r.top - S * 1.25, A.t, A.b);
+      const x0 = clamp(r.left - S * 0.9, A.l - S * 0.3, A.r), x1 = clamp(r.right - S * 0.2, A.l, A.r + S * 0.3);
+      await flyTo({ x: x0, y }, { arc: 30, quiet: true });
+      if (!ok()) { unletterizeLater(el, 0); return any; }
+      setFacing('right');
+      const xs = sp.spans.map((s) => { const b = s.getBoundingClientRect(); return b.left + b.width / 2; });
+      let next = 0;
+      await flyPath((t) => ({ x: lerp(x0, x1, t), y: y + Math.sin(t * Math.PI * 3) * 5, r: 6 }), clamp((x1 - x0) * 3.4, 900, 3200), {
+        keepFacing: true, trail: true,
+        each: () => { while (next < xs.length && me.x + S * 0.55 >= xs[next]) { spinLetter(sp.spans[next++]); if (next % 2) boop(next); } }
+      });
+      while (next < xs.length) spinLetter(sp.spans[next++]);   // (cut short: the rest spin anyway)
+      unletterizeLater(el, 1100);
+    }
+    return any;
+  }
+  const visibleTitle = () => $$('.section-head h2').find((h) => onScreen(h, 60));
+  const CARDS = '.stat.glass, .skill-group.glass, .project-card.glass, .tl-card.glass';
+
+  // A little beat for a dance he was asked to do: a kick on every beat, a tick between, a robot bleep now and then
+  let beat = null;
+  function kick(s, at) {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.setValueAtTime(140, at);
+    o.frequency.exponentialRampToValueAtTime(48, at + 0.12);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.25, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+    o.connect(g);
+    g.connect(s.out);
+    o.start(at);
+    o.stop(at + 0.18);
+    s.nodes.push(o);
+  }
+  function beatOn(bpm, ms) {
+    beatOff();
+    if (!voiceOn || !actx || document.hidden || song) return;
+    const go = () => {
+      if (!voiceOn || song || beat || !actx || actx.state !== 'running') return;
+      const s = { nodes: [], out: actx.createGain() }, spb = 60 / bpm, t0 = actx.currentTime + 0.05, n = Math.floor(ms / 1000 / spb);
+      s.out.gain.value = 0.42;                       // (as loud as his songs)
+      s.out.connect(actx.destination);
+      beat = s;
+      clearTimeout(audioRestTimer);
+      for (let i = 0; i < n; i++) {
+        const at = t0 + i * spb;
+        kick(s, at);
+        hat(s, at + spb / 2, s.out);
+        if (i % 4 === 3) tone(s, at + spb / 2, BEEPS[(i * 2) % BEEPS.length], 0.09, 'square', 0.05, s.out);
+      }
+      s.end = setTimeout(() => { if (beat === s) beatOff(); }, ms + 300);
+    };
+    if (actx.state === 'running') go(); else actx.resume().then(go).catch(() => {});
+  }
+  function beatOff() {
+    const s = beat;
+    if (!s) return;
+    beat = null;
+    clearTimeout(s.end);
+    if (actx) {
+      const now = actx.currentTime;
+      try { s.out.gain.setValueAtTime(s.out.gain.value, now); s.out.gain.linearRampToValueAtTime(0.0001, now + 0.1); } catch (e) { /* already gone */ }
+      s.nodes.forEach((n) => { try { n.stop(now + 0.12); } catch (e) { /* already stopped */ } });
+      setTimeout(() => { try { s.out.disconnect(); } catch (e) { /* already gone */ } }, 300);
+    }
+    audioRest();
+  }
+
+  /* His dances: how his arms and legs move is in chatbot.css ([data-dance]); here, his body, the beat and what he says.
+     body: a loop of Web Animation keyframes (ms long); run: anything extra (a moonwalk glides, a dab switches sides) */
+  const DANCES = {
+    robot: { say: 'Beep boop — robot mode! 🤖', mood: 'focus', bpm: 110, ms: 1090, ease: 'steps(4, end)',
+      body: [T('none'), T('translateX(-4px) rotate(-6deg)', 0.25), T('translateY(-3px)', 0.5), T('translateX(4px) rotate(6deg)', 0.75), T('none')], sfx: 'beepboop' },
+    floss: { say: 'Flossin’! 🕺', mood: 'cheekiness', bpm: 124, ms: 480, dir: 'alternate', body: [T('translateX(-4px)'), T('translateX(4px)')] },
+    dab: { say: 'Dab! 😎', mood: 'coolness', bpm: 100, ms: 1200, body: [T('rotate(-12deg)'), T('rotate(-12deg)')], run: dabRun },
+    moonwalk: { say: 'Smooth moves… 🌙', mood: 'coolness', bpm: 108, ms: 560, body: [T('none'), T('translateY(-2px)'), T('none')], run: moonRun },
+    shuffle: { say: 'Shuffle time! 👟', mood: 'energy', bpm: 128, ms: 470,
+      body: [T('none'), T('translate(-3px, -5px)', 0.25), T('none', 0.5), T('translate(3px, -5px)', 0.75), T('none')] },
+    disco: { say: 'Disco fever! 🪩', mood: 'elation', bpm: 118, ms: 1020, party: true, body: [T('rotate(-6deg)'), T('rotate(6deg) translateY(-3px)'), T('rotate(-6deg)')] },
+    sprinkler: { say: 'The sprinkler! 💦', mood: 'silliness', bpm: 112, ms: 1600, ease: 'steps(6, end)', dir: 'alternate', body: [T('rotate(-10deg)'), T('rotate(12deg)')] },
+    'running-man': { say: 'Running man! 🏃', mood: 'energy', bpm: 120, ms: 500, body: [T('none'), T('translateY(-4px)'), T('none')] },
+    headspin: { say: 'Headspin! 🌀', mood: 'thrill', bpm: 126, ms: 380, ease: 'linear',
+      body: [T('translateY(88%) rotate(180deg) scaleX(1)'), T('translateY(88%) rotate(180deg) scaleX(-1)'), T('translateY(88%) rotate(180deg) scaleX(1)')] },
+    'wave-dance': { say: 'Riding the wave! 🌊', mood: 'playfulness', bpm: 104, ms: 1150,
+      body: [T('none'), T('translateY(-4px) rotate(-5deg)'), T('translateY(2px) rotate(4deg)'), T('none')] },
+    hype: { say: "LET'S GOOO! 🔥", mood: 'elation', bpm: 132, ms: 455,
+      body: [T('none'), T('translateY(-16px) scale(.96, 1.05)', 0.4), T('translateY(0) scale(1.08, .92)', 0.75), T('none')] },
+    vibe: { say: 'Just vibing… 🎧', mood: 'calmness', face: 'cool', bpm: 92, ms: 1300, body: [T('rotate(-5deg)'), T('rotate(5deg) translateY(-2px)'), T('rotate(-5deg)')] }
+  };
+  async function dabRun(ok, ms) {
+    for (let i = 0; i < Math.max(2, Math.round(ms / 1200)) && ok(); i++) {
+      setFacing(i % 2 ? 'left' : 'right');
+      moveFx(MOTIONS.pop[0], { duration: 260 });
+      if (i % 2 === 0) puff(['😎'], 1);
+      await hold(ok, 1200);
+    }
+  }
+  async function moonRun(ok) {                       // he glides backwards one way, then the other
+    const A = area(), x0 = me.x, span = Math.min(S * 2.6, (A.r - A.l) / 3);
+    await walkTo(clamp(x0 + (me.x + S / 2 > innerWidth / 2 ? -span : span), A.l, A.r), { back: true });
+    if (ok()) await walkTo(x0, { back: true });
+  }
+  async function danceAs(style, ok, asked) {
+    const D = DANCES[style] || DANCES.vibe, ms = asked ? 6000 : 4200;
+    if (!(await toFloor(ok))) return;
+    setFacing(towardMiddle() < 0 ? 'left' : 'right');
+    ez.dataset.dance = style;
+    emote(D.mood, ms + 800);
+    if (D.face) setMood(D.face, ms);
+    shout(D.say, 1600);
+    if (D.party) partyTime(ms);
+    if (asked) beatOn(D.bpm, ms); else if (D.sfx) sfx(D.sfx);
+    const body = moveFx(D.body, { duration: D.ms, iterations: Infinity, direction: D.dir || 'normal', easing: D.ease || 'ease-in-out' });
+    const notes = setInterval(() => puff(['🎵', '🎶', '♪'], 1), 900);
+    try {
+      if (D.run) await D.run(ok, ms); else await hold(ok, ms);
+    } finally {
+      clearInterval(notes);
+      if (body) body.cancel();
+    }
+    if (!ok()) return;
+    delete ez.dataset.dance;
+    beatOff();
+    setPose('');
+    emote('pride', 2200);
+    puff(['✨', '⭐'], 3);
+    shout(pick(['Ta-da! ✨', 'Nailed it! 😎', '*bows* 🙇', 'Thank you, thank you! ✨']));
+    await hold(ok, 1100);
+  }
+  const NPC_LINES = ['Hello, traveler.', 'Nice portfolio we have here.', `Have you seen ${FIRST}'s projects?`, 'I sell potions. Just kidding.',
+    'Lovely weather on this page today.', 'I heard the Skills section is nice this time of year.'];
+  let npcAt = 0;
+
   const ANTICS = {
     async loop(ok) {                                 // a loop-de-loop
       const A = area(), dir = towardMiddle(), R = Math.min(S * 1.5, (A.b - A.t) / 2.6, 96);
@@ -3085,24 +3650,726 @@
       setPose('wave', 2300);
       shout(pick(['Hi there! 👋', 'Hello! 👋', 'Hey, you! 👋']));
       await wait(2300);
+    },
+
+    // ---- more broom stunts ----
+    async 'barrel-roll'(ok) {                        // a real roll, sideways through the air
+      const A = area(), dir = towardMiddle(), y0 = clamp(me.y - S, A.t + S * 0.5, A.b);
+      const x0 = clamp(me.x, A.l, A.r), x1 = clamp(x0 + dir * Math.min(S * 6, (A.r - A.l) * 0.6), A.l, A.r);
+      await flyTo({ x: x0, y: y0 }, { quiet: true });
+      if (!ok()) return;
+      setFacing(dir > 0 ? 'right' : 'left');
+      emote('thrill', 3500);
+      shout('Barrel roll! 🌀', 1300);
+      sfx('boost');
+      moveFx([T('perspective(400px) rotateX(0deg)'), T('perspective(400px) rotateX(720deg)')], { duration: 1500, easing: 'ease-in-out' });
+      await flyPath((t) => ({ x: lerp(x0, x1, ease(t)), y: y0 - Math.sin(t * Math.PI) * S * 0.5, r: 0 }), 1500, { keepFacing: true, trail: true });
+      if (!ok()) return;
+      emote('pride', 2200);
+      shout('Smooth! 😎', 1200);
+      await hold(ok, 1000);
+    },
+    async 'figure-eight'(ok) {                       // draws an ∞ in the sky
+      const A = area(), R = Math.min(S * 1.3, (A.b - A.t) / 3.2, (A.r - A.l) / 5);
+      const cx = clamp(me.x + towardMiddle() * R * 2, A.l + R * 2, A.r - R * 2), cy = clamp(me.y - R * 1.6, A.t + R, A.b - R);
+      const at = (a) => ({ x: cx + 2 * R * Math.sin(a), y: cy + R * Math.sin(2 * a), r: 10 * Math.cos(a) });
+      await flyTo(at(0), { arc: 20, quiet: true });
+      if (!ok()) return;
+      emote('delight', 4200);
+      shout('Infinity! ♾️', 1400);
+      await flyPath((t) => at(t * Math.PI * 2), 3000, { trail: true });
+      if (!ok()) return;
+      puff(['✨'], 3);
+      await hold(ok, 700);
+    },
+    async zigzag(ok) {                               // zig-zags across the screen
+      const A = area(), dir = towardMiddle(), x0 = clamp(me.x, A.l, A.r), x1 = clamp(x0 + dir * (A.r - A.l) * 0.6, A.l, A.r);
+      const h = Math.min(S * 1.6, (A.b - A.t) / 3), y0 = clamp(me.y, A.t + h, A.b);
+      emote('energy', 3500);
+      shout('Zig! Zag! ⚡', 1300);
+      await flyPath((t) => { const k = (t * 5) % 1, up = Math.floor(t * 5) % 2; return { x: lerp(x0, x1, t), y: y0 - (up ? 1 - k : k) * h, r: (up ? 1 : -1) * 14 * dir }; },
+        1800, { trail: true });
+      if (!ok()) return;
+      shout('Zap! ⚡', 1000);
+      await hold(ok, 800);
+    },
+    async dvd(ok) {                                  // bounces round the screen like an old DVD screensaver: a new colour at every wall
+      const A = area(), snap = 36;
+      let x = clamp(me.x, A.l, A.r), y = clamp(me.y, A.t, A.b), last = performance.now(), i = 0, corner = false;
+      let vx = (Math.random() < 0.5 ? -1 : 1) * 240, vy = (Math.random() < 0.5 ? -1 : 1) * 170;
+      emote('whimsy', 9500);
+      shout('📀 Screensaver mode', 1400);
+      await flyPath(() => {
+        const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        x += vx * dt;
+        y += vy * dt;
+        let hx = x < A.l || x > A.r, hy = y < A.t || y > A.b;
+        if (hx && (y - A.t < snap || A.b - y < snap)) hy = true;      // (a near miss counts: he snaps into the corner)
+        if (hy && (x - A.l < snap || A.r - x < snap)) hx = true;
+        if (hx) { x = x < (A.l + A.r) / 2 ? A.l : A.r; vx = x === A.l ? Math.abs(vx) : -Math.abs(vx); }
+        if (hy) { y = y < (A.t + A.b) / 2 ? A.t : A.b; vy = y === A.t ? Math.abs(vy) : -Math.abs(vy); }
+        if (hx || hy) { holdHue(PARTY[i++ % PARTY.length], 20000); boop(i); }
+        if (hx && hy) corner = true;
+        return { x, y, r: 0 };
+      }, 9000, { keepFacing: true, each: () => corner });
+      if (!ok()) return;
+      if (corner) {
+        emote('elation', 3000);
+        shout('IT HIT THE CORNER! 🎉', 2200);
+        confetti(40);
+        sfx('tada');
+        found('dvd');
+      } else {
+        emote('sulkiness', 2200);
+        shout('So close to the corner… 😩', 1700);
+      }
+      await hold(ok, 1800);
+      releaseHue();
+    },
+    async orbit(ok) {                                // circles round the pointer (or the middle of the screen), nearer and further like a moon
+      const A = area(), p = ptr && performance.now() - ptr.t < 8000 ? ptr : { x: innerWidth / 2, y: innerHeight / 2 };
+      const R = Math.min(S * 1.7, 120), cx = clamp(p.x - S / 2, A.l + R, A.r - R), cy = clamp(p.y - S * 0.7, A.t + R * 0.6, A.b - R * 0.6);
+      const at = (a) => ({ x: cx + R * Math.cos(a), y: cy + R * 0.5 * Math.sin(a), r: -12 * Math.sin(a), s: 1 + 0.16 * Math.sin(a) });
+      await flyTo(at(0), { arc: 20, quiet: true });
+      if (!ok()) return;
+      emote('playfulness', 4500);
+      shout(p === ptr ? 'Orbiting you! 🪐' : 'In orbit! 🪐', 1400);
+      await flyPath((t) => at(t * Math.PI * 4), 3400, { trail: true });
+      if (!ok()) return;
+      await hold(ok, 500);
+    },
+    async teleport(ok) {                             // glitches out… and pops up somewhere else
+      const A = area();
+      ez.classList.add('glitch');
+      sfx('glitch');
+      emote('mischief', 2500);
+      shout('Teleporting… ⚡', 1000);
+      if (!(await hold(ok, 750))) return;
+      ez.classList.add('gone');
+      if (!(await hold(ok, 300))) return;
+      let x, y, tries = 0;
+      do { x = rnd(A.l, A.r); y = rnd(A.t, A.b); } while (Math.hypot(x - me.x, y - me.y) < S * 4 && ++tries < 10);
+      me.x = x; me.y = y; me.r = 0;
+      place();
+      ez.classList.remove('gone');
+      sfx('pop');
+      if (!(await hold(ok, 320))) return;
+      ez.classList.remove('glitch');
+      emote('glee', 2000);
+      shout('Ta-da! ✨', 1200);
+      puff(['✨', '⚡'], 3);
+      await hold(ok, 1100);
+    },
+    async rocket(ok) {                               // a countdown, straight up off the screen, and back down
+      const A = area(), x0 = clamp(me.x, A.l, A.r);
+      await flyTo({ x: x0, y: A.b - S * 0.2 }, { quiet: true });
+      if (!ok()) return;
+      emote('determination', 1800);
+      shout('3… 2… 1…', 1300);
+      moveFx(MOTIONS.shiver[0], { duration: 640, iterations: 2 });
+      if (!(await hold(ok, 1300))) return;
+      setFacing('right');
+      shout('Liftoff! 🚀', 1300);
+      sfx('boost');
+      emote('thrill', 3000);
+      const y0 = me.y;
+      await flyPath((t) => ({ x: x0 + Math.sin(t * 60) * 1.5, y: lerp(y0, -S * 3, t * t), r: -80 }), 1300, { keepFacing: true, trail: 'smoke' });
+      if (!ok() || !(await hold(ok, 900))) return;
+      me.x = x0; me.y = -S * 2.5; me.r = 0;
+      place();
+      await flyTo({ x: x0, y: clamp(innerHeight * 0.4, A.t, A.b) }, { ms: 900, arc: 0 });
+      if (!ok()) return;
+      emote('pride', 2200);
+      shout('Back from orbit! 🌍', 1500);
+      await hold(ok, 1200);
+    },
+    async yoyo(ok) {                                 // drops and climbs back up like a yo-yo on a string
+      const A = area(), x0 = clamp(me.x + towardMiddle() * S, A.l, A.r), top = clamp(me.y - S * 2.4, A.t, Math.max(A.t, A.b - S * 2));
+      const drop = Math.min(A.b, top + S * 3.2);
+      await flyTo({ x: x0, y: top }, { quiet: true });
+      if (!ok()) return;
+      emote('playfulness', 4500);
+      shout('Yo-yo! 🪀', 1300);
+      const line = prop('ez-string', '', trailLayer);
+      await flyPath((t) => {
+        const k = Math.abs(Math.sin(t * Math.PI * 3)), y = lerp(top, drop, k * k);
+        line.style.transform = `translate(${(x0 + S / 2).toFixed(1)}px, ${(top - S * 0.3).toFixed(1)}px) scaleY(${Math.max(1, y - top + S * 0.3).toFixed(1)})`;
+        return { x: x0, y, r: Math.sin(t * Math.PI * 18) * 12 * k };
+      }, 3200, { keepFacing: true });
+      line.remove();
+      if (!ok()) return;
+      emote('dizziness', 2000);
+      shout('Wheee… 😵‍💫', 1300);
+      await hold(ok, 1000);
+    },
+    async tornado(ok) {                              // spirals up, faster and faster
+      const A = area(), cx = clamp(me.x + towardMiddle() * S * 1.5, A.l + S * 1.6, A.r - S * 1.6), y0 = A.b, y1 = clamp(A.t + S * 0.4, A.t, A.b);
+      await flyTo({ x: cx, y: y0 }, { quiet: true });
+      if (!ok()) return;
+      emote('thrill', 4000);
+      shout('Tornado! 🌪️', 1400);
+      sfx('boost');
+      await flyPath((t) => {
+        const a = t * t * Math.PI * 12, R = lerp(S * 0.3, S * 1.6, t);
+        return { x: cx + R * Math.cos(a), y: lerp(y0, y1, t), r: -t * t * 1080, s: 1 + 0.15 * Math.sin(a) };
+      }, 2800, { keepFacing: true, trail: true });
+      if (!ok()) return;
+      emote('dizziness', 2600);
+      shout('Whoa… 😵‍💫', 1400);
+      await hold(ok, 1200);
+    },
+    async bounce(ok) {                               // bounces along the floor like a ball, a little lower each time
+      const A = area(), dir = towardMiddle(), fy = floorY(), x0 = clamp(me.x, A.l, A.r);
+      const x1 = clamp(x0 + dir * (A.r - A.l) * 0.55, A.l, A.r), H = Math.min(S * 2.6, fy - A.t), n = 4.5;
+      await flyTo({ x: x0, y: fy - H }, { quiet: true });
+      if (!ok()) return;
+      emote('glee', 4000);
+      shout('Boing! 🏀', 1200);
+      let hits = 0;
+      await flyPath((t) => {
+        const ph = t * n * Math.PI, k = Math.floor(t * n + 0.5);
+        return { x: lerp(x0, x1, t), y: fy - Math.abs(Math.cos(ph)) * H * Math.pow(0.6, k), r: dir * t * 720 };
+      }, 2800, { keepFacing: true, onFoot: true, each: (t) => { const k = Math.floor(t * n + 0.5); if (k > hits) { hits = k; sfx('boing'); } } });
+      if (!ok()) return;
+      emote('dizziness', 2200);
+      shout('Boing… boing… 😵‍💫', 1300);
+      await hold(ok, 1000);
+    },
+
+    // ---- on his own two feet ----
+    async walk(ok) {                                 // a stroll along the bottom of the screen and back
+      if (!(await toFloor(ok))) return;
+      const A = area(), x0 = me.x, x1 = clamp(x0 + towardMiddle() * Math.min(S * 5, (A.r - A.l) * 0.5), A.l, A.r);
+      emote('contentment', 7000);
+      shout(pick(['Just walking… 🚶', 'Stretching my legs! 🦵', 'A little stroll 🚶']), 1500);
+      await walkTo(x1);
+      if (!ok()) return;
+      await lookAround(ok);
+      if (ok()) await walkTo(x0);
+    },
+    async run(ok) {                                  // runs across the screen and back, dust flying
+      if (!(await toFloor(ok))) return;
+      const A = area(), x0 = me.x, x1 = clamp(x0 + towardMiddle() * (A.r - A.l) * 0.7, A.l, A.r);
+      emote('energy', 6000);
+      shout(pick(['Zoom zoom! 🏃💨', 'Gotta go fast! 💨', 'Race you! 🏃']), 1400);
+      sfx('boost');
+      await walkTo(x1, { run: true });
+      if (!ok()) return;
+      moveFx(MOTIONS.huff[0], { duration: 650 });
+      shout('Phew! 😮‍💨', 1000);
+      if (!(await hold(ok, 700))) return;
+      await walkTo(x0, { run: true });
+      if (!ok()) return;
+      emote('triumph', 2000);
+      await hold(ok, 700);
+    },
+
+    // ---- memes ----
+    async 'deal-with-it'(ok) {                       // pixel sunglasses drop down onto his face
+      if (!(await toStage(ok))) return;
+      setFacing(towardMiddle() < 0 ? 'left' : 'right');
+      emote('smugness', 5000);
+      const g = prop('ez-shades', SHADES, ezSquash);
+      if (g.animate) {
+        g.animate([{ transform: 'translateY(-150px)', opacity: 0 }, { transform: 'translateY(-150px)', opacity: 1, offset: 0.05 }, { transform: 'translateY(0)', opacity: 1 }],
+          { duration: 1400, easing: 'cubic-bezier(.45, 0, .55, 1)', fill: 'both' });
+      }
+      if (!(await hold(ok, 1450))) return;
+      shout('Deal with it. 😎', 2200);
+      sfx('tada');
+      moveFx(MOTIONS.nod[0], { duration: 700 });
+      if (!(await hold(ok, 2300))) return;
+      fade(g, 0);
+      await hold(ok, 300);
+    },
+    async 'big-brain'(ok) {                          // thinks very hard… and his head grows
+      if (!(await toStage(ok))) return;
+      emote('focus', 3000);
+      setPose('chin', 1800);
+      shout('Hmm… 🤔', 1200);
+      if (!(await hold(ok, 1300))) return;
+      holdHue('violet', 4500);
+      moveFx([T('none'), T('scale(1.35)', 0.3), T('scale(1.3)', 0.8), T('none')], { duration: 2600, easing: 'ease-in-out' });
+      puff(['🧠', '✨', '🌌'], 5);
+      emote('triumph', 2600);
+      shout('Big brain time! 🧠', 2000);
+      sfx('boost');
+      await hold(ok, 2600);
+    },
+    async stonks(ok) {                               // goes up like a chart… dips… still up
+      const A = area(), dir = towardMiddle(), x0 = clamp(me.x, A.l, A.r), y0 = clamp(A.b - S * 0.4, A.t, A.b);
+      const x1 = clamp(x0 + dir * Math.min(S * 5, (A.r - A.l) * 0.5), A.l, A.r), y1 = clamp(y0 - S * 3.5, A.t, A.b);
+      await flyTo({ x: x0, y: y0 }, { quiet: true });
+      if (!ok()) return;
+      holdHue('lime', 6000);
+      emote('elation', 3000);
+      shout('📈 Stonks!', 1500);
+      sfx('boost');
+      setFacing(dir > 0 ? 'right' : 'left');
+      await flyPath((t) => { const s = t * 5, k = (Math.floor(s) + Math.pow(s % 1, 3)) / 5; return { x: lerp(x0, x1, t), y: lerp(y0, y1, k), r: -dir * 18 }; },
+        2000, { keepFacing: true, trail: true });
+      if (!ok()) return;
+      emote('worry', 1600);
+      shout('📉 Oh no…', 1300);
+      const xa = me.x, ya = me.y;
+      await flyPath((t) => ({ x: xa + dir * t * S * 0.8, y: ya + Math.sin((t * Math.PI) / 2) * S * 1.1, r: dir * 25 }), 700, { keepFacing: true });
+      if (!ok()) return;
+      emote('relief', 2000);
+      shout('Still up overall! 📈', 1600);
+      await hold(ok, 1300);
+    },
+    async loading(ok) {                              // a loading bar over his head that gets stuck at 99%
+      if (!(await toStage(ok))) return;
+      emote('patience', 6000);
+      const bar = prop('ez-load', '<i></i><b>0%</b>', ez), fill = bar.firstChild, pct = bar.lastChild;
+      shout('Loading… ⏳', 1300);
+      for (let p = 0; p <= 99; p += 3) {
+        fill.style.width = p + '%';
+        pct.textContent = p + '%';
+        if (!(await hold(ok, 40))) return;
+      }
+      fill.style.width = '99%';
+      pct.textContent = '99%';
+      if (!(await hold(ok, 1200))) return;
+      emote('impatience', 2000);
+      shout('Stuck at 99%… 😩', 1500);
+      if (!(await hold(ok, 1400))) return;
+      setPose('point', 900);
+      moveFx(MOTIONS.tap[0], { duration: 900 });
+      sfx('pop');
+      if (!(await hold(ok, 900))) return;
+      fill.style.width = '100%';
+      pct.textContent = '100%';
+      bar.classList.add('done');
+      emote('triumph', 2000);
+      shout('Loaded! ✅', 1400);
+      sfx('tada');
+      await hold(ok, 1300);
+    },
+    async 'works-on-my-machine'(ok) {                // the oldest excuse in programming
+      if (!(await toStage(ok))) return;
+      setPose('shrug', 2600);
+      emote('smugness', 3000);
+      shout('Works on my machine 🤷', 2400);
+      sfx('beepboop');
+      if (!(await hold(ok, 2600))) return;
+      setPose('');
+      emote('awkwardness', 1800);
+      shout('…ship it? 🚢', 1500);
+      await hold(ok, 1500);
+    },
+    async 'error-404'(ok) {                          // glitches, shows an error, vanishes… just kidding
+      if (!(await toStage(ok))) return;
+      const line = pick(['Error 404: Ezeekiel not found', "Error 418: I'm a teapot ☕", 'Error 500: too much fun']);
+      ez.classList.add('glitch');
+      sfx('glitch');
+      emote('panic', 1800);
+      shout(line, 1900, 'mono');
+      if (!(await hold(ok, 1100))) return;
+      ez.classList.add('gone');
+      sfx('error');
+      if (!(await hold(ok, 1300))) return;
+      ez.classList.remove('gone', 'glitch');
+      sfx('pop');
+      emote('glee', 2000);
+      shout('Just kidding! 😄', 1500);
+      await hold(ok, 1400);
+    },
+    async sheesh(ok) {                               // SHEEEESH, getting longer and colder
+      if (!(await toStage(ok))) return;
+      holdHue('ice', 4000);
+      emote('awe', 3200);
+      setPose('cheer', 2600);
+      for (let i = 0; i < 5; i++) {
+        shout('SH' + 'E'.repeat(3 + i * 2) + 'SH 🥶', 700);
+        if (!(await hold(ok, 380))) return;
+      }
+      moveFx(MOTIONS.shiver[0], { duration: 640 });
+      puff(['🥶', '❄️'], 4);
+      await hold(ok, 1100);
+    },
+    async bruh(ok) {                                 // a slow, deadpan zoom on his face
+      if (!(await toStage(ok))) return;
+      setMood('skeptical', 3400);
+      sfx('bwomp');
+      moveFx([T('none'), T('scale(1.3)', 0.25), T('scale(1.3)', 0.85), T('none')], { duration: 2600, easing: 'ease-out' });
+      shout('bruh. 😐', 2200);
+      await hold(ok, 2600);
+    },
+    async npc(ok) {                                  // walks back and forth like a game character, saying the same few lines
+      if (!(await toFloor(ok))) return;
+      setMood('neutral');
+      ez.classList.add('npc');
+      const A = area(), x0 = me.x, span = Math.min(S * 2.4, (A.r - A.l) / 3), dir = towardMiddle();
+      for (let i = 0; i < 3 && ok(); i++) {
+        await walkTo(clamp(i % 2 ? x0 : x0 + dir * span, A.l, A.r));
+        if (!ok()) return;
+        shout(NPC_LINES[npcAt++ % NPC_LINES.length], 1600);
+        if (!(await hold(ok, 1200))) return;
+      }
+      ez.classList.remove('npc');
+    },
+    async 'vibe-check'(ok) {                         // scans the page… vibes: immaculate
+      if (!(await toStage(ok))) return;
+      emote('suspicion', 2500);
+      shout('Vibe check… 🔍', 1500);
+      const sc = prop('ez-scan');
+      if (sc.animate) sc.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${innerHeight}px)` }], { duration: 1600, easing: 'ease-in-out', fill: 'both' });
+      sfx('beepboop');
+      if (!(await hold(ok, 1700))) return;
+      sc.remove();
+      emote('delight', 2000);
+      sfx('tada');
+      shout('✅ Vibes: immaculate', 1800);
+      puff(['✨', '💚'], 3);
+      await hold(ok, 1500);
+    },
+    async 'touch-grass'(ok) {                        // goes outside (well, down to the floor) and touches grass
+      if (!(await toFloor(ok))) return;
+      emote('calmness', 4000);
+      shout('Touching grass 🌱', 1600);
+      sprout(['🌱', '🌿', '🌱', '🌼', '🌿'], 5);
+      moveFx(MOTIONS.shrink[0], { duration: 1100 });
+      if (!(await hold(ok, 1800))) return;
+      emote('relief', 2400);
+      shout('Ahh… much better. 😌', 1700);
+      await hold(ok, 1600);
+    },
+    async 'floor-is-lava'(ok) {                      // the floor is lava: up onto something, quick!
+      if (!(await toFloor(ok))) return;
+      const lava = prop('ez-ground lava');
+      fade(lava, 1, 400);
+      emote('panic', 2000);
+      setPose('flail');
+      shout('The floor is lava! 🔥', 1600);
+      sfx('error');
+      if (!(await hold(ok, 600))) return;
+      const el = pickSurface();
+      if (el) await landOn(el, rnd(0, Math.max(0, anchorRect(el).width - S)), ok);
+      else { const A = area(); await flyTo({ x: me.x, y: clamp(me.y - S * 2.5, A.t, A.b) }, { arc: 10 }); }
+      if (!ok()) return;
+      setPose('');
+      emote('relief', 2400);
+      shout('Phew! Safe. 😅', 1600);
+      if (!(await hold(ok, 1800))) return;
+      fade(lava, 0, 400);
+      await hold(ok, 400);
+    },
+    async speedrun(ok) {                             // a speedrun round the corners of the screen, timer and all
+      const A = area(), t0 = performance.now(), secs = () => ((performance.now() - t0) / 1000).toFixed(2) + 's';
+      emote('determination', 6000);
+      shout('Any% speedrun! ⏱️ GO!', 1300);
+      sfx('boost');
+      if (!(await hold(ok, 700))) return;
+      const pts = [{ x: A.l, y: A.t + S * 0.3 }, { x: A.r, y: A.t + S * 0.3 }, { x: A.r, y: A.b }, { x: A.l, y: A.b }];
+      const start = pts.reduce((b, p, i) => (Math.hypot(p.x - me.x, p.y - me.y) < Math.hypot(pts[b].x - me.x, pts[b].y - me.y) ? i : b), 0);
+      for (let i = 0; i <= 4; i++) {
+        const p = pts[(start + i) % 4], x0 = me.x, y0 = me.y;
+        await flyPath((t) => ({ x: lerp(x0, p.x, t), y: lerp(y0, p.y, t), r: 0 }), 360, { trail: true });
+        if (!ok()) return;
+        shout(secs(), 500, 'mono');
+      }
+      emote('triumph', 2500);
+      puff(['🏆', '✨'], 4);
+      sfx('tada');
+      shout(`New record: ${secs()}! 🏆`, 1900);
+      await hold(ok, 1600);
+    },
+    async hacker(ok) {                               // "hacks" the portfolio (it's his anyway)
+      if (!(await toStage(ok))) return;
+      holdHue('lime', 6500);
+      setMood('focused', 4200);
+      for (const l of ['> accessing portfolio…', '> bypassing firewall… 🔓', '> downloading skills… 100%']) {
+        shout(l, 1100, 'mono');
+        moveFx(MOTIONS.tap[0], { duration: 600 });
+        sfx('beepboop');
+        if (!(await hold(ok, 1050))) return;
+      }
+      setMood('cool', 2600);
+      shout("I'm in. 😎", 1800);
+      sfx('tada');
+      if (!(await hold(ok, 1600))) return;
+      emote('cheekiness', 2000);
+      shout('(it was open anyway) 😄', 1600);
+      await hold(ok, 1400);
+    },
+    async 'mic-drop'(ok) {                           // says the last word, drops the mic… and comes back for it
+      if (!(await toStage(ok))) return;
+      setPose('point', 1300);
+      emote('confidence', 3000);
+      shout(`${BOT_NAME.split(/\s+/)[0]} out. 🎤`, 1800);
+      if (!(await hold(ok, 1200))) return;
+      const m = document.createElement('span');
+      m.className = 'ez-p ez-mic';
+      m.textContent = '🎤';
+      trailLayer.appendChild(m);
+      props.push(m);
+      const hx = me.x + S / 2 + (facing === 'left' ? -1 : 1) * S * 0.3, hy = me.y + S * 1.1, gy = innerHeight - 28;
+      if (m.animate) {
+        m.animate([{ transform: `translate(${hx}px, ${hy}px) rotate(0deg)` }, { transform: `translate(${hx}px, ${gy}px) rotate(160deg)`, offset: 0.7 },
+          { transform: `translate(${hx + 6}px, ${gy - 10}px) rotate(180deg)`, offset: 0.85 }, { transform: `translate(${hx + 9}px, ${gy}px) rotate(190deg)` }],
+        { duration: 900, easing: 'ease-in', fill: 'forwards' });
+      }
+      setTimeout(() => sfx('pop'), 630);
+      setPose('');
+      emote('coolness', 2200);
+      if (!(await hold(ok, 1300))) return;
+      const right = towardMiddle() < 0, y = me.y;
+      await flyTo({ x: right ? innerWidth + S * 1.5 : -S * 2.5, y }, { ms: 700, arc: 10, quiet: true });
+      if (!(await hold(ok, 900))) return;
+      await flyTo({ x: clamp(hx - S / 2, area().l, area().r), y: clamp(gy - FEET * S, area().t, area().b) }, { ms: 800, arc: 20 });
+      if (!ok()) return;
+      m.remove();
+      emote('awkwardness', 2000);
+      shout('…I forgot my mic. 😅', 1600);
+      await hold(ok, 1400);
+    },
+    async 'let-him-cook'(ok) {                       // cooking something up
+      if (!(await toStage(ok))) return;
+      emote('determination', 5000);
+      shout('Let him cook! 🧑‍🍳', 1500);
+      ez.dataset.dance = 'stir';
+      const steam = setInterval(() => puff(['🔥', '💨', '🍳'], 1), 500);
+      moveFx(MOTIONS.sway[0], { duration: 1600, iterations: 2 });
+      try { if (!(await hold(ok, 3200))) return; } finally { clearInterval(steam); }
+      delete ez.dataset.dance;
+      emote('pride', 2500);
+      sfx('tada');
+      shout(pick(['Chef’s kiss! 🤌', 'Served! 🍽️', 'It’s cooked! 🔥']), 1600);
+      puff(['🍳', '✨'], 3);
+      await hold(ok, 1500);
+    },
+    async 'caught-4k'(ok) {                          // sneaking about… flash! caught on camera
+      if (!(await toStage(ok))) return;
+      emote('mischief', 2400);
+      shout('*sneaks* 🤫', 1300);
+      const A = area(), x0 = me.x, dir = towardMiddle();
+      await flyPath((t) => ({ x: clamp(x0 + dir * t * S * 1.6, A.l, A.r), y: me.y + Math.abs(Math.sin(t * Math.PI * 4)) * -3, r: 0 }), 1500, { keepFacing: true });
+      if (!ok()) return;
+      fade(prop('ez-flash'), 0, 650);
+      sfx('pop');
+      setMood('shocked', 1900);
+      setPose('shock', 1700);
+      shout('Caught in 4K! 📸', 1800);
+      await hold(ok, 1900);
+    },
+    async sus(ok) {                                  // narrows his eyes and looks around…
+      if (!(await toStage(ok))) return;
+      setMood('suspicious', 4200);
+      shout('Hmm… kinda sus 🤨', 1800);
+      for (const side of ['left', 'right', 'left']) {
+        setFacing(side);
+        lookAt(side === 'left' ? 0 : innerWidth, me.y + S / 2, 900);
+        moveFx(MOTIONS.lean[0], { duration: 900 });
+        if (!(await hold(ok, 950))) return;
+      }
+      gazeHold = 0;
+      emote('cheekiness', 1800);
+      shout('…jk 😄', 1200);
+      await hold(ok, 1000);
+    },
+    async 'ctrl-z'(ok) {                             // does a move, then undoes it: it plays backwards
+      if (!(await toStage(ok))) return;
+      const A = area(), path = [], x0 = me.x, y0 = me.y, dir = towardMiddle();
+      emote('playfulness', 3000);
+      await flyPath((t) => ({ x: clamp(x0 + dir * (Math.sin(t * Math.PI) * S * 1.6 + t * S), A.l, A.r), y: y0 - Math.sin(t * Math.PI * 2) * S * 0.6, r: Math.sin(t * Math.PI * 4) * 15 }),
+        1400, { trail: true, each: () => { path.push({ x: me.x, y: me.y, r: me.r }); } });
+      if (!ok()) return;
+      emote('awkwardness', 1500);
+      shout('Oops — Ctrl+Z ⏪', 1300);
+      sfx('glitch');
+      ez.classList.add('glitch');
+      if (!(await hold(ok, 600))) return;
+      await flyPath((t) => path[Math.max(0, Math.round((1 - t) * (path.length - 1)))] || { x: x0, y: y0 }, 900, { keepFacing: true });
+      ez.classList.remove('glitch');
+      if (!ok()) return;
+      shout('Undone! ✅', 1200);
+      await hold(ok, 1000);
+    },
+    async 'main-character'(ok) {                     // the page dims and the spotlight is on him
+      if (!(await toStage(ok))) return;
+      const d = prop('ez-dim');
+      d.style.setProperty('--x', (me.x + S / 2).toFixed(0) + 'px');
+      d.style.setProperty('--y', (me.y + S * 0.65).toFixed(0) + 'px');
+      fade(d, 1, 500);
+      emote('confidence', 4000);
+      setPose('cheer', 1800);
+      shout('Main character energy ✨', 2200);
+      sfx('tada');
+      moveFx(MOTIONS.float[0], { duration: 1400, iterations: 2 });
+      puff(['✨', '⭐', '🌟'], 5);
+      if (!(await hold(ok, 3000))) return;
+      fade(d, 0, 400);
+      await hold(ok, 400);
+    },
+
+    // ---- playing with the page ----
+    async 'spin-name'(ok, asked) {                   // spins the letters of the big name at the top, one by one as he flies over them
+      if (!(await spinWords([byId('hero-first'), byId('hero-last')], ok, asked)) || !ok()) return;
+      emote('pride', 2400);
+      shout(pick([`${FULL}! ✨`, 'Wheee! 🔤', 'Spun it! ✨']), 1500);
+      await hold(ok, 1200);
+    },
+    async 'spin-title'(ok, asked) {                  // the same with the heading of the section on screen
+      let h = visibleTitle();
+      if (!h && asked) h = sectionTitle(current === 'home' ? (SECTIONS[1] || 'about') : current);
+      if (!h || !(await spinWords([h], ok, asked)) || !ok()) return;
+      emote('glee', 2000);
+      shout('Round and round! 🔤', 1300);
+      await hold(ok, 1000);
+    },
+    async 'spin-laptop'(ok) {                        // flies over to the 3D laptop and gives it a push
+      const PS = window.PortfolioScene;
+      if (!PS || !PS.where || !PS.where().visible) return;
+      const spot = () => {                           // beside it (it floats about, so this is worked out on every frame)
+        const w = PS.where(), A = area(), side = w.x > innerWidth / 2 ? -1 : 1;
+        return { x: clamp(w.x + side * (w.w * 0.45 + S * 0.1) - S / 2, A.l, A.r), y: clamp(w.y - S * 0.9, A.t, A.b), side };
+      };
+      await flyTo(spot, { arc: 30 });
+      if (!ok()) return;
+      const side = spot().side;
+      setFacing(side < 0 ? 'right' : 'left');
+      setPose('push', 1300);
+      emote('determination', 1300);
+      moveFx([T('none'), T(`translateX(${-side * 8}px)`, 0.4), T('none')], { duration: 500 });
+      if (!(await hold(ok, 280))) return;
+      PS.spin(14);
+      sfx('boost');
+      emote('glee', 2200);
+      shout(pick(['Wheee! 💻🌀', 'Spin it! 💻', 'Round it goes! 🌀']), 1400);
+      await hold(ok, 1800);
+    },
+    async 'spin-globe'(ok, asked) {                  // pushes the skills globe round
+      const g = byId('skill-sphere');
+      if (!g || !P.sphere || !(await bringUp(g, asked, ok))) return;
+      const spot = () => {
+        const r = g.getBoundingClientRect(), A = area(), side = r.left + r.width / 2 > innerWidth / 2 ? -1 : 1;
+        return { x: clamp(side < 0 ? r.left - S * 0.7 : r.right - S * 0.3, A.l, A.r), y: clamp(r.top + r.height / 2 - S * 0.9, A.t, A.b), side };
+      };
+      await flyTo(spot, { arc: 30 });
+      if (!ok()) return;
+      const side = spot().side;
+      setFacing(side < 0 ? 'right' : 'left');
+      setPose('push', 1300);
+      emote('determination', 1300);
+      moveFx([T('none'), T(`translateX(${-side * 8}px)`, 0.4), T('none')], { duration: 500 });
+      if (!(await hold(ok, 280))) return;
+      P.sphere.kick(side < 0 ? 16 : -16);
+      sfx('boost');
+      emote('glee', 2200);
+      shout(pick(['Spin, globe, spin! 🌐', 'Wheee! 🌐', 'Round the world! 🌍']), 1400);
+      await hold(ok, 1800);
+    },
+    async 'flip-cards'(ok, asked) {                  // hops from card to card, and each one flips over in 3D as he lands on it
+      let cards = $$(CARDS).filter((c) => onScreen(c, 30));
+      if (!cards.length && asked && (await bringUp($(CARDS), true, ok))) cards = $$(CARDS).filter((c) => onScreen(c, 30));
+      if (!cards.length || !ok()) return;
+      emote('glee', 5000);
+      shout('Card flip! 🃏', 1200);
+      const A = area();
+      cards = cards.slice(0, 6);
+      for (let i = 0; i < cards.length && ok(); i++) {
+        const r = cards[i].getBoundingClientRect();
+        await flyTo({ x: clamp(r.left + r.width / 2 - S / 2, A.l, A.r), y: clamp(r.top - FEET * S + 2, A.t, A.b) }, { ms: 420, arc: 36, quiet: true });
+        if (!ok()) return;
+        ez.classList.add('standing');
+        land();
+        play3D(cards[i], i % 2 ? 'tumble' : 'flip');
+        boop(i * 2);
+        if (!(await hold(ok, 260))) return;
+      }
+      emote('pride', 2000);
+      shout('Flipped! ✨', 1200);
+      await hold(ok, 900);
+    },
+    async 'bounce-socials'(ok, asked) {              // hops along the social links, and each one bounces with a note
+      const icons = $$('#socials .social');
+      if (!icons.length || !(await bringUp(icons[0], asked, ok))) return;
+      const A = area();
+      emote('delight', 4000);
+      shout('Boop boop boop! 🎵', 1300);
+      for (let i = 0; i < icons.length && ok(); i++) {
+        if (!onScreen(icons[i])) continue;
+        const r = icons[i].getBoundingClientRect();
+        await flyTo({ x: clamp(r.left + r.width / 2 - S / 2, A.l, A.r), y: clamp(r.top - FEET * S + 2, A.t, A.b) }, { ms: 300, arc: 26, quiet: true });
+        if (!ok()) return;
+        ez.classList.add('standing');
+        land();
+        play3D(icons[i], 'bounce');
+        boop(i);
+        if (!(await hold(ok, 140))) return;
+      }
+      shout('🎶', 900);
+      await hold(ok, 700);
+    },
+    async 'page-party'(ok) {                         // everything on screen dances a little: confetti, all his colours
+      emote('elation', 5500);
+      shout('PAGE PARTY! 🎉', 1600);
+      partyTime(5500);
+      sfx('tada');
+      confetti(60);
+      $$('.section-head h2, .stat, .skill-group, .project-card, .tl-card, .social, .hero-title .line, .hero-cta a, .profile-card')
+        .filter((e) => onScreen(e)).slice(0, 16)
+        .forEach((e, i) => setTimeout(() => { if (ok()) play3D(e, i % 3 ? 'bounce' : 'wobble'); }, i * 110));
+      const A = area(), x0 = clamp(me.x, A.l, A.r), y0 = clamp(me.y - S, A.t, A.b);
+      await flyPath((t) => ({ x: x0 + Math.sin(t * Math.PI * 4) * S * 0.8, y: y0 - Math.abs(Math.sin(t * Math.PI * 6)) * S * 0.5, r: Math.sin(t * Math.PI * 8) * 15 }), 3000, {});
+      if (!ok()) return;
+      shout('Best. Party. Ever. 🥳', 1500);
+      await hold(ok, 1200);
     }
   };
+  Object.keys(DANCES).forEach((k) => { ANTICS[k] = (ok, asked) => danceAs(k, ok, asked); });
+  // Every trick has a kind: broom stunts, dances, memes, on foot, and playing with the page
+  const KINDS = {
+    broom: ['loop', 'zoom', 'sweep', 'heart', 'spin', 'peekaboo', 'firefly', 'surf', 'sneeze', 'hello', 'barrel-roll', 'figure-eight', 'zigzag', 'dvd',
+      'orbit', 'teleport', 'rocket', 'yoyo', 'tornado', 'bounce'],
+    dance: Object.keys(DANCES),
+    meme: ['deal-with-it', 'big-brain', 'stonks', 'loading', 'works-on-my-machine', 'error-404', 'sheesh', 'bruh', 'npc', 'vibe-check', 'touch-grass',
+      'floor-is-lava', 'speedrun', 'hacker', 'mic-drop', 'let-him-cook', 'caught-4k', 'sus', 'ctrl-z', 'main-character'],
+    feet: ['walk', 'run'],
+    page: ['spin-name', 'spin-title', 'spin-laptop', 'spin-globe', 'flip-cards', 'bounce-socials', 'page-party']
+  };
+  const kindOf = (name) => Object.keys(KINDS).find((k) => KINDS[k].includes(name)) || '';
+  // A page trick needs its thing on screen (a surprise never scrolls the page; asked for by name, it does)
+  const CAN = {
+    'spin-name': () => onScreen(byId('hero-last'), 40) && !!byId('hero-last').dataset.text,
+    'spin-title': () => !!visibleTitle(),
+    'spin-laptop': () => { const PS = window.PortfolioScene; return current === 'home' && !!(PS && PS.where && PS.where().visible); },
+    'spin-globe': () => !!P.sphere && onScreen(byId('skill-sphere'), 60),
+    'flip-cards': () => $$(CARDS).some((c) => onScreen(c, 30)),
+    'bounce-socials': () => $$('#socials .social').some((s) => onScreen(s, 20))
+  };
+  const canDo = (n) => !CAN[n] || CAN[n]();
+  // A surprise: a broom stunt most often, then a meme, a dance, something with the page, a stroll
+  function pickAntic(asked) {
+    const w = asked ? [['broom', 0.45], ['meme', 0.3], ['dance', 0.25]]
+      : sheet() ? [['broom', 0.45], ['meme', 0.3], ['dance', 0.2], ['feet', 0.05]] : [['broom', 0.32], ['meme', 0.26], ['dance', 0.2], ['page', 0.14], ['feet', 0.08]];
+    let r = Math.random(), kind = w[0][0];
+    for (const [k, p] of w) { if ((r -= p) < 0) { kind = k; break; } }
+    const list = KINDS[kind].filter((n) => n !== anticLast && canDo(n));
+    return list.length ? pick(list) : pick(KINDS.broom.filter((n) => n !== anticLast));
+  }
   const ANTIC_NAMES = Object.keys(ANTICS);
-  /** Do a trick (a name from ANTICS, or a surprise). Resolves true if he got to finish it. */
-  async function playAntic(name) {
+  /** Do a trick (a name from ANTICS, or a surprise). asked: the visitor asked for it (then a dance gets a beat, and a
+      page trick may scroll to its thing). Resolves true if he got to finish it. */
+  async function playAntic(name, asked) {
     if (reduceMotion || touring || press || mode === 'drag' || mode === 'fling') return false;
     if (asleep) wake(true);
     if (staging) stageHide();
     clearPerch();
     hideBubble();
+    if (mode === 'play') anticStop();                // (one trick at a time: a new one ends the last)
     rideOff();
     const tok = ++anticTok;
     setMode('play');
     const ok = () => tok === anticTok && mode === 'play';
-    if (!ANTICS[name]) name = pick(ANTIC_NAMES.filter((n) => n !== anticLast));
+    if (!ANTICS[name]) name = pickAntic(asked);
     anticLast = name;
-    try { await ANTICS[name](ok); } catch (err) { console.error('[chatbot]', err); }
+    try { await ANTICS[name](ok, !!asked); } catch (err) { console.error('[chatbot]', err); }
     if (!ok()) return false;                         // stopped: whatever stopped it has taken over
+    propsOff();
+    beatOff();
     setPose('');
     rest();                                          // back to his corner, or his seat in the open chat
     return true;
@@ -3110,8 +4377,10 @@
   function anticStop() {
     anticTok++;
     rideOff();
-    ez.classList.remove('flying', 'sweeping');
+    ez.classList.remove('flying', 'sweeping', 'standing', 'walking', 'running');
     if (firefly) { firefly.remove(); firefly = null; }
+    propsOff();
+    beatOff();
     if (poseHold) setPose('');
     me.r = 0;
   }
@@ -3122,7 +4391,7 @@
       await wait(sheet() ? 700 : 450);
       if (sheet() && isOpen()) close(false);
     }
-    playAntic(name);
+    playAntic(name, true);
     scheduleAntic(false);
   }
   // By himself: every 20–45 s (phones: 40–70 s), only while the visitor is around and nothing else is going on
@@ -3134,7 +4403,7 @@
   }
   function anticMaybe() {
     if (!flyOn || reduceMotion) return;
-    const busy = !root.classList.contains('ready') || mode !== 'home' || anim || isOpen() || touring || staging || asleep || press ||
+    const busy = !root.classList.contains('ready') || mode !== 'home' || anim || isOpen() || touring || staging || asleep || press || song || wBusy ||
       document.hidden || root.classList.contains('talking') || document.documentElement.classList.contains('menu-open') || $('#lightbox.open') ||
       Date.now() - lastActive > 40000 || performance.now() - lastScrollAt < 1500;
     if (busy) { anticTimer = setTimeout(anticMaybe, 3000 + Math.random() * 4000); return; }
@@ -3144,8 +4413,13 @@
   function setFlyAround(on) {
     flyOn = !!on && !reduceMotion;
     try { if (on) localStorage.removeItem(STILL_KEY); else localStorage.setItem(STILL_KEY, '1'); } catch (e) { /* private mode */ }
-    if (flyOn) scheduleAntic(false);
-    else { clearTimeout(anticTimer); if (mode === 'play') rest(); }
+    if (flyOn) { scheduleAntic(false); scheduleWander(); }
+    else {
+      clearTimeout(anticTimer);
+      clearTimeout(wanderTimer);
+      if (mode === 'play') rest();
+      else if (mode === 'home' && hang) goHome();    // (out wandering: back to his corner, and he stays there)
+    }
   }
 
   /* ---------- Riding along while the visitor scrolls ----------
@@ -3317,6 +4591,86 @@
     emote('playfulness', 1800);
     shout('Good pick! 📋', 1200);
   });
+  // Petting: the mouse strokes back and forth over him (no button pressed) and he purrs
+  let pet = null, petAt = -1e9;
+  ezBtn.addEventListener('pointermove', (e) => {
+    if (press || e.pointerType !== 'mouse' || e.buttons || asleep || mode === 'drag' || mode === 'fling' || mode === 'play') return;
+    const now = e.timeStamp;
+    if (!pet || now - pet.t > 600) pet = { t: now, x: e.clientX, dist: 0, dir: 0, turns: 0 };
+    const dx = e.clientX - pet.x;
+    pet.x = e.clientX;
+    pet.t = now;
+    if (Math.abs(dx) < 1) return;
+    pet.dist += Math.abs(dx);
+    const dir = dx < 0 ? -1 : 1;
+    if (dir !== pet.dir) { if (pet.dir) pet.turns++; pet.dir = dir; }
+    if (pet.turns < 3 || pet.dist < 160 || now - petAt < 6000) return;
+    petAt = now;
+    pet = null;
+    emote('bliss', 2600);
+    puff(['💚', '✨'], 3);
+    sfx('purr');
+    shout(pick(['Purrr… 🥰', 'Hehe, that’s nice… 🥰', '*happy beeps* 💚']), 1500);
+    found('pet');
+  });
+  // Right-click on him: developers inspect things
+  ezBtn.addEventListener('contextmenu', () => {
+    shout(`<${BOT_NAME.split(/\s+/)[0]} class="cute robot" /> 🔍`, 2400, 'mono');
+    emote('mischief', 1800);
+    found('inspect');
+  });
+  // Double-click an empty spot on the page and he flies over there (and hangs out there a while)
+  document.addEventListener('dblclick', (e) => {
+    if (!flyOn || reduceMotion || mode !== 'home' || touring || staging || press || root.contains(e.target)) return;
+    if (e.target.closest && e.target.closest(BUSY + ', input, textarea, select, [contenteditable], #lightbox')) return;
+    if (String(window.getSelection ? getSelection() : '').trim()) return;     // (a double-clicked word is being selected)
+    if (asleep) wake(true);
+    const A = area(), spot = { x: clamp(e.clientX - S / 2, A.l, A.r), y: clamp(e.clientY - S * 0.7, A.t, A.b) };
+    offFloor();                                      // (stops whatever wandering he was doing)
+    wanderPauseUntil = Date.now() + 30000;
+    shout(pick(['On my way! 🧹', 'Coming! 🧹', 'Over there? 👀']), 1100);
+    flyTo(spot, { arc: 30 }).then(() => {
+      if (mode !== 'home' || anim) return;
+      hang = spot;
+      faceIn();
+      emote('glee', 1600);
+    });
+  });
+  // The internet comes and goes
+  addEventListener('offline', () => { emote('worry', 2400); shout('Uh oh, no internet! 📡', 2000); });
+  addEventListener('online', () => { emote('relief', 2000); shout('Back online! 📶', 1600); });
+  // Selecting text on the page: he looks at it (and now and then shows a little interest)
+  let selTimer = 0, selAt = -1e9;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      const s = window.getSelection ? getSelection() : null;
+      if (!s || s.isCollapsed || !s.rangeCount || root.contains(s.anchorNode)) return;
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      lookAt(r.left + r.width / 2, r.top + r.height / 2, 2500);
+      const now = performance.now();
+      if (idleHere() && now - selAt > 20000 && s.toString().trim().length > 2) { selAt = now; emote('interest', 1800); }
+    }, 250);
+  });
+  // Clicking the big name, or a section title: its letters spin, one after another
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest && e.target.closest('#hero-first, #hero-last, .section-head h2');
+    if (!el || reduceMotion || String(window.getSelection ? getSelection() : '').trim()) return;
+    if (!waveLetters(el)) return;
+    found('letters');
+    if (idleHere()) { lookAt(e.clientX, e.clientY, 1500); emote('glee', 1600); }
+  });
+  // Four minutes on the page: a little achievement (once a visit)
+  const STAY_KEY = 'portfolio-chat-stay';
+  setTimeout(function stayed() {
+    try { if (sessionStorage.getItem(STAY_KEY) === '1') return; } catch (e) { /* private mode */ }
+    if (document.hidden || !idleHere() || Date.now() - lastActive > 30000) { setTimeout(stayed, 15000); return; }
+    try { sessionStorage.setItem(STAY_KEY, '1'); } catch (e) { /* private mode */ }
+    emote('triumph', 2600);
+    puff(['🏆', '✨'], 4);
+    shout('🏆 Achievement unlocked: Explorer (4 minutes here!)', 2800);
+  }, 240000);
 
   /* ---------- Naps: 45 s without anything happening (or when asked) ---------- */
   let asleep = false, sleepAsked = false, zzz = 0, lastActive = Date.now();
@@ -3372,6 +4726,7 @@
     if (!ours) lastScrollAt = now;                  // (no broom tricks while the visitor is scrolling)
     activity();
     if (!ours) rideScroll(dy, dt, now);
+    if (stand && mode === 'home' && !anim) followStand();   // standing on something: he rides along on it
     if (perched() && !anim) {                      // ride along with what he's pointing at, until it's scrolled off screen
       if (!ours && offScreen(perchEl)) leavePerch();
       else { Object.assign(me, perchSpot(perchEl)); place(); }
@@ -3441,11 +4796,172 @@
     scheduleRoam();
   }
 
+  /* ---------- Out and about: he doesn't just sit in his corner ----------
+     Every few seconds, while the visitor is around and nothing else is going on, he does one small thing: strolls
+     along the bottom of the screen (or runs), hops up onto a heading or a card and walks along it, hovers at one side
+     for a while, comes over to see what the pointer is up to, looks around, or fidgets. After a few of those he heads
+     back to his corner for a rest. He never stops on top of anything clickable. Phones: short strolls along the bottom
+     and a look around, nothing more. Put somewhere by the visitor (dragged), he stays there a couple of minutes.
+     "Stay still" (and ?still, and less motion) keeps him in his corner. */
+  let wanderTimer = 0, wanderHops = 0, wanderMax = 4, wanderPauseUntil = 0, wBusy = false;
+  const typing = () => { const a = document.activeElement; return !!a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable); };
+  const wanderCan = () => flyOn && !reduceMotion && mode === 'home' && !anim && !press && !asleep && !isOpen() && !touring && !staging && !song &&
+    root.classList.contains('ready') && !root.classList.contains('talking') && !document.hidden && !typing() &&
+    !document.documentElement.classList.contains('menu-open') && !$('#lightbox.open') &&
+    Date.now() > wanderPauseUntil && Date.now() - lastActive < 30000 && performance.now() - lastScrollAt > 1500;
+  function scheduleWander(ms) {
+    clearTimeout(wanderTimer);
+    if (!flyOn || reduceMotion) return;
+    wanderTimer = setTimeout(wanderTick, ms != null ? ms : sheet() ? rnd(9000, 16000) : rnd(4500, 9000));
+  }
+  async function wanderTick() {
+    if (!flyOn || reduceMotion) return;
+    if (!wanderCan()) { scheduleWander(rnd(2500, 5000)); return; }
+    wBusy = true;
+    let home = false;
+    try {
+      if (wanderHops >= wanderMax) {                 // out long enough: back to his corner for a rest
+        home = true;
+        wanderHops = 0;
+        wanderMax = 3 + Math.floor(Math.random() * 3);
+        await wanderHome();
+      } else if (await wanderHop()) wanderHops++;
+    } catch (err) { console.error('[chatbot]', err); } finally { wBusy = false; }
+    scheduleWander(home ? rnd(14000, 24000) : undefined);
+  }
+  // One small thing (resolves true if he got to do it)
+  async function wanderHop() {
+    const tok = wTok, ok = () => tok === wTok && mode === 'home';
+    const near = ptr && performance.now() - ptr.t < 4000;
+    const w = sheet() ? [['walk', 0.75], ['look', 0.25]]
+      : [['walk', 0.24], ['run', 0.07], ['stand', 0.21], ['hover', 0.15], ['curious', near ? 0.11 : 0], ['look', 0.1], ['fidget', 0.12]];
+    let r = Math.random() * w.reduce((s, k) => s + k[1], 0), kind = w[0][0];
+    for (const [k, p] of w) { if ((r -= p) < 0) { kind = k; break; } }
+    switch (kind) {
+      case 'run': return floorHop(ok, true);
+      case 'stand': return (await standHop(ok)) || (ok() && floorHop(ok, false));
+      case 'hover': return hoverHop(ok);
+      case 'curious': return curiousHop(ok);
+      case 'look': return lookAround(ok);
+      case 'fidget': return fidget(ok);
+      default: return floorHop(ok, false);
+    }
+  }
+  // A stroll (or a run) along the bottom of the screen, to somewhere he won't be in the way
+  async function floorHop(ok, run) {
+    const A = area(), fy = floorY(), lo = sheet() ? Math.max(A.l, innerWidth * 0.35) : A.l;
+    if (A.r - lo < S * 2) return false;
+    let x = null;
+    for (let i = 0; i < 8 && x == null; i++) {
+      const tx = rnd(lo, A.r);
+      if (Math.abs(tx - me.x) > S * (run ? 4 : 1.5) && spotFree(tx, fy)) x = tx;
+    }
+    if (x == null) return false;
+    if (!onFloor() && !(await toFloor(ok))) return false;
+    if (!run && Math.random() < 0.2) shout(pick(['La la la… 🎵', '*strolls* 🚶', 'Stretching my legs! 🦵']), 1300);
+    await walkTo(x, { run });
+    if (!ok()) return false;
+    hang = { x: me.x, y: fy, floor: true };
+    if (run) moveFx(MOTIONS.huff[0], { duration: 650 });
+    if (Math.random() < 0.5) setTimeout(() => { if (ok() && !anim) faceIn(); }, 700);
+    return true;
+  }
+  // Up onto a heading or the top of a card, and a little walk along it (it scrolls with the page, and him on it)
+  async function standHop(ok) {
+    const el = pickSurface();
+    if (!el) return false;
+    if (!(await landOn(el, rnd(0, Math.max(0, anchorRect(el).width - S)), ok))) return false;
+    stand = { el, dx: me.x - anchorRect(el).left };
+    hang = { x: me.x, y: me.y };
+    if (Math.random() < 0.3) shout(pick(['Nice view from up here! 👀', 'Hi from up here! 👋', 'King of the hill! 👑']), 1400);
+    if (!(await hold(ok, rnd(700, 1500)))) return false;
+    const r = anchorRect(el), lo = r.left - S * 0.15, hi = r.right - S * 0.85;
+    if (hi - lo > S * 1.5) {
+      await walkTo(rnd(lo, hi), { y: () => { const p = standSpot(); return p ? p.y : null; } });
+      if (!ok()) return false;
+      if (stand) stand.dx = me.x - anchorRect(stand.el).left;
+    }
+    const p = standSpot();
+    if (!p) { goHome(); return false; }             // (it scrolled away under him)
+    hang = p;
+    return true;
+  }
+  // Over to a spot at one side of the screen, where he hovers for a while on his broom
+  async function hoverHop(ok) {
+    const A = area(), wd = A.r - A.l;
+    let spot = null;
+    for (let i = 0; i < 10 && !spot; i++) {
+      const x = Math.random() < 0.5 ? rnd(A.r - wd * 0.22, A.r) : rnd(A.l, A.l + wd * 0.22), y = rnd(A.t + S * 0.3, A.b - S * 0.4);
+      if (Math.hypot(x - me.x, y - me.y) > S * 2 && spotFree(x, y)) spot = { x, y };
+    }
+    if (!spot) return false;
+    await flyTo(spot, { arc: 30 });
+    if (!ok()) return false;
+    hang = spot;
+    faceIn();
+    if (Math.random() < 0.3) emote(pick(['contentment', 'whimsy', 'curiosity']), 2200);
+    return true;
+  }
+  // He comes over to see what the pointer is up to (beside it, never on it) and has a look
+  async function curiousHop(ok) {
+    if (!ptr || performance.now() - ptr.t > 4000) return false;
+    const A = area(), p = { x: ptr.x, y: ptr.y }, side = p.x > innerWidth / 2 ? -1 : 1;
+    const spot = { x: clamp(p.x - S / 2 + side * S * 1.5, A.l, A.r), y: clamp(p.y - S * 0.8, A.t, A.b) };
+    if (Math.hypot(spot.x - me.x, spot.y - me.y) < S || !spotFree(spot.x, spot.y)) return false;
+    await flyTo(spot, { arc: 30 });
+    if (!ok()) return false;
+    hang = spot;
+    setFacing(me.x + S / 2 < p.x ? 'right' : 'left');
+    lookAt(p.x, p.y, 1600);
+    emote(pick(['curiosity', 'interest', 'intrigue']), 2400);
+    if (Math.random() < 0.35) shout(pick(['Ooh, what’s this? 👀', 'Whatcha doing? 👀', 'Hmm? 👀']), 1300);
+    return hold(ok, 1800);
+  }
+  // A look to one side, then the other
+  async function lookAround(ok) {
+    const y = me.y + S * 0.4, first = Math.random() < 0.5 ? 'left' : 'right';
+    emote(pick(['curiosity', 'interest']), 2200);
+    for (const side of [first, first === 'left' ? 'right' : 'left']) {
+      setFacing(side);
+      lookAt(side === 'left' ? 0 : innerWidth, y, 900);
+      if (!(await hold(ok, 900))) { gazeHold = 0; return false; }
+    }
+    gazeHold = 0;
+    if (!hang && mode === 'home') faceIn();
+    return true;
+  }
+  // A little something on the spot: whistles, stretches, hops, taps his foot, waves
+  async function fidget(ok) {
+    pick([
+      () => emote('innocence', 2600),
+      () => { emote('contentment', 2200); moveFx(MOTIONS.breathe[0], { duration: 1800, easing: 'ease-in-out' }); },
+      () => { moveFx(MOTIONS.hop[0], { duration: 460 }); setTimeout(() => { if (ok()) moveFx(MOTIONS.hop[0], { duration: 460 }); }, 520); },
+      () => { emote('patience', 2000); moveFx(MOTIONS.tap[0], { duration: 900 }); },
+      () => { emote('friendliness', 2000); setPose('wave', 1500); }
+    ])();
+    return hold(ok, 2400);
+  }
+  // Back to his corner: on foot if he's down on the floor, else on his broom
+  async function wanderHome() {
+    if (!hang) return;
+    const tok = wTok, ok = () => tok === wTok && mode === 'home', h = homeBase();
+    if (hang.floor && onFloor() && Math.abs(h.y - floorY()) < 3) {
+      await walkTo(h.x);
+      if (!ok()) return;
+      offFloor();                                    // (back on his broom)
+      place();
+      land();
+      faceIn();
+      return;
+    }
+    await goHome();
+  }
+
   function onResize() {
     measure();
     if (mode === 'docked') redock();
     else if (perched() && !anim) { Object.assign(me, perchSpot(perchEl)); place(); }   // (phones resize as their address bar slides)
-    else if (mode === 'home' && !anim) { Object.assign(me, homeSpot()); place(); }
+    else if (mode === 'home' && !anim) { if (stand) followStand(); else { Object.assign(me, homeSpot()); place(); } }
     else if (mode === 'peek' && !anim) { me.x = innerWidth - S * 0.42; me.y = clampY(innerHeight * 0.55); place(); }
     sayW = 0;                                           // the bubble's width follows the screen's
     if (sayOn) sayPlace(true);
@@ -3476,7 +4992,7 @@
       case 'home': homeAt = null; if (mode === 'docked') wave(); else await goHome(); break;
       case 'peek': await peek(); break;
       case 'trick': trick(a.name); break;            // (not awaited: the chat carries on while he flies)
-      case 'sing': sing(a.song); break;              // (not awaited either: a song takes a while)
+      case 'sing': sing(a.def || a.song); break;              // (not awaited either: a song takes a while)
       case 'still': setFlyAround(false); break;
       case 'fly-on': setFlyAround(true); trick(); break;
       case 'hue': if (a.hue) holdHue(a.hue); else releaseHue(); break;
@@ -3627,7 +5143,9 @@
     sleep: [EZ('sleep')], hide: [{ do: 'close' }, EZ('peek')], 'spin-laptop': [{ do: 'laptop' }], 'spin-globe': [{ do: 'section', id: 'skills' }, { do: 'globe' }] };
   Object.keys(TRICK_LINES).forEach((k) => { TRICKS[k] = [EZ('trick', { name: k })]; });    // broom tricks: loop, zoom, sweep, heart…
   TRICKS.party = [EZ('party')];
-  // Claude's answer { reply, emotion, action, target, followUp, chips } → one of our replies
+  // The visitor's last message, read the way understand() reads it
+  const lastAsked = () => { const u = talk.slice().reverse().find((m) => m.role === 'user'); return u ? normalize(fromFilipino(u.content)) : ''; };
+  // Claude's answer { reply, emotion, action, target, followUp, chips, song } → one of our replies
   function fromAI(d) {
     if (!d || typeof d.reply !== 'string' || !d.reply.trim()) return null;
     const word = String(d.emotion || '').toLowerCase();
@@ -3637,11 +5155,17 @@
     if (game) return Object.assign(game(), { why: 'ai' });     // games run here (they keep score), so start the real one
     const chips = (Array.isArray(d.chips) ? d.chips : []).filter((c) => typeof c === 'string' && c.trim()).slice(0, 3)
       .map((c) => ({ label: clip(c, 40), say: clip(c, 200), ai: true }));
-    const r = R(clip(d.reply.trim(), 1200), chips, aiActions(d.action, target), mood);
+    const own = d.action === 'sing' ? songDef(d.song) : null;    // a song Claude wrote for this visitor
+    if (d.action === 'sing' && !own) {               // none came back (an older Worker, or lines that didn't pass): if a song about
+      const asked = lastAsked();                     // something was asked for, he writes it here instead
+      if (asked && songAsk(asked)) return Object.assign(hSingFor(asked), { why: 'ai', topic: 'ai-sing' });
+    }
+    const r = R(clip(d.reply.trim(), 1200), chips, own ? [EZ('sing', { def: own })] : aiActions(d.action, target), mood);
     r.why = 'ai';
     r.topic = 'ai-' + (d.action && d.action !== 'none' ? d.action + (d.action === 'go' && target ? '-' + target : '') : 'chat');
     if (d.action === 'resume' && cvInfo() && !cvInfo().inViewer) r.chips.unshift(resumeChip());   // (phones: opened by a tap)
     if (typeof d.followUp === 'string' && d.followUp.trim()) r.ask = { text: clip(d.followUp.trim(), 240), yes: null };
+    if (r.actions.some((a) => a.do === 'ez' && (a.act === 'trick' || a.act === 'sing'))) r.staged = true;   // (the show is the answer)
     ctx.last = { kind: 'ai' };
     return r;
   }
@@ -3671,7 +5195,8 @@
       case 'listen': return canTalk ? [{ do: 'talk', on: true }] : [];
       case 'sing': return hSing().actions;
       case 'color': { if (/^(reset|normal|default)$/.test(k)) return hUncolor().actions; const r = hRecolor(normalize('turn ' + (k || 'colors'))); return r ? r.actions : []; }
-      case 'trick': return TRICKS[k] || [];
+      case 'trick': return k === 'dance' ? hDance().actions : k === 'meme' ? hMeme().actions : k === 'spin-laptop' ? hLaptop().actions
+        : k === 'spin-globe' ? hGlobe().actions : TRICKS[k] || [];
       default: return [];
     }
   }
@@ -3713,7 +5238,7 @@
   }
   function onChip(c) {
     talkStop();
-    if (c.sing || (c.say && SING_RE.test(normalize(c.say)))) audioUnlock();   // a song: sound on, right in the tap
+    if (c.sing || (c.say && SING_RE.test(normalize(c.say)))) { audioUnlock(); songAskedAt = performance.now(); }   // a song: sound on, right in the tap
     if (c.say) return converse(c.say, c.label, !c.ai);
     return enqueue(async () => {
       clearChips();
@@ -3875,11 +5400,16 @@
     el: (a) => `Pointed it out in **${navLabel(a.section)}**`,
     cred: (a) => `Opened the **${a.filter === 'diplomas' ? 'diplomas' : a.filter === 'certificates' ? 'certificates' : 'credentials'}**`,
     globe: () => 'Spun the **skills globe**', laptop: () => 'Spun the **laptop**', resume: () => 'Opened the **résumé**',
-    tour: () => 'Started the **guided tour**', talk: (a) => (a.on ? 'Turned on **Listen mode** 🎧' : 'Turned off **Listen mode**')
+    tour: () => 'Started the **guided tour**', talk: (a) => (a.on ? 'Turned on **Listen mode** 🎧' : 'Turned off **Listen mode**'),
+    ez: (a) => (a.act === 'trick' && !reduceMotion && PAGE_DID[a.name]) || ''     // (his own tricks need no note; playing with the page does)
   };
+  const PAGE_DID = { 'spin-name': `Spinning the letters of **${FULL}**`, 'spin-title': 'Spinning the **section title**', 'spin-laptop': 'Spinning the **laptop**',
+    'spin-globe': 'Spinning the **skills globe**', 'flip-cards': 'Flipping the **cards** on screen', 'bounce-socials': 'Bouncing the **social links**',
+    'page-party': 'Throwing a **page party**' };
   async function run(actions) {
     for (const a of actions || []) {
-      if (DID[a.do]) did(DID[a.do](a));
+      const done = DID[a.do] && DID[a.do](a);
+      if (done) did(done);
       track('action', a.do === 'section' ? 'go-' + a.id : a.do === 'ez' ? 'ez-' + a.act : a.do);   // what visitors ask him to do
       switch (a.do) {
         case 'section': await go(byId(a.id), a.id === 'home' ? null : sectionTitle(a.id)); break;
@@ -4030,7 +5560,7 @@
     input.value = '';
     sendBtn.disabled = true;
     showCmds();
-    if (SING_RE.test(normalize(text))) audioUnlock();   // asked for a song: sound on now, while it's the visitor's own key or tap
+    if (SING_RE.test(normalize(text))) { audioUnlock(); songAskedAt = performance.now(); }   // asked for a song: sound on now, while it's the visitor's own key or tap
     converse(text);
   });
   // In-page links inside messages: move there (and fold away on small screens)
@@ -4741,6 +6271,95 @@
     return { spb, words, bars, chords: def.chords.split(' '), end: bars * 4 * spb + 0.2, lyrics: def.lines.map((l) => l[0]).join('\n') };
   }
 
+  /* Songs written on the spot: words (from Claude, or his own fill-in-the-blank lyrics below) and a tune he composes
+     for them. Each mood has a key, a tempo and chords; the tune has one note per word, two bars a line, a chord note on
+     the strong beats, little steps between, and it ends back home on the key note. All of it original. */
+  const SONG_KEYS = {
+    happy: { bpm: 124, chords: 'C G Am F C F G C', tonic: 'C', emoji: '😄' }, love: { bpm: 96, chords: 'F Dm Bb C F Dm Bb F', tonic: 'F', emoji: '💚' },
+    sad: { bpm: 84, chords: 'Am F C G Am Dm E Am', tonic: 'A', minor: true, emoji: '🥺' }, hype: { bpm: 138, chords: 'Em C G D Em C D Em', tonic: 'E', minor: true, emoji: '🔥' },
+    rock: { bpm: 144, chords: 'A D E A A D E A', tonic: 'A', emoji: '🎸' }, chill: { bpm: 90, chords: 'D Bm G A D Bm G D', tonic: 'D', emoji: '😎' },
+    lullaby: { bpm: 72, chords: 'F Bb F C F Bb C F', tonic: 'F', emoji: '🌙' }, funny: { bpm: 132, chords: 'C F G C C F G C', tonic: 'C', emoji: '🤪' },
+    birthday: { bpm: 120, chords: 'G C D G G C D G', tonic: 'G', emoji: '🎂' }
+  };
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const nameOf = (m) => NOTE_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+  function rhythm(n) {                               // beats for n words: about two bars, the last word held
+    if (n <= 1) return [4];
+    let last = Math.min(4, Math.max(1.5, 8 - (n - 1)));
+    const k = n - 1, halves = Math.max(k, Math.round((8 - last) * 2)), base = Math.floor(halves / k), extra = halves - base * k;
+    const d = Array.from({ length: k }, (_, i) => (base + Math.floor(((i + 1) * extra) / k) - Math.floor((i * extra) / k)) / 2);
+    const sum = d.reduce((a, b) => a + b, 0) + last;
+    last += (4 - (sum % 4)) % 4;                     // (every line fills whole bars)
+    return d.concat(last);
+  }
+  function composeSong(song) {
+    const mood = SONG_KEYS[song.mood] ? song.mood : 'happy', K = SONG_KEYS[mood], chords = K.chords.split(' ');
+    const home = (PITCH[K.tonic[0]] + acc(K.tonic[1] || '') + 12) % 12, steps = K.minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+    const scale = [];
+    for (let m = 62; m <= 79; m++) if (steps.includes((m - home + 120) % 12)) scale.push(m);      // D4…G5: his range
+    const near = (list, to) => list.reduce((b, m) => (Math.abs(m - to) < Math.abs(b - to) || (Math.abs(m - to) === Math.abs(b - to) && Math.random() < 0.5) ? m : b), list[0]);
+    let beat = 4, prev = near(scale, 69);
+    const lines = song.lines.map((text, li) => {
+      const words = text.split(/\s+/).filter(Boolean), durs = rhythm(words.length), end = li === song.lines.length - 1;
+      const tune = durs.map((d, k) => {
+        const bar = Math.floor(beat / 4), pcs = chordOf(chords[(bar - 1 + chords.length) % chords.length]).pad.map((m) => m % 12);
+        const tones = scale.filter((m) => pcs.includes(m % 12));
+        let m;
+        if (k === durs.length - 1) m = near(end ? scale.filter((x) => (x - home + 120) % 12 === 0) : tones, prev);   // the end of a line
+        else if (beat % 2 === 0) m = near(tones.filter((x) => x !== prev).length ? tones.filter((x) => x !== prev) : tones, prev);   // strong beats
+        else {                                       // in between: a step or two, up in the first half of the line, down after
+          const i = scale.indexOf(near(scale, prev)), dir = (k < durs.length / 2 ? 1 : -1) * (Math.random() < 0.25 ? -1 : 1);
+          m = scale[clamp(i + dir * (Math.random() < 0.7 ? 1 : 2), 0, scale.length - 1)];
+        }
+        prev = m;
+        beat += d;
+        return nameOf(m) + '/' + d;
+      });
+      return [words.join(' '), tune.join(' ')];
+    });
+    return { title: song.title, emoji: K.emoji, bpm: K.bpm, chords: K.chords, lines, own: true };
+  }
+  // A song from Claude ({ title, mood, lines }) → one he can sing, or null if it isn't one
+  function songDef(s) {
+    if (!s || typeof s !== 'object' || typeof s.title !== 'string' || !Array.isArray(s.lines)) return null;
+    const lines = s.lines.filter((l) => typeof l === 'string' && l.trim()).slice(0, 6).map((l) => clip(l.replace(/\s+/g, ' '), 80));
+    return lines.length >= 2 ? composeSong({ title: clip(s.title, 40) || 'A Little Song', mood: String(s.mood || '').toLowerCase(), lines }) : null;
+  }
+  // His own lyrics when Claude isn't there: a few lines per mood with the topic filled in (original, all of them)
+  const LYRICS = {
+    happy: [['Oh {T}, you make my circuits glow,', 'Every day with you is a happy show!', 'Beep boop, I sing it loud and clear,', "{T}, {T}, I'm so glad you're here!"],
+      ["Wake up, wake up, it's a {T} kind of day,", 'Bright and shiny in every way,', 'I spin my broom and I twirl around,', '{T} is the best thing I have found!']],
+    love: [['Every little beep is a song for {T},', 'You light up my screen like a sunny beam,', 'If I had a heart, it would glow bright green,', "{T}, you're the sweetest thing I've seen!"]],
+    sad: [['Rainy pixels falling down,', 'Thinking of {T} all over town,', 'My little lights are dim and blue,', 'But {T}, I still sing it through.']],
+    hype: [['Turn it up, here comes {T}!', 'Hands in the air, now jump with me!', 'Beep beep boom, we light the floor,', '{T}, {T}, we want more!']],
+    rock: [['Plug me in and crank it high,', "{T}, we're gonna touch the sky!", 'Strum my broom like a big guitar,', "{T}, you're a rock and roll star!"]],
+    chill: [['Kick back slow, no need to rush,', 'Thinking of {T}, soft and hushed,', 'Floating on my broom so free,', 'Just {T}, the breeze and me.']],
+    lullaby: [['Close your eyes, the stars are bright,', 'Dream of {T} all through the night,', 'I will hum a soft beep-boo,', "Sleep tight now, I'll watch over you."]],
+    funny: [['I tried to dance with {T} today,', 'My circuits sparked and ran away!', 'Beep boop bop, what a silly scene,', 'The goofiest robot you have ever seen!']],
+    birthday: [["Beep beep hooray, it's a special day,", 'Happy birthday, {T}, hip hip hooray!', 'Candles glowing, make a wish come true,', 'This little robot sings just for you!']]
+  };
+  const LYRICS_FIL = {
+    happy: [['Ang saya-saya, {T} ang dala,', 'Para kang araw sa umaga!', 'Beep boop, kumakanta ako,', '{T}, {T}, ikaw ang gusto ko!']],
+    love: [['Bawat beep ko ay para sa {T},', 'Puso kong robot ay sumasaya,', 'Lilipad ako sa langit na bughaw,', '{T}, ikaw ang aking sinta.']],
+    sad: [['Umuulan sa aking screen,', 'Naaalala ko ang {T},', 'Malungkot man ang ilaw ko,', 'Kakanta pa rin ako, {T}.']],
+    hype: [['Lakasan mo, eto na ang {T}!', 'Itaas ang kamay, sabay-sabay tayo!', 'Beep beep boom, sayaw sa sahig,', '{T}, {T}, ang ingay ng daigdig!']],
+    rock: [['Isaksak mo at lakasan pa,', '{T}, abot natin ang tala!', 'Gitara ko ay walis ko,', '{T}, rock star ka sa puso ko!']],
+    chill: [['Dahan-dahan lang, chill lang tayo,', 'Kasama ang {T}, ang saya ko,', 'Lumulutang sa walis ko,', '{T}, hangin, at ako.']],
+    lullaby: [['Pikit na ang mata, bituin ay maliwanag,', 'Mangarap ng {T} buong magdamag,', 'Hihimig ako ng beep-boo,', 'Tulog na, nandito lang ako.']],
+    funny: [['Sinayaw ko ang {T} kanina,', 'Nag-spark ang circuits, nagwala!', 'Beep boop bop, nakakatawa,', 'Ang kulit kong robot, ha-ha-ha!']],
+    birthday: [['Beep beep hooray, espesyal na araw,', 'Maligayang kaarawan, {T}, ikaw!', 'Hipan ang kandila, humiling ka,', 'Kumakanta ang robot para sa iyo talaga!']]
+  };
+  const SONG_TOPIC = { happy: 'sunshine', love: 'you', sad: 'the rain', hype: 'the party', rock: 'world', chill: 'you', lullaby: 'sweet things', funny: 'a sandwich', birthday: 'friend' };
+  const SONG_TOPIC_FIL = { happy: 'araw', love: 'mahal ko', sad: 'ulan', hype: 'party', rock: 'mundo', chill: 'barkada', lullaby: 'buwan', funny: 'sandwich', birthday: 'kaibigan' };
+  const SONG_TITLE = { happy: 'A Song for', love: 'Beeps for', sad: 'Blues for', hype: 'Hype for', rock: 'Rockin’ for', chill: 'Chillin’ with',
+    lullaby: 'Lullaby for', funny: 'Silly Song for', birthday: 'Birthday Beeps for' };
+  function writeSong(topic, mood, fil) {
+    const m = SONG_KEYS[mood] ? mood : 'happy', T = topic || (fil ? SONG_TOPIC_FIL : SONG_TOPIC)[m];
+    const lines = pick((fil ? LYRICS_FIL : LYRICS)[m]).map((l) => { const s = l.split('{T}').join(T); return s.charAt(0).toUpperCase() + s.slice(1); });
+    const name = T.replace(/\b\w/g, (c) => c.toUpperCase());
+    return { title: fil ? `Awit para sa ${name}` : `${SONG_TITLE[m]} ${name}`, mood: m, lines };
+  }
+
   let actx = null, noiseBuf = null, audioRestTimer = 0, songTok = 0;
   function audioUnlock() {                           // inside the visitor's click, tap or key press
     try {
@@ -4756,7 +6375,14 @@
     } catch (e) { actx = null; }
   }
   // The sound engine sleeps a little after the song, so an idle page keeps no audio running
-  const audioRest = () => { clearTimeout(audioRestTimer); audioRestTimer = setTimeout(() => { if (!song && actx && actx.state === 'running') actx.suspend().catch(() => {}); }, 2500); };
+  // (not while a dance beat plays, nor while a song he was asked for is still being written)
+  let songAskedAt = -1e9;
+  const audioRest = () => {
+    clearTimeout(audioRestTimer);
+    audioRestTimer = setTimeout(() => {
+      if (!song && !beat && performance.now() - songAskedAt > 20000 && actx && actx.state === 'running') actx.suspend().catch(() => {});
+    }, 2500);
+  };
   function tone(s, at, f, dur, type, vol, dest, o = {}) {
     const osc = actx.createOscillator(), g = actx.createGain(), a = o.attack || 0.012, rel = Math.min(o.release || 0.07, dur * 0.5);
     osc.type = type;
@@ -4807,10 +6433,19 @@
     s.master = actx.createGain();
     s.master.gain.value = 0.42;
     s.master.connect(actx.destination);
-    const voice = actx.createBiquadFilter();
-    voice.type = 'lowpass';
-    voice.frequency.value = 2300;
-    voice.connect(s.master);
+    const voice = actx.createGain(), wob = actx.createOscillator(), depth = actx.createGain(), lp = actx.createBiquadFilter();
+    voice.gain.value = 0.8;                          // his singing voice has the same little robot warble as his beeps
+    wob.frequency.value = WARBLE_HZ;
+    depth.gain.value = 0.2;
+    wob.connect(depth);
+    depth.connect(voice.gain);
+    lp.type = 'lowpass';
+    lp.frequency.value = 2300;
+    voice.connect(lp);
+    lp.connect(s.master);
+    wob.start(t0);
+    wob.stop(t0 + sg.end + 0.3);
+    s.nodes.push(wob);
     sg.words.forEach((w) => tone(s, t0 + w.at, mhz(w.midi), Math.max(0.09, w.dur * 0.9), 'square', 0.075, voice, { vibrato: w.dur > 0.45 }));
     for (let k = 0; k < sg.bars; k++) {
       const last = k === sg.bars - 1, c = chordOf(last ? sg.chords[sg.chords.length - 1] : sg.chords[Math.max(0, k - 1) % sg.chords.length]);
@@ -4846,15 +6481,19 @@
       if (tok !== songTok) return;
     }
     if (tok !== songTok || mode === 'drag' || mode === 'fling') return;
-    songAt = (k >= 0 ? k : 0) % SONGS.length;        // ("another song" goes on from this one)
-    const def = SONGS[songAt], sg = buildSong(def);
+    let def = k && typeof k === 'object' ? k : null;  // a song written just now (by Claude or his composer)…
+    if (!def) { songAt = (k >= 0 ? k : 0) % SONGS.length; def = SONGS[songAt]; }   // …or one of his own ("another song" goes on from it)
+    const sg = buildSong(def);
     const s = { tok, sg, def, i: 0, bar: -1, raf: 0, cur: null, nodes: [], audio: false };
     song = s;                                        // (first: his bubble leaves a song's words to singFrame)
     stageShow({ mode: 'sing', step: `🎤 ${BOT_NAME} sings`, title: `${def.emoji} ${def.title}`, text: sg.lyrics, instant: reduceMotion,
-      chips: [{ label: '🎵 Another song', reply: () => hSing(), sing: true }, sayChip('💃 Dance!', 'Dance'), sayChip('😄 Tell me a joke', 'Tell me a joke')] });
+      chips: def.own ? [{ label: '🔁 Sing it again', reply: () => hSingDef(def), sing: true }, sayChip('🎵 Another song', 'Sing another song'), sayChip('💃 Dance!', 'Dance')]
+        : [{ label: '🎵 Another song', reply: () => hSing(), sing: true }, sayChip('💃 Dance!', 'Dance'), sayChip('😄 Tell me a joke', 'Tell me a joke')] });
     root.classList.add('singing');
     clearTimeout(audioRestTimer);
     await wait(380);                                 // his bubble pops out first
+    if (song !== s) return;
+    if (actx && actx.state === 'suspended') await Promise.race([actx.resume().catch(() => {}), wait(300)]);   // (it dozed off while Claude wrote)
     if (song !== s) return;
     s.audio = !!actx && actx.state === 'running';    // no sound allowed (yet): he sings silently
     if (s.audio) {
@@ -4939,15 +6578,18 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden && song) stageHide(); });
 
-  /* ---------- His voice: little chirps as he talks ----------
-     Soft, round triangle-wave blips that slide up like a little voice: one per word in his speech bubble, a short burst for
-     a chat message, a rising "hi-hi!" when he says hello and a "hehehe" when he's tickled. Questions go up at the
-     end, full stops go down. A browser only lets a page make a sound after the visitor's first click, tap or key, so
-     until then he talks silently. 🔊 in the chat or his bubble (or "mute" / "unmute") switches it, and the choice is
-     remembered on this device. No chirps while he sings (that's his voice already) or while the tab is hidden. */
+  /* ---------- His voice: a cute little robot's beeps and boops ----------
+     Each word is one soft beep that hops between notes of a happy scale (no sliding, like a tiny robot), with a gentle
+     robotic warble on top: one per word in his speech bubble, a short burst for a chat message, a rising "bee-boo-bip!"
+     when he says hello and a "bip-bip-bip" giggle when he's tickled. Questions hop up at the end, full stops hop down.
+     A few sound effects go with his tricks (sfx: a glitch, a boost, a boing, a ta-da…). A browser only lets a page make
+     a sound after the visitor's first click, tap or key, so until then he talks silently. 🔊 in the chat or his bubble
+     (or "mute" / "unmute") switches it, and the choice is remembered on this device. No beeps while he sings (that's
+     his voice already) or while the tab is hidden. */
   const VOICE_KEY = 'portfolio-chat-voice';
   let voiceOn = (() => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch (e) { return true; } })();
-  let voiceOut = null, voiceStep = 0;
+  let voiceOut = null, voiceStep = 2;
+  const VOICE_GAIN = 0.036;                          // (measured: about 1 dB softer than his old chirps; a song plays at 0.42)
   const HEAR = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
   function hear() {                                  // the visitor's first click, tap or key: sound is allowed from now on
     if (!voiceOn) return;
@@ -4958,29 +6600,66 @@
     else actx.resume().then(() => { if (actx && actx.state === 'running') ok(); }).catch(() => {});
   }
   HEAR.forEach((t) => addEventListener(t, hear, true));
-  function voiceBus() {                              // his chirps → a low-pass that rounds off the buzz → the speakers
+  // His beeps → a robotic warble (the level wobbles 62 times a second) → a low-pass that keeps it soft → the speakers
+  const WARBLE_HZ = 62;
+  function voiceBus() {
     if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
+    const ring = actx.createGain(), wob = actx.createOscillator(), depth = actx.createGain();
     const lp = actx.createBiquadFilter(), g = actx.createGain();
+    ring.gain.value = 0.72;                          // 0.72 ± 0.28: a light robot buzz, not a harsh one
+    wob.frequency.value = WARBLE_HZ;
+    depth.gain.value = 0.28;
+    wob.connect(depth);
+    depth.connect(ring.gain);
     lp.type = 'lowpass';
-    lp.frequency.value = 1500;                       // (mellower than his singing voice, at 2300)
-    g.gain.value = 0.14;                             // (softer than a song, at 0.42)
+    lp.frequency.value = 2000;
+    g.gain.value = VOICE_GAIN;
+    ring.connect(lp);
     lp.connect(g);
     g.connect(actx.destination);
-    voiceOut = { ctx: actx, inp: lp, out: g };
-    return lp;
+    wob.start();
+    voiceOut = { ctx: actx, inp: ring, out: g, wob };
+    return ring;
   }
-  function chirp(at, f, dur, vol, bend) {           // one "syllable": a soft, round blip that slides from f to f × bend
+  // A soft, round wave with a hint of buzz (odd harmonics, like a little square wave with its edges sanded off)
+  let beepWave = null;
+  function beepTone() {
+    if (!beepWave || beepWave.ctx !== actx) beepWave = { ctx: actx, w: actx.createPeriodicWave(new Float32Array([0, 0, 0, 0, 0, 0]), new Float32Array([0, 1, 0, 0.2, 0, 0.07])) };
+    return beepWave.w;
+  }
+  /** One beep: f Hz for dur s; with step it hops to f × step a little over halfway through (a robot's "boo-BIP"). */
+  function beep(at, f, dur, vol, step, dest) {
     const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'triangle';
+    try { o.setPeriodicWave(beepTone()); } catch (e) { o.type = 'triangle'; }
     o.frequency.setValueAtTime(f, at);
-    o.frequency.exponentialRampToValueAtTime(f * bend, at + dur);
-    g.gain.setValueAtTime(0.0001, at);
-    g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    if (step && step !== 1) o.frequency.setValueAtTime(f * step, at + dur * 0.55);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.006);
+    g.gain.setValueAtTime(vol, at + dur * 0.7);
+    g.gain.linearRampToValueAtTime(0, at + dur);
     o.connect(g);
-    g.connect(voiceBus());
+    g.connect(dest || voiceBus());
     o.start(at);
     o.stop(at + dur + 0.02);
+  }
+  // Sound effects for his tricks: a list of [delay s, Hz, length s, volume, hop] beeps (or a function for odd ones)
+  const SFX = {
+    beepboop: [[0, 880, 0.07, 0.06], [0.09, 659, 0.1, 0.06, 1.335]],
+    glitch: () => [0, 1, 2, 3, 4, 5].map((i) => [i * 0.045, 300 + Math.random() * 1400, 0.035, 0.05]),
+    boost: [[0, 523, 0.06, 0.05], [0.06, 659, 0.06, 0.05], [0.12, 784, 0.06, 0.055], [0.18, 1047, 0.16, 0.06, 1.335]],
+    boing: [[0, 392, 0.09, 0.06, 2], [0.12, 523, 0.09, 0.05, 2]],
+    tada: [[0, 784, 0.08, 0.055], [0.1, 1047, 0.08, 0.055], [0.2, 1319, 0.24, 0.06, 1.335]],
+    purr: () => [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i * 0.06, i % 2 ? 330 : 349, 0.055, 0.035]),
+    sad: [[0, 659, 0.14, 0.05, 0.94], [0.17, 523, 0.14, 0.05, 0.94], [0.34, 392, 0.3, 0.05, 0.89]],
+    pop: [[0, 1175, 0.05, 0.05, 1.5]],
+    error: [[0, 220, 0.16, 0.055], [0.2, 185, 0.26, 0.055]],
+    bwomp: [[0, 294, 0.12, 0.06, 0.75], [0.14, 220, 0.3, 0.06, 0.75]]
+  };
+  function sfx(name) {
+    const f = SFX[name];
+    if (!f) return;
+    const list = typeof f === 'function' ? f() : f;
+    voiceGo((t) => list.forEach(([d, hz, dur, vol, step]) => beep(t + d, hz, dur, vol, step)));
   }
   function voiceGo(play) {                           // play(t): his sounds, scheduled from audio time t
     if (!voiceOn || !actx || song || document.hidden) return;
@@ -4993,40 +6672,42 @@
     else actx.resume().then(go).catch(() => {});
   }
   const voiced = (w) => /[a-z0-9À-ɏ]/i.test(w);         // an emoji or a dash on its own: no sound
-  const endOf = (s) => (/\?[^a-z0-9]*$/i.test(s) ? 1.3 : /![^a-z0-9]*$/i.test(s) ? 1.18 : /[.…][^a-z0-9]*$/i.test(s) ? 0.84 : 0);
-  function nextPitch() {                             // his pitch wanders a little from word to word, like talking
-    voiceStep = Math.max(-4, Math.min(5, voiceStep + Math.round(Math.random() * 4 - 2)));
-    return 640 * Math.pow(2, voiceStep / 12);         // (a small, high voice: cute)
+  // The end of a sentence: the last beep hops up a fourth for ?, up a fifth for !, down a fourth for .
+  const endOf = (s) => (/\?[^a-z0-9]*$/i.test(s) ? 1.335 : /![^a-z0-9]*$/i.test(s) ? 1.5 : /[.…][^a-z0-9]*$/i.test(s) ? 0.75 : 0);
+  const BEEPS = [587, 659, 784, 880, 1047, 1175];   // D5 E5 G5 A5 C6 D6: a happy five-note scale, so it always sounds sweet
+  function nextPitch() {                             // he hops around the scale from word to word, like talking
+    voiceStep = Math.max(0, Math.min(BEEPS.length - 1, voiceStep + Math.round(Math.random() * 2.6 - 1.3)));
+    return BEEPS[voiceStep];
   }
   function voiceWord(word, ms) {                     // one word in his speech bubble
     if (!voiced(word)) return;
-    const end = endOf(word);                         // the end of a sentence: a longer blip, up for ? and !, down for .
-    voiceGo((t) => chirp(t, nextPitch(), end ? 0.1 : Math.max(0.045, Math.min(0.075, ms / 2000)), 0.07, end || 1.12));
+    const end = endOf(word);
+    voiceGo((t) => beep(t, nextPitch(), end ? 0.12 : Math.max(0.05, Math.min(0.08, ms / 2000)), 0.07, end || 1));
   }
-  function voiceTalk(text) {                         // a chat message or a quick bubble: a short burst of chatter
+  function voiceTalk(text) {                         // a chat message or a quick bubble: a short burst of beeps
     const words = String(text || '').split(/\s+/).filter(voiced);
     if (!words.length) return;
-    const end = endOf(String(text).trim()) || 0.9;
+    const end = endOf(String(text).trim()) || 0.75;
     voiceGo((t) => {
       const n = Math.max(2, Math.min(7, Math.round(words.length / 2.5)));
       for (let i = 0; i < n; i++) {
-        const last = i === n - 1, dur = last ? 0.11 : 0.055;
-        chirp(t, nextPitch(), dur, 0.07, last ? end : 1.12);
-        t += dur + 0.035 + Math.random() * 0.035;
+        const last = i === n - 1, dur = last ? 0.12 : 0.06;
+        beep(t, nextPitch(), dur, 0.07, last ? end : 1);
+        t += dur + 0.045;                            // (an even rhythm: a robot keeps time)
       }
     });
   }
-  function voiceHello() {                            // "hi-hi!"
-    voiceGo((t) => { chirp(t, 740, 0.07, 0.07, 1.12); chirp(t + 0.11, 990, 0.17, 0.075, 1.25); });
+  function voiceHello() {                            // "bee-boo-bip!"
+    voiceGo((t) => { beep(t, 784, 0.07, 0.065); beep(t + 0.1, 1047, 0.07, 0.065); beep(t + 0.2, 1175, 0.16, 0.07, 1.335); });
   }
-  function voiceGiggle() {                           // "hehehe"
-    voiceGo((t) => [1110, 1040, 980, 920].forEach((f, i) => chirp(t + i * 0.08, f, 0.055, 0.065, 1.2)));
+  function voiceGiggle() {                           // "bip-bip-bip-bip"
+    voiceGo((t) => [1319, 1175, 1047, 880].forEach((f, i) => beep(t + i * 0.075, f, 0.05, 0.06)));
   }
   function setVoice(on) {
     voiceOn = !!on;
     try { if (voiceOn) localStorage.removeItem(VOICE_KEY); else localStorage.setItem(VOICE_KEY, 'off'); } catch (e) { /* private mode */ }
     if (!voiceOn && voiceOut) {                      // hush now, mid-word too
-      try { voiceOut.out.disconnect(); } catch (e) { /* already gone */ }
+      try { voiceOut.out.disconnect(); voiceOut.wob.stop(); } catch (e) { /* already gone */ }
       voiceOut = null;
     }
     if (!voiceOn && (talkReading || talkBusy)) { talkStop(); typeOn(); }   // no reading out loud either
@@ -5055,7 +6736,7 @@
   const TALK_KEY = 'portfolio-chat-talk';
   const synth = window.speechSynthesis || null;
   const canTalk = !!(synth && typeof window.SpeechSynthesisUtterance === 'function');
-  const TONE = { pitch: 1.35, rate: 1.05, volume: 0.6 };   // his tone: a small, cute guide, soft and a touch quick
+  const TONE = { pitch: 1.5, rate: 1.07, volume: 0.6 };    // his tone: a small, cute robot, soft and a touch quick
   let talkOn = canTalk && (() => { try { return localStorage.getItem(TALK_KEY) === 'on'; } catch (e) { return false; } })();
   let talkVoices = {}, talkTok = 0, talkU = null, talkFailed = false, talkCutAt = 0;
   let talkReading = null, talkAfter = null, talkLines = [], talkBusy = false;
@@ -5243,9 +6924,13 @@
     });
   }
   // A chat message or a quick bubble: read out loud in Listen mode, otherwise a few chirps (hello: his "hi-hi!")
+  let bootAt = -1e9;
   function utter(text, hello) {
-    if (talking()) talkLine(text);
-    else if (hello) voiceHello();
+    if (talking()) {                                 // reading out loud: a little robot "beep-boop" first (now and then)
+      if (performance.now() - bootAt > 5000) sfx('beepboop');
+      bootAt = performance.now();
+      talkLine(text);
+    } else if (hello) voiceHello();
     else voiceTalk(text);
   }
   function unlockSpeech() {                          // inside a click or tap: some phones only allow speech after one
@@ -5322,6 +7007,7 @@
     setTimeout(() => { root.classList.add('ready'); appear(); }, reduceMotion ? 0 : 600);
     scheduleRoam();
     scheduleAntic(true);                             // his first broom trick, a little while in
+    scheduleWander(12000);                           // …and out and about before that
     if (remembered()) { root.classList.add('seen'); return; }
     setTimeout(() => { welcomeDue = true; welcomeBubble(); }, 4000);
   });
