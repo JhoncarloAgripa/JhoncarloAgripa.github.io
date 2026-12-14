@@ -27,7 +27,7 @@ window.PORTFOLIO_CONFIG = {
   tagline: "I turn ideas into interactive, thoughtful digital experiences — blending clean code with creative design.",
 
   about: [
-    "I am a motivated and detail-oriented individual with a passion for web development and technology. I enjoy creating user-friendly websites, learning new skills, and improving my work.",
+    "I am a motivated and detail-oriented individual with a passion for AI engineering and technology. I enjoy building AI-powered tools and websites, learning new skills, and improving my work.",
     "I am also capable of handling administrative tasks such as data entry, document management, basic troubleshooting, and general office support. I am always willing to learn, adapt, and take on new challenges."
   ],
 
