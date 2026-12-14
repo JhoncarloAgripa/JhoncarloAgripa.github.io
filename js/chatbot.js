@@ -27,8 +27,17 @@
 
    He greets by the visitor's own clock ("Good morning! ☀️", "Hey there,
    night owl! 🦉") and recognises returning visitors ("Good evening —
-   welcome back!"). The visit count and the time of the last visit stay
-   on the visitor's device (localStorage); nothing is sent anywhere.
+   welcome back!") with a playful line for how long they were away or how
+   often they come (never the raw count). The visit count and the time of
+   the last visit stay on the visitor's device (localStorage); nothing is
+   sent anywhere.
+
+   He has a voice: soft synthesized chirps (Web Audio, no sound files),
+   one per word as his bubble talks, a short burst per chat message, a
+   "hi-hi!" hello and a giggle when tickled. Browsers allow sound only
+   after the visitor's first click, tap or key, so until then he's
+   silent; 🔊 in the chat header or his bubble, or "mute" / "unmute",
+   switches it, and the choice is remembered.
 
    Ezeekiel himself is a round head with a face on a little body, riding
    a broom: 52 expressions covering over 130 emotions, each with its own
@@ -145,12 +154,26 @@
   const HOUR = 3600000;
   // "Good evening! 🌙" the first time, "Good evening — welcome back! 🌙" after that
   const helloLine = (p = dayPart()) => (VISIT.back ? `${p.hello} — welcome back! ${p.emoji}` : `${p.hello}! ${p.emoji}`);
-  function backLine() {                                          // returning visitors: a word about the time away
+  // Returning visitors: a playful line, never the raw count (a big number reads oddly). A quick return or a long
+  // absence comes first; otherwise regulars get a "rank" that grows with their visits. The speech bubble and the
+  // chat greeting don't say the same line twice in a row.
+  let lastBack = '';
+  function backLine() {
     if (!VISIT.back) return '';
-    if (VISIT.n >= 3) return `Visit number ${VISIT.n} — you must like it here! 😄`;
-    if (VISIT.away < 12 * HOUR) return 'Missed me already? 😄';
-    if (VISIT.away < 7 * 24 * HOUR) return 'Good to see you again!';
-    return "It's been a while! 😄";
+    const away = VISIT.away, n = VISIT.n;
+    const lines = away > 0 && away < 10 * 60000
+      ? ['Back so soon? I barely had time to park my broom! 🧹', 'That was quick! Forget something? 😄', 'Whoa, speedy! Did you miss me already? 😄']
+      : away >= 7 * 24 * HOUR
+        ? ["It's been a while! I kept the fireflies glowing for you. ✨", 'Long time no see! I was starting to miss you. 🥺', "You're back! I've been practicing broom tricks. 🧹"]
+        : n >= 50
+          ? ['Achievement unlocked: Portfolio Legend! 🏆', 'At this point, you could give the tour yourself! 😄', "My favorite visitor! Don't tell the others. 🤫"]
+          : n >= 10
+            ? ["VIP guest spotted! 🎟️ Front row's all yours.", "You're officially a regular! The usual? ☕", 'You visit so much, I should name a firefly after you! ✨']
+            : n >= 3
+              ? ['You keep coming back. I like that! 😄', "I'm starting to think you like it here! 😄", "Oh hey, you again! I was hoping you'd drop by. ✨"]
+              : away < 12 * HOUR ? ['Missed me already? 😄', "Couldn't stay away, huh? 😄"] : ['Good to see you again! 😊', 'Yay, you came back! 🎉'];
+    const fresh = lines.filter((s) => s !== lastBack);
+    return (lastBack = pick(fresh.length ? fresh : lines));
   }
   const PLATFORM_NAMES = { github: 'GitHub', linkedin: 'LinkedIn', discord: 'Discord', facebook: 'Facebook', instagram: 'Instagram', twitter: 'Twitter', tiktok: 'TikTok', youtube: 'YouTube' };
   const platformKey = (s) => String(s.icon || s.label || '').toLowerCase();
@@ -1343,9 +1366,12 @@
     ['close', /^(close|exit|quit|minimi[sz]e|close (the )?chat)$/, () => R(pick([`See you around! I'll be right here in the corner — ${tap} me anytime. 👋`,
       `Closing up — ${tap} me whenever you need me! 👋`]), [], [{ do: 'close' }])],
     ['hide', /^(hide|go away|hide yourself|go hide|leave me alone|get lost|shoo|hide and seek|peekaboo|peek a boo)( please| bro)?$/, () => hHide()],
+    // his voice, the little chirps as he talks: off / back on (before "quiet", which is about explaining as you scroll)
+    ['voice-off', /^(please )?(mute|mute (yourself|your voice|the sound|the sounds|the voice)|(sound|sounds|voice|audio) off|no (more )?(sound|sounds|noise|voice)|turn (off|down) (the |your )?(sound|sounds|voice|audio|volume)|turn (the |your )?(sound|sounds|voice|audio) off|stop (the |your |making )?(sound|sounds|noise|noises|chirping|beeping)|silent mode)( please| po| bro| for now| now)?$/, () => hVoice(false)],
+    ['voice-on', /^(please )?(un ?mute|un ?mute (yourself|your voice|the sound)|(sound|sounds|voice|audio) on|turn on (the |your )?(sound|sounds|voice|audio)|turn (the |your )?(sound|sounds|voice|audio) (back )?on|let me hear you|i want to hear you|talk out loud|make (a )?(sound|sounds|noise))( again)?( please| po| bro)?$/, () => hVoice(true)],
     // explaining each section as the visitor scrolls: off / back on (before "face": "be quiet" isn't a face)
-    ['quiet', /^(please )?(be quiet|quiet|keep quiet|stay quiet|shh+|hush|mute|silence|stop (talking|explaining|narrating|popping up)( as i scroll)?|no more (explaining|explanations|narration|narrating|pop ?ups?)|don ?t (explain|talk)( anymore)?)( please| po| bro| for now| now)?$/, () => hQuiet()],
-    ['unquiet', /^(please )?(talk (to me )?again|you can talk( again)?|un ?mute|narrate|keep explaining|start explaining( again)?|explain again|you can explain( again)?|explain (things |stuff |it )?(as|when|while) i scroll)( please| po| bro)?$/, () => hUnquiet()],
+    ['quiet', /^(please )?(be quiet|quiet|keep quiet|stay quiet|shh+|hush|silence|stop (talking|explaining|narrating|popping up)( as i scroll)?|no more (explaining|explanations|narration|narrating|pop ?ups?)|don ?t (explain|talk)( anymore)?)( please| po| bro| for now| now)?$/, () => hQuiet()],
+    ['unquiet', /^(please )?(talk (to me )?again|you can talk( again)?|narrate|keep explaining|start explaining( again)?|explain again|you can explain( again)?|explain (things |stuff |it )?(as|when|while) i scroll)( please| po| bro)?$/, () => hUnquiet()],
     ['tour-stop', /\b(stop|end|exit|quit|cancel|finish|skip)\b.*\btour\b/, () => (touring ? R('Tour ended. Ask me anything!', mainChips(), [{ do: 'tour-stop' }], 'contentment') : R("There's no tour running — want to start one?", [CHIP.tour]))],
     ['tour-pause', /\b(pause|hold|wait)\b.*\btour\b|^(pause|hold on|wait)$/, () => (touring ? R('Paused ⏸ — say “continue” whenever you\'re ready.', [{ label: '▶ Continue the tour', act: { do: 'tour-resume' } }], [{ do: 'tour-pause' }], 'patience') : null)],
     ['tour-resume', /\b(continue|resume|keep going|carry on|back to)\b.*\btour\b|^(resume|unpause|continue|go on|keep going|carry on)$/, () => (touring ? R(null, [], [{ do: 'tour-resume' }]) : null)],
@@ -1431,7 +1457,7 @@
     'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
-  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
+  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'voice-off', 'voice-on', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
     'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'party', 'uncolor', 'recolor', 'sing']);
 
@@ -1531,7 +1557,9 @@
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6a.8.8 0 0 0 1.2.7l9.2-5.8a.8.8 0 0 0 0-1.4L9.7 5.5a.8.8 0 0 0-1.2.7z" fill="currentColor"/></svg>',
     prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    sound: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.6h3.3l4.2-3.5v11.8l-4.2-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.2 9.3a3.8 3.8 0 0 1 0 5.4M17.9 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    muted: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.6h3.3l4.2-3.5v11.8l-4.2-3.5H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
   };
 
   /* ---------- Ezeekiel's face: one circle, 52 expressions ---------- */
@@ -1868,6 +1896,7 @@
           <strong id="chat-title">${name}</strong>
           <span class="chat-status mono"><span class="pulse"></span><span class="chat-feel">portfolio guide</span></span>
         </div>
+        <button type="button" class="chat-icon-btn" data-chat="voice" aria-label="${name}'s voice" aria-pressed="true" title="Sound on (click to mute)">${ICON.sound}</button>
         <button type="button" class="chat-icon-btn" data-chat="tour" aria-label="Start the guided tour" title="Guided tour">${ICON.tour}</button>
         <button type="button" class="chat-icon-btn" data-chat="reset" aria-label="Restart the conversation" title="Restart">${ICON.reset}</button>
         <button type="button" class="chat-icon-btn" data-chat="close" aria-label="Close chat" title="Close">${ICON.close}</button>
@@ -1884,6 +1913,7 @@
       <div class="stage-card">
         <div class="stage-top">
           <span class="stage-step mono"></span>
+          <button type="button" class="chat-icon-btn" data-stage="voice" aria-label="${name}'s voice" aria-pressed="true" title="Sound on (click to mute)">${ICON.sound}</button>
           <button type="button" class="chat-icon-btn" data-stage="chat" aria-label="Open the chat" title="Chat">${ICON.chat}</button>
           <button type="button" class="chat-icon-btn" data-stage="close" aria-label="Close" title="Close">${ICON.close}</button>
         </div>
@@ -2174,7 +2204,7 @@
   function comeOut() {
     homeAt = null;
     gazeHold = 0;
-    goHome().then(() => { setMood('happy', 2500); showBubble('Peekaboo! 👋', 3500); });
+    goHome().then(() => { setMood('happy', 2500); if (showBubble('Peekaboo! 👋', 3500)) voiceTalk('Peekaboo!'); });
   }
 
   /* ---------- Drag him around; let go mid-swing and he flies, bouncing off the edges ---------- */
@@ -2412,7 +2442,7 @@
     moveFx([{ transform: 'none' }, { transform: 'translateY(-40px) scale(.95, 1.05)', offset: 0.45 }, { transform: 'translateY(0) scale(1.14, .86)', offset: 0.82 },
       { transform: 'none' }], { duration: 680 });
   }
-  function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); }
+  function giggle() { setMood('laugh', 1800); puff(['😆', '✨'], 2); voiceGiggle(); }
 
   /* ---------- His colours: his whole body follows his mood ----------
      Each palette: highlight, middle, base, shade, glow, accent (scarf and shoes). They're CSS variables on
@@ -2997,7 +3027,7 @@
       if (mode !== 'home' || isOpen() || touring || staging) return;
       emote('delight', 2600);
       setPose('wave', 1800);
-      showBubble(pick(["You're back! 👋", 'Welcome back! 😄', 'Oh, hi again! 💚']), 3800);
+      if (showBubble(pick(["You're back! 👋", 'Welcome back! 😄', 'Oh, hi again! 💚']), 3800)) voiceHello();
     }, 450);
   });
   // Copying something from the page
@@ -3090,6 +3120,7 @@
     root.classList.add('talking');
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(hideBubble, ms || 7000);
+    return true;                                     // (it's out: his voice can go with it)
   }
   function hideBubble() { root.classList.remove('talking'); clearTimeout(bubbleTimer); }
   bubbleText.addEventListener('click', () => { hideBubble(); open(); });
@@ -3125,7 +3156,7 @@
     const tip = tipFor(current), r = el && el.getBoundingClientRect();
     if (!tip || !r || r.bottom < 90 || r.top > innerHeight - 120) { scheduleRoam(); return; }
     roams++;
-    perch(el, 8000).then(() => { if (mode === 'perched') showBubble(tip, 7200, true); });
+    perch(el, 8000).then(() => { if (mode === 'perched' && showBubble(tip, 7200, true)) voiceTalk(tip); });
     scheduleRoam();
   }
 
@@ -3417,12 +3448,14 @@
       addBot(r.text, r.mood);
       note('assistant', r.text);
       emote(r.mood);
+      if (isOpen() && !r.hush) { if (r.hello) voiceHello(); else voiceTalk(r.text); }   // (folded away: the bubble says it)
     }
     for (const m of r.more || []) {                  // follow-ups, e.g. a punchline after a pause
       const dots = addTyping();
       await wait(reduceMotion ? 300 : m.delay || 1600);
       dots.remove();
       addBot(m.text, m.mood || r.mood);
+      if (isOpen()) voiceTalk(m.text);
       note('assistant', m.text);
       emote(m.mood || r.mood);
     }
@@ -3439,6 +3472,7 @@
       }
       addBot(r.ask.text, r.mood);
       note('assistant', r.ask.text);
+      if (isOpen() && !r.hush) voiceTalk(r.ask.text);
     }
     addChips(r.chips);
     // The chat is folded away (he talks from the stage card): show what he said there
@@ -3564,6 +3598,7 @@
         case 'resume': if (P.resume) P.resume.open(); break;
         case 'quiet': setQuiet(true); break;
         case 'unquiet': setQuiet(false); break;
+        case 'voice': if (setVoice(a.on)) voiceHello(); break;
         case 'ez': await ezDo(a); break;
         case 'tour': startTour(a.at); break;
         case 'tour-stop': endTour(true); break;
@@ -3583,10 +3618,11 @@
   function welcomeReply() {
     const here = current !== 'home' ? `\n📍 You're on **${navLabel(current)}** right now.` : '';
     const hi = VISIT.back ? `${helloLine()} ${backLine()}` : `${helloLine()} I'm **${BOT_NAME}**, ${FIRST}'s portfolio guide.`;
-    return withAsk(R(`${hi} Ask me about anything here and I'll fly you to it and explain it` +
+    return Object.assign(withAsk(R(`${hi} Ask me about anything here and I'll fly you to it and explain it` +
       `${AI_ON ? ' — or ask me just about anything else' : ''}. I do jokes and games too!${here}`,
     [CHIP.projects, CHIP.skills, CHIP.contact, funChip()], [], 'delight'),
-    "Want the full tour? I'll do all the flying and explaining — you just sit back. 🧭", () => R(null, [], [{ do: 'tour' }]), '🧭 Yes, show me around');
+    "Want the full tour? I'll do all the flying and explaining — you just sit back. 🧭", () => R(null, [], [{ do: 'tour' }]), '🧭 Yes, show me around'),
+    { hello: true });                                // (his voice: a "hi-hi!" chirp instead of chatter)
   }
   function clearChat() {
     log.innerHTML = '';
@@ -3647,6 +3683,7 @@
     const b = e.target.closest('[data-chat]');
     if (!b) return;
     if (b.dataset.chat === 'close') close();
+    else if (b.dataset.chat === 'voice') toggleVoice();
     else if (b.dataset.chat === 'reset') enqueue(() => run([{ do: 'clear' }]));
     else if (b.dataset.chat === 'tour') startTour();
   });
@@ -3719,8 +3756,8 @@
     wave();
     setMood('happy', 3000);
     const Tap = tap.charAt(0).toUpperCase() + tap.slice(1);
-    showBubble(VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.`
-      : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`, 9000);
+    if (showBubble(VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.`
+      : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`, 9000)) voiceHello();   // (heard only after a click, tap or key)
   }
 
   /* ---------- His speech bubble: where he explains things (show and tell, the tour, and as you scroll) ----------
@@ -3847,7 +3884,7 @@
     if (!w) { typeEnd(); return; }
     let ms = 420;
     if (w === ASK) stage.classList.add('asking');
-    else { w.classList.add('on'); ms = wordMs(w.textContent); flap(ms); }
+    else { w.classList.add('on'); ms = wordMs(w.textContent); flap(ms); voiceWord(w.textContent, ms); }
     typeTimer = setTimeout(typeStep, ms);
   }
   function typeStop() {
@@ -3954,6 +3991,7 @@
     }
     const k = b.dataset.stage;
     if (k === 'chat') open();
+    else if (k === 'voice') toggleVoice();
     else if (k === 'close') { if (touring) endTour(true); else stageHide(); }
     else if (k === 'toggle') toggleTour();
     else if (k === 'next') tourGo(1);
@@ -4066,6 +4104,12 @@
   function hQuiet() {
     return Object.assign(R(`Okay, I'll stay quiet while you scroll. 🤫 I'm right here — ${tap} me anytime, or say “talk to me again”.`,
       [], [{ do: 'quiet' }], 'contentment'), { brief: true });
+  }
+  function hVoice(on) {                              // (hush: no chirps for the reply itself; "on" ends with his hello)
+    const text = on
+      ? (voiceOn ? 'My voice is already on! 🔊 Hear that?' : 'Yay, my voice is back! 🔊')
+      : (voiceOn ? `Okay, no more sounds from me. 🔇 Say “unmute”, or ${tap} 🔊, to hear me again.` : "I'm already silent. 🔇 Say “unmute” to hear me again.");
+    return Object.assign(R(text, [], [{ do: 'voice', on }], on ? 'delight' : 'contentment'), { brief: true, hush: true });
   }
   function hUnquiet() {
     return Object.assign(R(quiet ? "Yay! 😄 I'll explain each part as you scroll to it." : "I'm already explaining each part as you scroll to it! 😄 Say “be quiet” if it's too much.",
@@ -4538,6 +4582,111 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden && song) stageHide(); });
 
+  /* ---------- His voice: little chirps as he talks ----------
+     The soft square wave he sings with, in quick sliding blips: one per word in his speech bubble, a short burst for
+     a chat message, a rising "hi-hi!" when he says hello and a "hehehe" when he's tickled. Questions go up at the
+     end, full stops go down. A browser only lets a page make a sound after the visitor's first click, tap or key, so
+     until then he talks silently. 🔊 in the chat or his bubble (or "mute" / "unmute") switches it, and the choice is
+     remembered on this device. No chirps while he sings (that's his voice already) or while the tab is hidden. */
+  const VOICE_KEY = 'portfolio-chat-voice';
+  let voiceOn = (() => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch (e) { return true; } })();
+  let voiceOut = null, voiceStep = 0;
+  const HEAR = ['pointerdown', 'pointerup', 'touchend', 'keydown'];
+  function hear() {                                  // the visitor's first click, tap or key: sound is allowed from now on
+    if (!voiceOn) return;
+    audioUnlock();
+    if (!actx) return;
+    const ok = () => { HEAR.forEach((t) => removeEventListener(t, hear, true)); audioRest(); };
+    if (actx.state === 'running') ok();
+    else actx.resume().then(() => { if (actx && actx.state === 'running') ok(); }).catch(() => {});
+  }
+  HEAR.forEach((t) => addEventListener(t, hear, true));
+  function voiceBus() {                              // his chirps → a soft low-pass (as when he sings) → the speakers
+    if (voiceOut && voiceOut.ctx === actx) return voiceOut.inp;
+    const lp = actx.createBiquadFilter(), g = actx.createGain();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2400;
+    g.gain.value = 0.42;
+    lp.connect(g);
+    g.connect(actx.destination);
+    voiceOut = { ctx: actx, inp: lp, out: g };
+    return lp;
+  }
+  function chirp(at, f, dur, vol, bend) {           // one "syllable": a blip that slides from f to f × bend
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(f, at);
+    o.frequency.exponentialRampToValueAtTime(f * bend, at + dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g);
+    g.connect(voiceBus());
+    o.start(at);
+    o.stop(at + dur + 0.02);
+  }
+  function voiceGo(play) {                           // play(t): his sounds, scheduled from audio time t
+    if (!voiceOn || !actx || song || document.hidden) return;
+    const go = () => {
+      if (!voiceOn || song || !actx || actx.state !== 'running') return;
+      try { play(actx.currentTime + 0.02); } catch (e) { return; }
+      audioRest();                                   // (the sound engine sleeps again once he's quiet)
+    };
+    if (actx.state === 'running') go();
+    else actx.resume().then(go).catch(() => {});
+  }
+  const voiced = (w) => /[a-z0-9À-ɏ]/i.test(w);         // an emoji or a dash on its own: no sound
+  const endOf = (s) => (/\?[^a-z0-9]*$/i.test(s) ? 1.3 : /![^a-z0-9]*$/i.test(s) ? 1.18 : /[.…][^a-z0-9]*$/i.test(s) ? 0.84 : 0);
+  function nextPitch() {                             // his pitch wanders a little from word to word, like talking
+    voiceStep = Math.max(-4, Math.min(5, voiceStep + Math.round(Math.random() * 4 - 2)));
+    return 540 * Math.pow(2, voiceStep / 12);
+  }
+  function voiceWord(word, ms) {                     // one word in his speech bubble
+    if (!voiced(word)) return;
+    const end = endOf(word);                         // the end of a sentence: a longer blip, up for ? and !, down for .
+    voiceGo((t) => chirp(t, nextPitch(), end ? 0.1 : Math.max(0.045, Math.min(0.075, ms / 2000)), 0.07, end || 1.06));
+  }
+  function voiceTalk(text) {                         // a chat message or a quick bubble: a short burst of chatter
+    const words = String(text || '').split(/\s+/).filter(voiced);
+    if (!words.length) return;
+    const end = endOf(String(text).trim()) || 0.9;
+    voiceGo((t) => {
+      const n = Math.max(2, Math.min(7, Math.round(words.length / 2.5)));
+      for (let i = 0; i < n; i++) {
+        const last = i === n - 1, dur = last ? 0.11 : 0.055;
+        chirp(t, nextPitch(), dur, 0.07, last ? end : 1.06);
+        t += dur + 0.035 + Math.random() * 0.035;
+      }
+    });
+  }
+  function voiceHello() {                            // "hi-hi!"
+    voiceGo((t) => { chirp(t, 620, 0.07, 0.07, 1.12); chirp(t + 0.11, 830, 0.17, 0.075, 1.25); });
+  }
+  function voiceGiggle() {                           // "hehehe"
+    voiceGo((t) => [940, 880, 830, 780].forEach((f, i) => chirp(t + i * 0.08, f, 0.055, 0.065, 1.2)));
+  }
+  function setVoice(on) {
+    voiceOn = !!on;
+    try { if (voiceOn) localStorage.removeItem(VOICE_KEY); else localStorage.setItem(VOICE_KEY, 'off'); } catch (e) { /* private mode */ }
+    if (!voiceOn && voiceOut) {                      // hush now, mid-word too
+      try { voiceOut.out.disconnect(); } catch (e) { /* already gone */ }
+      voiceOut = null;
+    }
+    paintVoice();
+    return voiceOn;
+  }
+  function paintVoice() {                            // the 🔊 / 🔇 buttons in the chat header and on his speech bubble
+    $$('[data-chat="voice"], [data-stage="voice"]', root).forEach((b) => {
+      b.innerHTML = voiceOn ? ICON.sound : ICON.muted;
+      b.setAttribute('aria-pressed', String(voiceOn));
+      b.title = voiceOn ? 'Sound on (click to mute)' : 'Sound off (click to unmute)';
+    });
+  }
+  function toggleVoice() {                           // inside the click, so the sound can start right away
+    if (setVoice(!voiceOn)) { audioUnlock(); voiceHello(); }
+  }
+  paintVoice();
+
   /* ---------- He pops in once the intro loader is gone ---------- */
   function whenLoaded(cb) {
     const html = document.documentElement;
@@ -4565,6 +4714,7 @@
     tour: (at) => startTour(at),                  // from the start, a stop number or a section, e.g. 'skills'
     narrate: (id) => sayAbout(id || current),     // explain a section now, e.g. PortfolioBot.narrate('skills')
     quiet: (on) => setQuiet(on !== false),        // no explaining as you scroll (false: back on)
+    voice: (on) => (on === undefined ? voiceOn : setVoice(on !== false)),   // his chirps: off with false, on with true; no argument: is it on?
     visit: () => Object.assign({ part: dayPart().key }, VISIT),   // { back, n, away (ms), part of the day }
     mood: (m) => setMood(m, 6000),                // a face or an emotion, e.g. PortfolioBot.mood('nostalgia')
     act: (act, extra) => ezDo(EZ(act, extra)),    // e.g. PortfolioBot.act('dance')
