@@ -1607,10 +1607,12 @@
      whole phrases ("ipakita mo", "sino si", "paano ko siya makokontak"), then words ("kasanayan" → skills), and the
      little words that only hold a sentence together are dropped. Claude gets the visitor's own words, and answers in
      their language. */
-  const FIL_HINT = /\b(nga|ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan|mensahe|sabi|pakisabi|sabihin|sabihan|iparating|pakiparating|iwan|iiwan|iwanan|padala|magpadala|ipadala|padalhan|sulat|itapon|ihagis|hilahin|hilain|kunin|nakawin|buhatin|pinturahan|pintahan|ipinta|magpinta|iguhit|gumuhit|iguhitan|letra|titik|pindutan|bigote|litrato|larawan)\b/;
+  const FIL_HINT = /\b(nga|ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan|mensahe|sabi|pakisabi|pakisabihan|sabihin|sabihan|iparating|pakiparating|iwan|iiwan|iwanan|padala|magpadala|ipadala|padalhan|sulat|itapon|ihagis|hilahin|hilain|kunin|nakawin|buhatin|pinturahan|pintahan|ipinta|magpinta|iguhit|gumuhit|iguhitan|letra|titik|pindutan|bigote|litrato|larawan)\b/;
   const FIL_PHRASES = [
     [/^(ano|anong|anu) (ang |ung |yung )?(kaya mong gawin|kaya mo|pwede mong gawin|puwede mong gawin|magagawa mo)\b.*$/, 'what can you do'],
     [/\b(sino|cno) ka( ba)?\b/, 'who are you'],
+    // a question for him: "pakisabi naman kung ano…", "sabihin mo sa akin…", "sabihan mo ako kung…"
+    [/\b(sabihan mo (ako|kami)\b|(paki ?sabi|sabihin mo)( (po|naman|nga))*( (sa akin|sakin|sa amin|samin)\b|(?= (kung|ano|anong|anu|sino|saan|san|paano|pano|bakit|ilan|ilang|kailan|alin)\b)))/, 'tell me'],
     // a message for the owner: "pakisabi kay Jhoncarlo na…", "mag-iwan ng mensahe", "magpadala ng mensahe", "i-message"
     [/\b(paki ?sabi(han)?|sabihin mo|sabihan mo|paki ?parating|iparating mo)( (po|naman|nga))*( sa (kanya|kaniya))?( (kay|kina))?\b/, 'tell him'],
     [/\b(mag ?iwan|mag iiwan|iiwan|iwanan|iwan)( (ako|ko|kita|po|lang|ka|na))*( (ng|nang))? (mensahe|message|msg|sulat|note|feedback)\b/, 'leave a message'],
@@ -7559,7 +7561,9 @@
     Object.keys(INFO).forEach((k) => L.push(`${k.toUpperCase()}: ${INFO[k]}`));
     if (STATS.length) L.push('STATS: ' + STATS.map(statText).join('; '));
     groupMap().forEach((list, g) => L.push(`SKILLS (${g}): ${list.map((s) => s.name).join(', ')}`));
-    L.push(`ABOUT THE SKILLS: they are in no particular order. ${FIRST} doesn't rank them, so none is the strongest, best, top, main or core one (the star on every tile is only decoration). In a summary they are just "Skills", never "Top skills".`);
+    L.push('HOW TO TALK ABOUT THE SKILLS: like a friend would, by what each one is good for. Never call one the strongest, best, top, main, core or favourite, never rate or compare them, ' +
+      "and don't announce that you can't or that they are equal either. Asked which one is the best: \"Depends what you need!\", then one or two of them with what they're good for (\"For a website, …\"), " +
+      'then ask what they\'re planning. In a summary the line is "• Skills: …", not "Top skills". The star on every tile is only decoration (say so only if they ask).');
     PROJECTS.forEach((p, i) => {
       if (p && p.title) L.push(`PROJECT ${i + 1}: ${p.title} — ${p.description || ''}${(p.tags || []).length ? ` [${p.tags.join(', ')}]` : ''}${p.link && p.link.charAt(0) !== '#' ? ` (${p.link})` : ''}`);
     });
