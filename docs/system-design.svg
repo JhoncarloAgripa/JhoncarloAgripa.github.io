@@ -95,6 +95,7 @@
     <circle cx="72" cy="510" r="10"/>
     <circle cx="72" cy="542" r="10"/>
     <circle cx="72" cy="574" r="10"/>
+    <circle cx="72" cy="606" r="10"/>
   </g>
   <g font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">
     <text x="72" y="418">1</text>
@@ -103,6 +104,7 @@
     <text x="72" y="514">4</text>
     <text x="72" y="546">5</text>
     <text x="72" y="578">6</text>
+    <text x="72" y="610">7</text>
   </g>
   <g font-size="13" font-family="ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', Menlo, monospace" fill="#1f2328">
     <text x="92" y="418.5">three.min.js</text>
@@ -110,7 +112,8 @@
     <text x="92" y="482.5">algorithms.js</text>
     <text x="92" y="514.5">scene.js</text>
     <text x="92" y="546.5">app.js</text>
-    <text x="92" y="578.5">chatbot.js</text>
+    <text x="92" y="578.5">studio.js</text>
+    <text x="92" y="610.5">chatbot.js</text>
   </g>
   <g font-size="12.5" fill="#59636e">
     <text x="290" y="418.5">3D library (CDN)</text>
@@ -118,9 +121,10 @@
     <text x="290" y="482.5">math and text algorithms</text>
     <text x="290" y="514.5">3D background</text>
     <text x="290" y="546.5">renders the sections</text>
-    <text x="290" y="578.5">assistant (Ezeekiel)</text>
+    <text x="290" y="578.5">painting and code tools</text>
+    <text x="290" y="610.5">assistant (Ezeekiel)</text>
   </g>
-  <text x="60" y="610" font-size="12" fill="#59636e">localStorage keeps the visit count and settings</text>
+  <text x="60" y="644" font-size="12" fill="#59636e">localStorage keeps the visit count and settings</text>
 
   <!-- Visitor's browser: assistant -->
   <text x="498" y="398" font-size="14" font-weight="600" fill="#1f2328">Assistant (chatbot.js)</text>
@@ -139,7 +143,7 @@
     <text x="498" y="581">Explicit text, passwords and keys never leave the page.</text>
     <text x="498" y="597">Read-aloud in the reply's language; notes to the owner.</text>
     <text x="498" y="644">Presses the menu on the way to a section, plays with</text>
-    <text x="498" y="660">page elements and summons props, like a bed for naps.</text>
+    <text x="498" y="660">page elements, paints and writes code (studio.js).</text>
   </g>
 
   <!-- External services -->
@@ -149,7 +153,7 @@
     <text x="496" y="820">Cloudflare Worker</text>
     <text x="766" y="820">Anthropic API</text>
     <text x="496" y="976">Cloudflare D1</text>
-    <text x="766" y="976">Discord</text>
+    <text x="766" y="976">Gmail</text>
   </g>
   <g font-size="12.5" fill="#59636e">
     <text x="76" y="842">Three.js r128 (cdnjs)</text>
@@ -168,8 +172,8 @@
     <text x="496" y="998">Anonymous daily counts</text>
     <text x="496" y="1016">Visitor messages</text>
     <text x="496" y="1034">AI usage, key fingerprints</text>
-    <text x="766" y="998">Optional webhook:</text>
-    <text x="766" y="1016">new-message notice</text>
+    <text x="766" y="998">Optional notice by</text>
+    <text x="766" y="1016">Google Apps Script</text>
   </g>
 
   <!-- Footer -->

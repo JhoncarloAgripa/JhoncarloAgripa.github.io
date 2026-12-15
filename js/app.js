@@ -220,7 +220,10 @@
           const text = el.dataset.text || el.textContent;
           el.dataset.text = text;
           el.setAttribute('aria-label', text);
-          if (!reduceMotion) new Algo.TextScramble(el).setText(text);
+          if (!reduceMotion) {
+            el.dataset.decoding = '';                    // (Ezeekiel leaves it alone until it's readable)
+            new Algo.TextScramble(el).setText(text).then(() => { delete el.dataset.decoding; });
+          }
         }
         $$('[data-count]', el).concat(el.matches('[data-count]') ? [el] : []).forEach(countUp);
         io.unobserve(el);

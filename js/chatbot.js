@@ -97,7 +97,7 @@
   const AI = Object.assign({ endpoint: '', timeout: 20000 }, BOT.ai);
   const AI_ON = /^https?:\/\/\S+$/i.test(String(AI.endpoint || '').trim());
   // Messages for you: visitors write one in the chat and it goes to the same Worker (/message), which keeps it for
-  // the Inbox on its /stats page (and can ping you on Discord). It is never sent to Claude. messages: false turns it off.
+  // the Inbox on its /stats page (and can email you each new one). It is never sent to Claude. messages: false turns it off.
   const MSG_ON = AI_ON && BOT.messages !== false;
   const MSG_URL = String(AI.endpoint || '').trim().replace(/\/+$/, '') + '/message';
   const MSG_MAX = 1000;                              // characters (the Worker takes no more)
@@ -802,20 +802,25 @@
   // "shake the buttons", "make the logo bounce", "hide his name": something on the page, and what he should do to it
   const POKE_VERB = { spin: 'spin', twirl: 'spin', rotate: 'spin', whirl: 'spin', flip: 'flip', bounce: 'bounce', boop: 'bounce', hop: 'bounce',
     shake: 'shake', rattle: 'shake', vibrate: 'shake', wobble: 'wobble', wiggle: 'wobble', jiggle: 'wobble', grow: 'grow', enlarge: 'grow',
-    embiggen: 'grow', inflate: 'grow', shrink: 'shrink', hide: 'hide', vanish: 'hide', tilt: 'tilt', tip: 'tilt', jump: 'jump' };
+    embiggen: 'grow', inflate: 'grow', shrink: 'shrink', hide: 'hide', vanish: 'hide', tilt: 'tilt', tip: 'tilt', jump: 'jump',
+    throw: 'throw', toss: 'throw', hurl: 'throw', chuck: 'throw', fling: 'throw', yeet: 'throw', drop: 'throw', drag: 'drag', pull: 'drag', tug: 'drag',
+    tow: 'drag', haul: 'drag', move: 'drag', take: 'take', grab: 'take', steal: 'take', carry: 'take', snatch: 'take', kidnap: 'take',
+    borrow: 'take', bring: 'take' };
   const POKE_MAKE = Object.assign({ bigger: 'grow', larger: 'grow', huge: 'grow', smaller: 'shrink', tiny: 'shrink', disappear: 'hide', invisible: 'hide',
-    dance: 'wobble', move: 'wobble' }, POKE_VERB);
-  const POKE_WORD = { photo: 'photo', photos: 'photo', picture: 'photo', pic: 'photo', image: 'photo', portrait: 'photo', selfie: 'photo', laptop: 'laptop',
+    dance: 'wobble', fly: 'throw' }, POKE_VERB);
+  const POKE_WORD = { photo: 'photo', photos: 'photo', picture: 'photo', pictures: 'photo', pic: 'photo', pics: 'photo', image: 'photo', portrait: 'photo', selfie: 'photo', laptop: 'laptop',
     computer: 'laptop', notebook: 'laptop', globe: 'globe', sphere: 'globe', logo: 'logo', menu: 'menu', navigation: 'menu', navbar: 'menu',
-    socials: 'socials', icons: 'socials', button: 'buttons', buttons: 'buttons', card: 'cards', cards: 'cards', boxes: 'cards', headings: 'headings',
+    socials: 'socials', icons: 'socials', icon: 'socials', button: 'buttons', buttons: 'buttons', card: 'cards', cards: 'cards', boxes: 'cards', headings: 'headings',
     titles: 'headings', title: 'title', heading: 'title', headline: 'title', badge: 'badge', stats: 'stats', statistics: 'stats', numbers: 'stats',
-    counters: 'stats', name: 'name', names: 'name', letters: 'name' };
+    counters: 'stats', name: 'name', names: 'name', letters: 'name', letter: 'name' };
   const POKE_SKIP = new Set(['the', 'his', 'her', 'their', 'all', 'of', 'those', 'these', 'that', 'this', 'a', 'an', 's', 'profile', 'around', 'top', 'at',
     'on', 'social', 'media', 'links', 'link', 'nav', 'bar', 'it', 'little', 'bit', 'big', 'skills', 'skill', 'section', 'page', 'website', 'site', 'hero',
-    'main', 'whole', 'every', 'each', 'one', 'some', '3d', 'floating', 'spinning']);
+    'main', 'whole', 'every', 'each', 'one', 'some', '3d', 'floating', 'spinning', 'my', 'parts', 'part', 'pieces', 'piece', 'and', 'with', 'you', 'him', 'away',
+    'up', 'down', 'across', 'over', 'out', 'off', 'in', 'from', 'to', 'home', 'screen', 'there', 'here', 'air', 'few', 'couple']);
   function pokeAsk(raw) {
     const w = raw.replace(FUN_PRE, '').replace(FUN_POST, '').trim().split(' ');
-    if (w.length < 2 || w.length > 8) return null;
+    if (w.length < 2 || w.length > 10) return null;
+    if (/^(pull|bring|take) (up|me|us)\b|^(move|bring|take|pull|drop)( me| us)? (to|down to|over to|back to)\b|^bring (back|it)\b/.test(w.join(' '))) return null;      // ("bring up the projects": that's a place to go)
     let fx = POKE_VERB[w[0]], rest = w.slice(1);
     if (!fx && w[0] === 'make' && w.length >= 3) { fx = POKE_MAKE[w[w.length - 1]]; rest = w.slice(1, -1); }   // "make the logo bounce"
     if (!fx) return null;
@@ -825,6 +830,7 @@
       if (t) thing = t;
       else if (!POKE_SKIP.has(x)) return null;       // something else in there: not a poke
     }
+    if (fx === 'take' && thing === 'photo' && /\b(a|an|another|some) (\w+ )?(photos?|pictures?|pics?|images?|selfie)\b/.test(raw)) return null;       // ("take a picture": with a camera)
     return thing ? { fx, thing } : null;
   }
   const THING_LABEL = { name: `${FIRST}'s name`, title: 'the title', headings: 'the headings', photo: `${FIRST}'s photo`, laptop: 'the laptop',
@@ -832,12 +838,13 @@
     badge: 'the badge', stats: 'the stats' };
   const POKE_SAY = { spin: (t) => `Spinning ${t}! 🌀`, flip: (t) => `Flipping ${t}! 🔄`, bounce: (t) => `Bouncing ${t}! 🏀`,
     shake: (t) => `Giving ${t} a good shake! 📳`, wobble: (t) => `Making ${t} wobble! 🍮`, grow: (t) => `Making ${t} bigger! 🔍`,
-    shrink: (t) => `Shrinking ${t}! 🤏`, hide: (t) => `Now you see ${t}… now you don't! 🙈`, tilt: (t) => `Tilting ${t}! 📐`, jump: (t) => `Making ${t} jump! 🦘` };
+    shrink: (t) => `Shrinking ${t}! 🤏`, hide: (t) => `Now you see ${t}… now you don't! 🙈`, tilt: (t) => `Tilting ${t}! 📐`, jump: (t) => `Making ${t} jump! 🦘`,
+    throw: (t) => `Heads up, I'm throwing ${t}! 🤾`, drag: (t) => `Heave-ho! Dragging ${t} away! 💪`, take: (t) => `Ooh, ${t}! Finders keepers. 😏` };
   const POKE_DID = { spin: 'Spinning', flip: 'Flipping', bounce: 'Bouncing', shake: 'Shaking', wobble: 'Wobbling', grow: 'Growing', shrink: 'Shrinking',
-    hide: 'Hiding', tilt: 'Tilting', jump: 'Bouncing' };
+    hide: 'Hiding', tilt: 'Tilting', jump: 'Bouncing', throw: 'Throwing', drag: 'Dragging', take: 'Borrowing' };
   function hPoke(p) {
     if (reduceMotion) return hTrick();
-    const { fx, thing } = p, spinny = fx === 'spin' || fx === 'flip';
+    const { fx, thing } = p, spinny = fx === 'spin' || fx === 'flip', handy = HANDY.includes(fx);
     // (the ones with a trick of their own)
     if (spinny && thing === 'name') return hTrick('spin-name');
     if (spinny && thing === 'title') return hTrick('spin-title');
@@ -845,11 +852,13 @@
     if (spinny && thing === 'photo') return hTrick('spin-photo');
     if (fx === 'bounce' && thing === 'socials') return hTrick('bounce-socials');
     if (thing === 'laptop' && fx === 'hide') return hTrick('hide-laptop');
-    if (thing === 'laptop' && fx !== 'shake' && fx !== 'wobble') return hLaptop();
+    if (thing === 'laptop' && fx !== 'shake' && fx !== 'wobble' && !handy) return hLaptop();
     if (thing === 'globe' && spinny) return hGlobe();
     const there = thing === 'laptop' ? !!window.PortfolioScene : POKE_EL[thing]().some(visibleEl);
     if (!there) return R(`Hmm, I can't find ${THING_LABEL[thing]} on this page. 🤔`, [sayChip('Play with the page 🎮', 'Play with the page'), CHIP.projects], [], 'confusion');
-    const idea = pick([['Hide in the laptop 💻', 'Hide in the laptop'], [`Judge ${FIRST}'s photo 🔍`, `Judge ${FIRST}'s photo`], ['Prank the name 😜', 'Prank the name']]);
+    const idea = pick([['Hide in the laptop 💻', 'Hide in the laptop'], [`Judge ${FIRST}'s photo 🔍`, `Judge ${FIRST}'s photo`], ['Prank the name 😜', 'Prank the name'],
+      ['Throw the letters 🤾', 'Throw the letters'], ['Drag the title 💪', 'Drag the title'], ['Take the logo 😏', 'Take the logo with you'], [`Paint ${FIRST}'s photo 🎨`, `Paint ${FIRST}'s photo`]]
+      .filter(([, say]) => !say.toLowerCase().startsWith(fx)));
     return Object.assign(R(POKE_SAY[fx](THING_LABEL[thing]), [{ label: 'Again! 🔁', reply: () => hPoke(p) }, sayChip(idea[0], idea[1]), sayChip('Stay still', 'Stay still')],
       [EZ('poke', { fx, thing })], 'mischief'), { staged: true });
   }
@@ -878,7 +887,10 @@
     'spin-name': `Spinning the letters of ${FULL}! 🔤`, 'spin-title': 'Spinning the title! 🔤', 'spin-laptop': 'Off to give the laptop a spin! 💻',
     'spin-globe': 'Off to spin the skills globe! 🌐', 'flip-cards': 'Card flip time! 🃏', 'bounce-socials': 'Boop boop boop! 🎵', 'page-party': 'PAGE PARTY! 🎉',
     'prank-name': `Hehe… let me borrow a letter from ${FIRST}'s name. 😜`, 'hide-laptop': 'Hide and seek: I call the laptop! 💻🙈',
-    'judge-photo': `Let me take a closer look at ${FIRST}'s photo… 🔍`, 'spin-photo': `Spinning ${FIRST}'s photo! 📸`, poke: 'Let me play with something on the page… 👆' };
+    'judge-photo': `Let me take a closer look at ${FIRST}'s photo… 🔍`, 'spin-photo': `Spinning ${FIRST}'s photo! 📸`, poke: 'Let me play with something on the page… 👆',
+    'paint-photo': `Beret on, brush ready… hold still, ${FIRST}! 🎨`, code: 'Coding mode: on. Watch me write something! 💻', doodle: 'Let me draw you something… ✏️✨',
+    throw: 'Hehe… what can I throw? 🤾', drag: "Let's move some furniture! 💪", take: "Ooh, what's this? I'm taking it with me. 😏",
+    juggle: 'Ladies and gentlemen… 🤹', bubbles: 'Bubble time! 🧼', coffee: 'Coffee break! ☕' };
   // Asked for by name: "do the robot", "moonwalk!", "can you walk?", "the floor is lava", "spin his name", "flip the cards"
   const FUN_SAY = {
     'barrel-roll': 'barrel roll', 'figure-eight': 'figure eight|figure 8|infinity|infinity sign', zigzag: 'zigzag|zig zag',
@@ -899,7 +911,7 @@
     hacker: 'hack|hacker|hacking|hacker mode|hack the mainframe|hack the website|hack this|hack the site', 'mic-drop': 'mic drop|drop the mic',
     'let-him-cook': 'let him cook|let me cook|cook|cooking', 'caught-4k': 'caught in 4k|caught in 4 k', sus: 'sus|kinda sus|that s sus|thats sus|among us|amogus',
     'ctrl-z': 'ctrl z|control z|undo', 'main-character': 'main character|main character energy|spotlight',
-    'page-party': 'page party|website party|site party|make the page dance|make the website dance|make everything dance|party on the page',
+    'page-party': 'page party|website party|site party|make the page dance|make the website dance|make everything dance|party on the page|throw a party|throw a page party',
     'prank-name': 'prank|a prank|do a prank|pull a prank|play a prank|prank the name|prank his name|prank him|prank the website|prank the page|steal a letter|' +
       'steal a letter from his name|swap a letter|mess with the name|mess with his name|mess up the name|mess up his name|change a letter',
     'hide-laptop': 'hide in the laptop|hide inside the laptop|go in the laptop|go inside the laptop|get in the laptop|get inside the laptop|jump in the laptop|' +
@@ -909,6 +921,11 @@
       'is he gwapo|how does he look|what do you think of the photo|what do you think of his photo|what do you think of his picture',
     'spin-photo': 'spin the photo|spin his photo|spin the picture|spin his picture|spin the pic|spin his pic|flip the photo|flip his photo|' +
       'flip the picture|rotate the photo|rotate his photo|twirl the photo',
+    throw: 'throw something|throw things|throw stuff|throw something around|throw things around|throw stuff around|throw it|toss something|yeet something',
+    drag: 'drag something|drag things|drag stuff|drag something around|drag things around|pull something|move something|move things|move things around|move something around',
+    take: 'take something|take something with you|take anything|grab something|carry something|carry something around|borrow something|steal something|snatch something',
+    juggle: 'juggle|juggling|juggle something|juggle balls|juggle some balls|juggle three balls', bubbles: 'blow bubbles|blow a bubble|blow some bubbles|bubbles|soap bubbles|make bubbles',
+    coffee: 'drink coffee|drink some coffee|drink a coffee|have coffee|have a coffee|have some coffee|coffee break|take a coffee break|sip coffee|sip some coffee|get some coffee',
     '*meme': 'meme|memes|meme mode|random meme|funny meme|meme trick|something funny|be funny',
     '*page': 'play with the website|play with the page|play with the site|play with my website|play with the portfolio|interact with the website|interact with the page|mess with the website|mess with the page|play with something|play around with the website'
   };
@@ -952,6 +969,59 @@
     if (/\b(bounce|boop|tap|hop on|jump on|play with)\b.*\b(socials?|social (icons|links|media)|icons|links)\b/.test(raw)) return 'bounce-socials';
     return '';
   }
+  /* "paint his photo in pop art", "draw a moustache on the picture", "sketch the diploma", "draw me a cat", "write some code",
+     "turn off gravity": one of the tricks he makes things in, and how they'd like it → { name, want }. Anything he has no lines for
+     ("draw a dragon"), a question ("who painted this?") or real programming help ("write code that sorts a list") isn't his: null. */
+  const ART_STYLE = [[/\b(oils?|van gogh|classic|classical|renaissance|old master)\b/, 'oil'], [/\b(pop ?art|pop|warhol|comics?)\b/, 'pop'], [/\b(pencils?|sketch|charcoal|graphite)\b/, 'sketch'],
+    [/\b(neon|glow|glowing|cyberpunk|synthwave)\b/, 'neon'], [/\b(pixels?|pixel ?art|pixelated|8 ?bit|16 ?bit|retro)\b/, 'pixel'], [/\b(low ?poly|poly|polygons?|geometric|triangles?)\b/, 'poly']];
+  const ART_STYLE_NAME = { oil: 'oil painting', pop: 'pop art portrait', sketch: 'pencil sketch', neon: 'neon portrait', pixel: 'pixel portrait', poly: 'low-poly portrait' };
+  const ART_DOODLE = [[/\bcrowns?\b/, 'crown'], [/\b(sun ?glasses|shades|glasses)\b/, 'shades'], [/\b(mou?staches?|beard)\b/, 'moustache'], [/\b(party ?hat|birthday hat|hat)\b/, 'party-hat'],
+    [/\b(head ?phones?|headset)\b/, 'headphones'], [/\b(halo|angel)\b/, 'halo'], [/\bhearts?\b/, 'hearts'], [/\bstars?\b/, 'stars'], [/\ba ?plus\b|\bgrade\b/, 'aplus']];
+  const ART_AIR = [[/\b(cats?|kitty|kitten)\b/, 'cat'], [/\bstars?\b/, 'star'], [/\b(rockets?|spaceship)\b/, 'rocket'], [/\bbutterfl(y|ies)\b/, 'butterfly'], [/\b(smileys?|smile|smiley face|happy face)\b/, 'smiley'], [/\bhearts?\b/, 'heart']];
+  const ART_PROG = [[/\b(gravity|floats?|floating|weightless)\b/, 'gravity'], [/\bhello,? world\b/, 'hello'], [/\b(light|white) (mode|theme)\b|\btheme\b/, 'theme'], [/\b(party|confetti)\b/, 'party'],
+    [/\b(dance|dances|dancing)\b/, 'dance'], [/\b(flips?|flipping|cards?)\b/, 'flip']];
+  const firstOf = (list, raw) => { const hit = list.find(([re]) => re.test(raw)); return hit ? hit[1] : ''; };
+  const ART_ASKING = /^(do (?:you|u|they|we|i|he|she)|did|does|who|whose|what|whats|which|how|why|when|where|is|are|was|were|has|have|tell)\b/;
+  const ART_SMALL = new Set(['me', 'us', 'for', 'something', 'anything', 'a', 'an', 'the', 'some', 'one', 'picture', 'drawing', 'painting', 'doodle', 'art', 'masterpiece', 'nice', 'cute', 'cool',
+    'funny', 'pretty', 'beautiful', 'little', 'big', 'random', 'again', 'more', 'another', 'in', 'air', 'sky', 'with', 'your', 'brush', 'please', 'pls', 'now', 'bro', 'po', 'of', 'it', 'on', 'screen', 'page', 'style', 'art']);
+  function artAsk(raw) {
+    if (!window.EzStudio) return null;
+    const t = raw.replace(FUN_PRE, '').trim(), n = t.split(' ').length;
+    if (!t || n > 14) return null;
+    // a program: "write some code", "code something", "do some live coding", "turn off gravity"
+    if (/^(?:turn off|switch off|disable|remove|kill|no|zero|anti)( the)? ?gravity( off)?$|^gravity off$|^(?:make|let) (?:the |this |your )?(?:whole )?(?:page|website|site|everything) (?:float|weightless|fly)( away)?$/.test(t)) return { name: 'code', want: { prog: 'gravity' } };
+    if (/^(?:turn on |switch to |use |enable |go |activate |make it )?(?:the )?(?:light|white) (?:mode|theme)( on)?( please)?$/.test(t)) return { name: 'code', want: { prog: 'theme' } };
+    const coding = /^(?:(?:can|could|would|will) (?:you|u) |please |pls |now |ok |okay |hey |let s |lets |show me |i want to see |watch )*(?:you )?(?:(?:(?:write|type|do|make|create|run|show)(?: me| us)? )?(?:some |a |an |any |your |the |another |more |little |quick |simple |small |cool |live |new |hello world )*(?:live coding|coding session|computer program|lines? of code|code|coding|programming|program|script)|(?:code|program)(?: me| us)? (?:something|anything)|start coding|live coding|coding time|coding mode|code(?: for (?:me|us)| again| now)?)\b(.*)$/;
+    const c = raw.match(coding);
+    if (c && !/^(code|coding|program|programming|script|the code|your code|show (me )?(the |your )?(code|script|program))$/.test(raw)) {
+      const rest = c[1].trim(), prog = firstOf(ART_PROG, raw);
+      if (prog || !rest.split(' ').filter((w) => w && !ART_SMALL.has(w) && !/^(you|live|laptop|computer|to|and|run|let|see|watch|ezeekiel|ezekiel|zeke|can|thing|cool|fun)$/.test(w)).length) return { name: 'code', want: prog ? { prog } : {} };
+    }
+    // a picture: the photo or a diploma gets painted; anything he has lines for gets drawn in the air
+    if (ART_ASKING.test(raw) || /\b(yourself|your (face|head|body|broom)|myself|mine|my (name|face|house|room|nails|hair))\b/.test(raw)) return null;
+    const verb = (raw.match(/\b(paint|repaint|draw|sketch|doodle|scribble|illustrate|give|put|add|make|turn|do|create)\b/) || [])[1];
+    if (!verb) return null;
+    const who = n <= 12 && !/\b(smiley|happy|smiling|cat) face\b/.test(t) && (/\b(photos?|pictures?|pics?|images?|portraits?|selfie|profile|him|his|face)\b/.test(t) || t.split(' ').some((w) => OWNER.has(w))), cred = /\b(diplomas?|certificates?|credentials?)\b/.test(t);
+    const doodle = firstOf(ART_DOODLE, t), style = firstOf(ART_STYLE, t), air = firstOf(ART_AIR, t), drawn = /^(draw|doodle|scribble|illustrate)$/.test(verb);
+    if (/^(give|put|add|make|turn|do|create)$/.test(verb)) {   // "give him a crown", "put sunglasses on the photo", "turn his photo into pop art", "make a painting of him"
+      if ((doodle && who) || (style && (who || cred) && verb !== 'give') || ((who || cred) && /\b(painting|portrait|drawing|sketch|masterpiece)\b/.test(t))) return { name: 'paint-photo', want: Object.assign({}, cred ? { what: 'diploma' } : { what: 'photo' }, style && { style }, doodle && { doodle }) };
+      return null;
+    }
+    const plainArt = t.split(' ').slice(1).every((w) => ART_SMALL.has(w));      // "paint", "draw something", "paint me a picture"
+    if ((who || cred) && !(drawn && plainArt)) return { name: 'paint-photo', want: Object.assign({ what: cred ? 'diploma' : 'photo' }, (style || verb === 'sketch' || (drawn && !doodle)) && { style: style || 'sketch' }, doodle && { doodle }) };
+    if (air && !(air === 'heart' && /^(draw|make)( me)?( a)? heart( in the (air|sky))?$/.test(t))) return n <= 9 ? { name: 'doodle', want: { air } } : null;      // ("draw a heart": the big one, with his broom)
+    if (plainArt || (style && n <= 6)) return drawn ? { name: 'doodle', want: {} } : { name: 'paint-photo', want: style || verb === 'sketch' ? { style: style || 'sketch' } : {} };
+    return null;
+  }
+  const AIR_NAME = { cat: 'cat', star: 'star', rocket: 'rocket', butterfly: 'butterfly', smiley: 'smiley', heart: 'heart' };
+  function artLine(name, want) {                     // what he says to it, when they asked for something in particular
+    if (!want) return '';
+    if (name === 'doodle') return AIR_NAME[want.air] ? `One ${AIR_NAME[want.air]}, coming right up! ✏️✨` : '';
+    if (name === 'code') return want.prog === 'gravity' ? "Gravity? I'll just… program it away. 💻" : want.prog === 'theme' ? 'Light mode? Are you sure?! Okay… 💻😬' : want.prog ? 'Give me a minute, I\'ll code that! 💻' : '';
+    const what = want.what === 'diploma' ? 'the diploma' : `${FIRST}'s photo`;
+    if (want.doodle) return `Let me add a little something to ${what}… 🖍️😏`;
+    return want.style ? `One ${ART_STYLE_NAME[want.style]}, coming right up! 🎨` : want.what === 'diploma' ? 'Let me turn that diploma into a masterpiece! 🎨' : '';
+  }
   // A named one (from FUN_SAY), or "*meme" / "*page" for any of those
   const hFun = (name) => (name === '*meme' ? hMeme() : name === '*page' ? hPagePlay() : hTrick(name));
   function trickName(raw) {
@@ -960,17 +1030,19 @@
       : has(/\bspin\b/) ? 'spin' : has(/\b(sneeze|achoo|choo)\b/) ? 'sneeze' : has(/\b(firefly|fireflies|bug|butterfly)\b/) ? 'firefly'
         : has(/\b(surf|surfing|stunt)\b/) ? 'surf' : has(/\b(wave|hi|hello)\b/) ? 'hello' : has(/\bpeekaboo\b/) ? 'peekaboo' : has(/\bbroom\b/) ? 'zoom' : '';
   }
-  function hTrick(name) {
+  function hTrick(name, want) {                      // (want: how they'd like it, for a painting, a drawing or a program)
     if (reduceMotion) return R('Your device asks for less motion, so my broom stays parked. 🧹 I can still make faces — try “look proud”!', [sayChip('Look proud'), funChip()], [], 'awkwardness');
     const n = TRICK_LINES[name] ? name : '', kind = n ? kindOf(n) : '';
     const again = kind === 'dance' ? { label: 'Another dance! 💃', reply: () => hDance() } : kind === 'meme' ? { label: 'Another meme! 😂', reply: hMeme }
       : kind === 'page' ? { label: 'Play with the page! 🎮', reply: hPagePlay } : kind === 'feet' ? { label: n === 'walk' ? 'Now run! 🏃' : 'Now walk! 🚶', reply: () => hTrick(n === 'walk' ? 'run' : 'walk') }
-        : { label: 'Another trick! 🧹', reply: () => hTrick() };
+        : kind === 'make' ? { label: n === 'code' ? 'Another program! 💻' : n === 'doodle' ? 'Another drawing! ✏️' : 'Another painting! 🎨', reply: () => hTrick(n) }
+          : { label: 'Another trick! 🧹', reply: () => hTrick() };
     const ideas = [['broom', sayChip('Barrel roll 🌀', 'Do a barrel roll')], ['dance', sayChip('Moonwalk 🌙', 'Moonwalk')], ['meme', sayChip('Do a meme 😂', 'Do a meme')],
-      ['page', sayChip(`Spin ${FIRST}'s name 🔤`, `Spin ${FIRST}'s name`)], ['feet', sayChip('Walk around 🚶', 'Walk around')], ['dance', sayChip('Dance! 💃', 'Dance')]];
+      ['page', sayChip(`Spin ${FIRST}'s name 🔤`, `Spin ${FIRST}'s name`)], ['feet', sayChip('Walk around 🚶', 'Walk around')], ['dance', sayChip('Dance! 💃', 'Dance')],
+      ['make', sayChip(`Paint ${FIRST}'s photo 🎨`, `Paint ${FIRST}'s photo`)], ['make', sayChip('Write some code 💻', 'Write some code')], ['make', sayChip('Draw a cat ✏️', 'Draw a cat')], ['page', sayChip('Throw the logo 🤾', 'Throw the logo')]];
     const idea = pick(ideas.filter(([k]) => k !== (kind || 'broom')))[1];
-    return Object.assign(R(n ? TRICK_LINES[n] : pick(['Watch this! 🧹✨', 'Hold my broom… 🧹', 'Okay — eyes on me! 👀']),
-      [again, idea, sayChip('Stay still', 'Stay still')], [EZ('trick', { name: n })], 'excitement'), { staged: true });
+    return Object.assign(R(n ? artLine(n, want) || TRICK_LINES[n] : pick(['Watch this! 🧹✨', 'Hold my broom… 🧹', 'Okay — eyes on me! 👀']),
+      [again, idea, sayChip('Stay still', 'Stay still')], [EZ('trick', want ? { name: n, want } : { name: n })], 'excitement'), { staged: true });
   }
   const STILL_KEY = 'portfolio-chat-still';
   const hStill = () => Object.assign(R("Okay — I'll stay put in my corner. 🧹 No tricks unless you ask; say “fly around” when you miss them!",
@@ -1508,7 +1580,7 @@
     const brain = AI_ON ? 'I think with Claude (Anthropic), and I know this portfolio inside out' : 'I run entirely in your browser (no AI service, nothing is sent anywhere)';
     return R(`I'm **${BOT_NAME}** — the little round guide who lives in ${FIRST}'s portfolio. 😄 ${brain}. I can:\n` +
       `• fly you to anything and explain it — or give you a hands-free tour\n• answer ${AI_ON ? 'just about any question' : 'questions about skills, projects and experience'}\n` +
-      '• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom and do tricks 🧹 — and change colour with my mood\n• help you get in touch',
+      `• tell jokes and fun facts, play games, and show over a hundred feelings\n• ride my broom, do tricks 🧹, paint ${FIRST}'s photo 🎨 and write code 💻\n• throw the logo around when nobody's looking 🤫\n• help you get in touch`,
       [CHIP.tour, CHIP.about, funChip()], [], 'enthusiasm');
   }
   /* ---------- Filipino and Taglish ----------
@@ -1516,7 +1588,7 @@
      whole phrases ("ipakita mo", "sino si", "paano ko siya makokontak"), then words ("kasanayan" → skills), and the
      little words that only hold a sentence together are dropped. Claude gets the visitor's own words, and answers in
      their language. */
-  const FIL_HINT = /\b(ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan|mensahe|sabi|pakisabi|sabihin|sabihan|iparating|pakiparating|iwan|iiwan|iwanan|padala|magpadala|ipadala|padalhan|sulat)\b/;
+  const FIL_HINT = /\b(nga|ano|anong|anu|sino|saan|paano|pano|bakit|ilan|ipakita|pakita|patingin|siya|sya|niya|nya|naman|po|opo|mga|yung|ung|ang|ng|ko|mo|ako|ikaw|tayo|natin|kasanayan|proyekto|trabaho|karanasan|basahin|tumahimik|kumanta|sumayaw|sayaw|maglaro|laro|biro|dalhin|punta|pumunta|tara|gusto|pwede|puwede|paki|kanya|kaniya|maglakad|lakad|tumakbo|takbo|paikutin|ikutin|pangalan|mensahe|sabi|pakisabi|sabihin|sabihan|iparating|pakiparating|iwan|iiwan|iwanan|padala|magpadala|ipadala|padalhan|sulat|itapon|ihagis|hilahin|hilain|kunin|nakawin|buhatin|pinturahan|pintahan|ipinta|magpinta|iguhit|gumuhit|iguhitan|letra|titik|pindutan|bigote|litrato|larawan)\b/;
   const FIL_PHRASES = [
     [/^(ano|anong|anu) (ang |ung |yung )?(kaya mong gawin|kaya mo|pwede mong gawin|puwede mong gawin|magagawa mo)\b.*$/, 'what can you do'],
     [/\b(sino|cno) ka( ba)?\b/, 'who are you'],
@@ -1546,6 +1618,12 @@
     [/\b(isa akong|ako ay isang|ako ay|ako si|ako yung) (recruiter|hr|employer|hiring manager)\b/, 'i am a $2'],
     [/\b(ipakita mo|pakita mo|ipakita|pakita|patingin( ng)?|patingin naman ng|tingnan natin( ang)?)\b/, 'show me'],
     [/\b(dalhin mo ako sa|dalhin mo ko sa|punta tayo sa|pumunta tayo sa|pumunta sa|tara sa|puntahan natin( ang)?|puntahan( ang)?)\b/, 'go to'],
+    // his hands and his brush: "itapon mo ang logo", "hilahin mo ang pamagat", "kunin mo ang litrato", "pinturahan mo siya", "gumuhit ka ng pusa"
+    [/\b(itapon|ihagis|ibato)( (mo|natin|nga|naman))*\b/, 'throw'], [/\b(hilahin|hilain|hatakin|kaladkarin)( (mo|natin|nga|naman))*\b/, 'drag'],
+    [/\b(kunin|nakawin|buhatin|dalhin|hiramin)( (mo|natin|nga|naman))*\b/, 'take'],
+    [/\b(pinturahan|pintahan|ipinta|magpinta|i ?paint|mag ?paint)( (mo|ka|natin|nga|naman|tayo))*( (siya|sya))?\b/, 'paint'],
+    [/\b(iguhit|iguhitan|gumuhit|magguhit|mag ?drawing|i ?drawing|mag ?drowing|drowingan)( (mo|ka|natin|nga|naman|tayo|ako))*\b/, 'draw'],
+    [/\b(mag ?code|mag ?coding|mag ?program)( (ka|tayo|nga|naman|po))*\b/, 'write some code'],
     [/\b(anong|ano ang|ano ung|ano yung|ano|anu)\b/, 'what'], [/\b(paano|pano)\b/, 'how'], [/\bsaan\b|\bsan(?= (siya|sya|ka|ba|po|nag|galing|nakatira|ang|ung|yung)\b)/, 'where'],
     [/\bbakit\b/, 'why'], [/\b(ilan|ilang)\b/, 'how many'], [/\b(gusto ko|gusto kong|gusto ko ng)\b/, 'i want'],
     [/\b(pwede|puwede) (ba|bang|mo)\b/, 'can you']
@@ -1554,7 +1632,8 @@
     karanasan: 'experience', paaralan: 'school', eskwelahan: 'school', eskwela: 'school', kolehiyo: 'college', pinag: '', aralan: 'education',
     nag: '', aaral: 'education', aral: 'education', sertipiko: 'certificate', tirahan: 'location', telepono: 'phone', numero: 'number', edad: 'age',
     pangalan: 'name', larawan: 'pictures', litrato: 'pictures', wika: 'languages', lenggwahe: 'languages', biro: 'joke', laro: 'game',
-    kanta: 'song', tungkol: 'about', salamat: 'thanks', oo: 'yes', hindi: 'no', lakad: 'walk', takbo: 'run', sayaw: 'dance', ikot: 'spin' };
+    letra: 'letters', titik: 'letters', pindutan: 'buttons', pamagat: 'title', bigote: 'moustache', korona: 'crown', salamin: 'glasses', pusa: 'cat', bituin: 'star',
+    puso: 'heart', paruparo: 'butterfly', kanta: 'song', tungkol: 'about', salamat: 'thanks', oo: 'yes', hindi: 'no', lakad: 'walk', takbo: 'run', sayaw: 'dance', ikot: 'spin' };
   const FIL_GLUE = new Set(['ba', 'naman', 'nga', 'po', 'ho', 'mo', 'ko', 'niya', 'nya', 'nila', 'ang', 'ng', 'nang', 'mga', 'yung', 'ung',
     'si', 'kay', 'sa', 'na', 'pa', 'lang', 'din', 'rin', 'ito', 'iyan', 'yan', 'dito', 'siya', 'sya', 'ka', 'kayo', 'natin', 'namin',
     'ni', 'ay', 'kanya', 'kaniya', 'kanyang', 'kaniyang', 'niyang', 'nyang', 'akin', 'sakin', 'mong', 'kong', 'daw', 'raw', 'kasi', 'eh']);
@@ -1658,6 +1737,7 @@
     ['listen', 'Read it to me', 'I read everything out loud'], ['mute', 'Mute', 'no sounds'], ['unmute', 'Unmute', 'sounds back on'],
     ['journey', 'Show the journey', 'education & experience'], ['certificates', 'Show the certificates', 'certificates & diplomas'],
     ['email', 'Copy the email', 'copy the email address'], ['games', "Let's play a game", 'games'], ['joke', 'Tell me a joke', 'a joke'],
+    ['paint', `Paint ${FIRST}'s photo`, `I paint ${FIRST}'s photo`], ['draw', 'Draw something', 'I draw something in the air'], ['code', 'Write some code', 'I write a program, live'],
     ['message', `Send ${FIRST} a message`, `send ${FIRST} a message`],
     ['secrets', 'Secrets', 'the hidden secrets you found'], ['privacy', 'Privacy', 'what I keep track of'], ['clear', 'Clear', 'a fresh start']
   ];
@@ -1803,7 +1883,7 @@
     return R(`🔒 Here's what I keep track of:\n• **Your visits and the secrets you've found** stay on your own device.\n` +
       (TRACK_ON ? `• **Anonymous counts** go to ${FIRST}'s own server: the topic of each question (like “skills”, never what you typed), which sections get viewed, and which features get used. No names, no cookies, no ID.\n` : '') +
       (AI_ON ? "• **Typed questions** are answered by Claude, so please don't share private info here.\n" : "• **Everything I say** comes from this page. Nothing you type is sent anywhere.\n") +
-      (MSG_ON ? `• **Messages you send ${FIRST}** go to ${FIRST}'s own inbox, with the name or email you add (if any). They are never sent to Claude.\n` : '') +
+      (MSG_ON ? `• **Messages you send ${FIRST}** go to ${FIRST}'s own inbox (and email), with the name or email you add, if any. They are never sent to Claude.\n` : '') +
       '• **Anything that looks like a password or a key** is blanked out right here, before a message goes anywhere, and explicit messages are never sent at all.\n' +
       (TRACK_ON ? 'Turn on “Do Not Track” in your browser and I count nothing at all.' : ''), [CHIP.projects, CHIP.contact], [], 'reassurance');
   }
@@ -1818,7 +1898,8 @@
       '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song about pizza”, “look proud”, “show me your faces”\n' +
       '• **Tricks** — “dance!”, “moonwalk”, “do the robot”, “walk around”, “run!”, “barrel roll”, “do a meme”, “the floor is lava”\n' +
       `• **Play with the page** — “spin ${FIRST}'s name”, “spin the laptop”, “spin the globe”, “flip the cards”, “page party”\n` +
-      `• **Mischief** — “hide in the laptop”, “judge ${FIRST}'s photo”, “spin the photo”, “prank the name”, “shake the buttons”, “bounce the logo”\n` +
+      `• **Mischief** — “throw the letters”, “drag the title”, “take the logo with you”, “hide in the laptop”, “judge ${FIRST}'s photo”, “prank the name”, “shake the buttons”\n` +
+      `• **Art & code** — “paint ${FIRST}'s photo”, “paint it in pop art”, “give ${FIRST} a crown”, “draw a cat”, “write some code”, “turn off gravity”\n` +
       '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
       (MSG_ON ? `• **Message ${FIRST}** — “send ${FIRST} a message”, “tell ${FIRST} that…” and I'll deliver it\n` : '') +
       `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”${AI_ON ? ' (and other languages too: just write in yours)' : ''}\n` +
@@ -1991,6 +2072,8 @@
     ['top', /^(top|home|beginning|back to (the )?top|top of (the )?page)$|\b(go|back|take me|scroll|jump) (to )?(the )?(top|home|beginning)\b/, () => hSection('home')],
     ['bottom', /\b(bottom|end of (the )?page|footer)\b/, () => hSection('contact')],
     ['copy-email', /\bcopy\b.*\b(email|gmail|mail|address)\b|\b(email|address)\b.*\bcopy\b/, () => (EMAIL ? R(null, [], [{ do: 'copy', text: EMAIL, what: 'email address' }]) : hContact())],
+    ['his-number', new RegExp(`^(?:(?:can|could|may) i (?:have|get) |(?:please )?(?:give|show|tell) me |what s |what is |whats |i (?:want|need) )?(?:his|her|their|the owner s|the developer s|${reEsc(normalize(FIRST))}(?: s)?) (?:cell |mobile |contact )?number(?: please| po)?$`), () => hPhone()],
+    ['dark-mode', /^(?:turn on |switch to |use |enable |go |activate )?(?:the )?dark (?:mode|theme)(?: on)?(?: please| po| bro)?$/, () => R("Already on! 😎 This page only comes in dark: light mode attracts bugs. 🐛", [sayChip('Try light mode 💡', 'Light mode'), CHIP.projects], [], 'coolness')],
     ['copy-discord', /\bcopy\b.*\b(discord|username)\b|\bdiscord\b.*\bcopy\b/, () => {
       const d = socialOf('discord');
       return d && d.copy ? R(null, [], [{ do: 'copy', text: d.copy, what: 'Discord username' }]) : hSocials(prep('discord'));
@@ -2009,6 +2092,7 @@
     ['feel', /\bhow (do|are) (you|u) feel(ing)?\b|\bwhat (are|r) (you|u) feeling\b|\bhow is your mood\b|\bare (you|u) (happy|sad|ok|okay)\b/, () => hFeel()],
     // a trick, dance, meme or page play asked for by name (before "party": "disco" is a dance; "dance": "robot dance";
     // "flip": "barrel roll"; "jump": "bounce"; "face": "be sus")
+    ['art', { test: (s) => !!artAsk(s) }, (q) => { const a = artAsk(q.raw); return hTrick(a.name, a.want); }],      // "paint his photo in pop art", "draw a cat", "write some code"
     ['fun', { test: (s) => !!funName(s) }, (q) => hFun(funName(q.raw))],
     ['poke', { test: (s) => !!pokeAsk(s) }, (q) => hPoke(pokeAsk(q.raw))],   // "shake the buttons", "make the logo bounce"
     // his broom and his colours (before "face": "be blue" is a colour, "stay still" isn't a feeling)
@@ -2071,9 +2155,9 @@
     'intent:site': 'pride', 'intent:contact': 'hope', 'intent:availability': 'hope'
   };
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
-  const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'message', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
+  const LOCAL_ONLY = new Set(['dark-mode', 'clear', 'close', 'hide', 'message', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
-    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'fun', 'poke', 'party', 'uncolor', 'recolor', 'sing']);
+    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'art', 'fun', 'poke', 'party', 'uncolor', 'recolor', 'sing']);
 
   /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects.
       aiFirst: only answer what must stay local (games, yes/no to our own question, page commands)
@@ -2455,9 +2539,20 @@
     '<g class="ez-broom"><path class="ez-straw" d="M1.6 76.6L-5.4 75.2Q-12.6 73.6-19 71.4Q-17 79.6-19.4 87.6Q-12.4 85.4-5.4 83.6L1.6 82.2Z"/>' +
     '<path class="ez-straw-line" d="M-3.6 77.4L-16.4 74.6M-3.6 79.4L-17.4 79.6M-3.6 81.4L-16.6 84.6"/>' +
     '<path class="ez-stick" d="M-1 79.4L70 73.4"/><path class="ez-stick-hi" d="M4 78.4L66 73.2"/><path class="ez-band" d="M-.6 75.6l3.8-.4.6 7.2-3.8.4z"/></g></g>';
-  const RIG_FRONT = '<g class="ez-rig ez-rig-front">' +
-    '<g class="ez-arm l"><path class="ez-limb" d="M22 63v12.4"/><circle class="ez-hand" cx="22" cy="76.2" r="2.7"/></g>' +
-    '<g class="ez-arm r"><path class="ez-limb" d="M42 63v12.4"/><circle class="ez-hand" cx="42" cy="76.2" r="2.7"/></g></g>';
+  // What he can hold: a palette and a paintbrush, or a mini laptop on his broomstick (CSS shows them when JS says so: data-tool)
+  const TOOLS = {
+    palette: '<g class="ez-tool palette"><g transform="rotate(-62 22 76.2)"><path d="M9.6 77.6C7 71.6 13 66.8 21 67.3S35.4 72 33.8 77.4S27 79.6 24.6 81.4S12.6 84 9.6 77.6Z" fill="#e7bd86" stroke="#8a5a2b"/>' +
+      '<circle cx="13.6" cy="75.6" r="2" fill="#ef4444"/><circle cx="17" cy="71.3" r="2" fill="#facc15"/><circle cx="22.6" cy="70.2" r="2" fill="#22c55e"/><circle cx="28.2" cy="72" r="2" fill="#3b82f6"/>' +
+      '<circle cx="16.8" cy="79.4" r="1.9" fill="#a855f7"/></g></g>',
+    brush: '<g class="ez-tool brush"><path d="M42 69V97" fill="none" stroke="#8a5a2b" stroke-width="3.6" stroke-linecap="round"/><path d="M41.3 70V96" fill="none" stroke="#d9a066" stroke-width="1.1" stroke-linecap="round"/>' +
+      '<rect x="39.7" y="95.2" width="4.6" height="6.2" rx=".8" fill="#cbd5e1" stroke="#64748b" stroke-width=".7"/><path class="ez-bristle" d="M39.2 101.2h5.6q1.2 4.8-2.8 9.2q-4-4.4-2.8-9.2z"/></g>',
+    laptop: '<g class="ez-tool laptop"><path class="ez-beam" d="M68.4 56.6L62.6 69.8L47 58L52 42Z" fill="#a7f3d0"/>' +
+      '<path d="M43 72.6L62 70.9L65 73.5L45.4 75.5Z" fill="#94a3b8" stroke="#334155" stroke-width=".8" stroke-linejoin="round"/>' +
+      '<path d="M62 70.9L68.8 55L72.2 56.7L65 73.5Z" fill="#cbd5e1" stroke="#334155" stroke-width=".8" stroke-linejoin="round"/><path d="M62.4 70L68.5 55.8" stroke="#6ee7b7" stroke-width="1.2" stroke-linecap="round"/></g>'
+  };
+  const RIG_FRONT = '<g class="ez-rig ez-rig-front">' + TOOLS.laptop +
+    '<g class="ez-arm l"><path class="ez-limb" d="M22 63v12.4"/>' + TOOLS.palette + '<circle class="ez-hand" cx="22" cy="76.2" r="2.7"/></g>' +
+    '<g class="ez-arm r"><path class="ez-limb" d="M42 63v12.4"/>' + TOOLS.brush + '<circle class="ez-hand" cx="42" cy="76.2" r="2.7"/></g></g>';
   // His own gradients, coloured by his mood (the shared #ez-grad stays mint for the little faces in the chat)
   const MAIN_DEFS = '<defs><radialGradient id="ez-grad-main" cx="38%" cy="30%" r="75%"><stop offset="0" class="ez-s1"/><stop offset=".45" class="ez-s2"/>' +
     '<stop offset="1" class="ez-s3"/></radialGradient><linearGradient id="ez-robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="ez-s3"/>' +
@@ -2657,6 +2752,7 @@
     stand = null;
     wTok++;
     ez.classList.remove('standing', 'walking', 'running');
+    if (ez.dataset.tool) { delete ez.dataset.tool; if (poseHold) setPose(''); }      // (and puts away what he had in his hands)
   }
   function setFacing(dir) {
     if (dir === facing) return;
@@ -2712,6 +2808,7 @@
     if (sayFar) sayCheck();
     if (Math.abs(first.x - from.x) > 24) setFacing(first.x < from.x ? 'left' : 'right');   // broom first
     if (ms && dist > 30) ez.classList.add('flying');                                      // legs kick, scarf flutters
+    if (ms && dist > 70 && !o.quiet) moveFx([T('none'), T('translateY(3px) scale(1.1, .86)', 0.16), T('translateY(-2px) scale(.93, 1.09)', 0.4), T('none')], { duration: Math.min(620, ms * 0.8) });
     return new Promise((resolve) => {
       const finish = () => {
         anim = 0; flightDone = null; me.r = 0; place();
@@ -2730,6 +2827,7 @@
         me.s = from.s + ((end.s || 1) - from.s) * e;
         me.r = Math.sin(Math.PI * t) * Math.max(-16, Math.min(16, (end.x - from.x) * 0.035));
         place();
+        if (dist > 260 && t > 0.12 && t < 0.9) trail(now);                                   // (a long one: sparkles off his broom)
         if (t < 1) anim = requestAnimationFrame(step); else finish();
       })(t0);
     });
@@ -3224,8 +3322,25 @@
     if (p && ms) poseTimer = setTimeout(() => { poseHold = ''; posture(); }, ms);
   }
 
-  // A word that pops up over his head ("Wheee!"). It stays where he said it, like in a comic (so it doesn't
-  // spin along with him), and always fits on the screen.
+  // A word that pops up over his head ("Wheee!"). It floats along with him, a little behind, like a balloon (so it never
+  // spins with him), stays clear of whatever he's carrying, and always fits on the screen.
+  let bubble = null, bubbleRaf = 0, bubbleUnder = false;                        // (bubbleUnder: there's something over his head that mustn't be covered)
+  function bubbleSpot(b) {                           // its bottom edge: over his head, or over what he's carrying. No room up there: under him
+    const held = loot.find((q) => q.mode === 'held'), top = navBottom() + b.h + 8;
+    const over = me.y - 8 - (held ? held.h * held.k : 0), foot = me.y + S + below() + b.h + 18;
+    if (b.under == null) b.under = (bubbleUnder || over < top) && foot < innerHeight - 6;
+    return { x: Math.min(Math.max(me.x + S / 2, b.w / 2 + 8), innerWidth - b.w / 2 - 8), y: Math.max(b.under ? foot : over, top) };
+  }
+  function bubbleStep(now) {
+    const b = bubble;
+    bubbleRaf = b ? requestAnimationFrame(bubbleStep) : 0;
+    if (!b) return;
+    const p = bubbleSpot(b), f = 1 - Math.exp(-Math.max(0, now - b.at) / 110);
+    b.at = now;
+    b.x += (p.x - b.x) * f;
+    b.y += (p.y - b.y) * f;
+    b.s.style.translate = `${(b.x - b.x0).toFixed(1)}px ${(b.y - b.y0).toFixed(1)}px`;
+  }
   function shout(text, ms = 1400, cls) {             // (cls 'mono': looks like code, for the hacker and 404 memes)
     if (document.hidden) return;
     $$('.ez-shout', root).forEach((s) => s.remove());
@@ -3233,10 +3348,14 @@
     s.className = 'ez-shout' + (cls ? ' ' + cls : '');
     s.textContent = text;
     root.appendChild(s);
-    const w = s.offsetWidth, h = s.offsetHeight;
-    s.style.left = Math.min(Math.max(me.x + S / 2, w / 2 + 8), innerWidth - w / 2 - 8).toFixed(1) + 'px';
-    s.style.top = Math.max(me.y - 8, navBottom() + h + 8).toFixed(1) + 'px';     // its bottom edge, just over his head
-    if (reduceMotion || typeof s.animate !== 'function') { setTimeout(() => s.remove(), ms); return; }
+    const b = { s, w: s.offsetWidth, h: s.offsetHeight, under: null, at: performance.now() }, p = bubbleSpot(b);
+    Object.assign(b, { x: p.x, y: p.y, x0: p.x, y0: p.y });
+    s.style.left = p.x.toFixed(1) + 'px';
+    s.style.top = p.y.toFixed(1) + 'px';
+    const gone = () => { s.remove(); if (bubble === b) bubble = null; };
+    if (reduceMotion || typeof s.animate !== 'function') { setTimeout(gone, ms); return; }
+    bubble = b;
+    if (!bubbleRaf) bubbleRaf = requestAnimationFrame(bubbleStep);
     const at = (y, sc) => `translate(-50%, -100%) translateY(${y}px) scale(${sc})`;
     const a = s.animate([
       { transform: at(8, 0.5), opacity: 0 },
@@ -3244,7 +3363,7 @@
       { transform: at(-8, 1), opacity: 1, offset: 0.8 },
       { transform: at(-20, 0.95), opacity: 0 }
     ], { duration: ms, easing: 'ease-out', fill: 'both' });
-    a.onfinish = a.oncancel = () => s.remove();
+    a.onfinish = a.oncancel = gone;
   }
 
   // What he leaves in the air behind him: sparkles off the end of his broom, dust when he sweeps (or runs: 'feet'),
@@ -3370,7 +3489,22 @@
     await flyTo(() => topSpot(el, dx), { arc: 36 });
     if (!ok()) return false;
     ez.classList.add('standing');
+    dust();
     return true;
+  }
+  function dust(n = 6) {                             // …with a puff of dust to both sides of his shoes
+    if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function' || trailLive > 40) return;
+    const x = me.x + S / 2, y = me.y + FEET * S - 5;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('span'), dir = i % 2 ? 1 : -1, far = S * rnd(0.35, 0.75), up = rnd(2, 12);
+      p.className = 'ez-spark dust';
+      trailLayer.appendChild(p);
+      trailLive++;
+      const at = (f, u, sc) => `translate(${(x + dir * (S * 0.12 + f)).toFixed(1)}px, ${(y - u).toFixed(1)}px) scale(${sc})`;
+      const an = p.animate([{ transform: at(0, 0, 0.35), opacity: 0.75 }, { transform: at(far, up, rnd(0.8, 1.25).toFixed(2)), opacity: 0 }],
+        { duration: rnd(480, 760), easing: 'cubic-bezier(.1, .7, .3, 1)', fill: 'both' });
+      an.onfinish = an.oncancel = () => { p.remove(); trailLive--; };
+    }
   }
   // Somewhere in the open for a trick done on the spot (out of the chat header, off the floor, room around him)
   async function toStage(ok) {
@@ -3384,14 +3518,17 @@
     const A = area(), y = floorY();
     let tx = clamp(x != null ? x : me.x, A.l, A.r);
     if (sheet()) tx = clamp(tx, innerWidth * 0.3, A.r);
+    const drop = y - me.y;
     if (Math.abs(me.y - y) > 2 || Math.abs(me.x - tx) > 2) await flyTo({ x: tx, y }, { arc: 24 });
     if (!ok()) return false;
     ez.classList.add('standing');
+    if (drop > S) dust();
     return true;
   }
 
   // Props for the memes (sunglasses, a loading bar, a flash, a spotlight…): all of them go when the trick ends
-  let props = [];
+  let props = [], undo = [];
+  const atEnd = (fn) => { undo.push(fn); };          // something else to put right then (however it ends)
   function prop(cls, html, where) {
     const el = document.createElement('span');
     el.className = cls;
@@ -3404,8 +3541,11 @@
   function propsOff() {
     props.forEach((p) => p.remove());
     props = [];
+    undo.splice(0).forEach((fn) => { try { fn(); } catch (err) { console.error('[chatbot]', err); } });
+    lootOff();                                       // (whatever he was holding or had thrown is back in its place)
     ez.classList.remove('glitch', 'gone', 'npc', 'hot');
     delete ez.dataset.dance;
+    delete ez.dataset.tool;
   }
   /* Things he conjures up for what he's doing: a bed or a tree for a nap, a microphone to sing, a book for a story, a
      thought bubble while he thinks… They pop in with a sparkle and go again by themselves (ms) or when it's over.
@@ -3494,9 +3634,18 @@
     if (!el) return null;
     if (el.ezSplit) return el.ezSplit;
     const text = el.dataset.text || el.textContent;
-    if (!text.trim() || el.textContent !== text) return null;             // (still decoding its scramble: leave it be)
+    if (!text.trim() || el.textContent !== text || el.dataset.decoding != null) return null;      // (still decoding its scramble: leave it be)
     const cs = getComputedStyle(el);
     const grad = /text/.test(cs.backgroundClip || '') || /text/.test(cs.webkitBackgroundClip || '');
+    const spot = [], node = el.firstChild, range = document.createRange();      // where every letter is now, so that the word keeps its exact shape
+    if (node && node.nodeType === 3) {
+      for (let i = 0; i < text.length; i++) {
+        if (/\s/.test(text[i]) || (i && /[\uD800-\uDBFF]/.test(text[i - 1]))) continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        spot.push(range.getBoundingClientRect());
+      }
+    }
     el.textContent = '';
     const spans = [];
     for (const ch of text) {
@@ -3506,6 +3655,15 @@
       s.textContent = ch;
       el.appendChild(s);
       spans.push(s);
+    }
+    if (spans.length && spot.length === spans.length) {                         // (letters on their own lose their kerning: put each one back where it was)
+      const ls = getComputedStyle(spans[0]), pad = parseFloat(ls.paddingLeft) || 0, base = parseFloat(ls.marginLeft) || 0;
+      const now = spans.map((s) => s.getBoundingClientRect()), off = spot.map((r, i) => r.left - now[i].left - pad);
+      spans.forEach((s, i) => {
+        const d = off[i] - (i && Math.abs(now[i].top - now[i - 1].top) < 4 ? off[i - 1] : 0);
+        if (Math.abs(d) > 0.04 && Math.abs(d) < 14) s.style.marginLeft = `${(base + d).toFixed(2)}px`;
+      });
+      if (spans.some((s, i) => Math.abs(s.getBoundingClientRect().left + pad - spot[i].left) > 2)) spans.forEach((s) => { s.style.marginLeft = ''; });
     }
     if (grad) {                                      // each letter gets its own slice of the gradient, so the word still reads as one
       el.classList.add('ez-split');
@@ -3518,6 +3676,12 @@
     }
     el.ezSplit = { el, text, spans };
     return el.ezSplit;
+  }
+  // The first time a heading is seen it decodes itself, letter by letter: wait until it can be read
+  async function readable(els, ok) {
+    const busy = (e) => e.dataset.decoding != null || (e.matches('[data-scramble]') && !e.dataset.text);
+    for (let i = 0; i < 40 && ok() && els.some(busy); i++) await wait(60);
+    return ok();
   }
   function unletterizeLater(el, ms) {
     clearTimeout(el.ezSplitTimer);
@@ -3549,7 +3713,7 @@
     if (!els.length || !(await bringUp(els[0], asked, ok))) return false;
     let any = false;
     for (const el of els) {
-      if (!ok()) return any;
+      if (!ok() || (onScreen(el) && !(await readable([el], ok)))) return any;
       const sp = onScreen(el) && letterize(el);
       if (!sp) continue;
       any = true;
@@ -3715,9 +3879,9 @@
   /* Poking anything on the page: "shake the buttons", "bounce the logo", "hide the name", "make the photo bigger".
      fx: what happens to it; thing: what it is. Names and headings go letter by letter; everything else moves as one.
      Each effect is a Web Animation on top of what's there, so the page always ends up exactly as it was. */
-  const POKE_FX = ['spin', 'flip', 'bounce', 'shake', 'wobble', 'grow', 'shrink', 'hide', 'tilt', 'jump'];
+  const POKE_FX = ['spin', 'flip', 'bounce', 'shake', 'wobble', 'grow', 'shrink', 'hide', 'tilt', 'jump', 'throw', 'drag', 'take'];
   const POKE_THINGS = ['name', 'title', 'photo', 'laptop', 'globe', 'logo', 'menu', 'socials', 'buttons', 'cards', 'headings', 'badge', 'stats'];
-  const POKE_MS = { spin: 900, flip: 900, bounce: 650, shake: 650, wobble: 850, grow: 1200, shrink: 1200, hide: 1800, tilt: 1200, jump: 750 };
+  const POKE_MS = { spin: 900, flip: 900, bounce: 650, shake: 650, wobble: 850, grow: 1200, shrink: 1200, hide: 1800, tilt: 1200, jump: 750, settle: 340 };
   const POKE_SHOUT = { spin: 'Spin! 🌀', flip: 'Flip! 🔄', bounce: 'Boing! 🏀', shake: 'Shake shake! 📳', wobble: 'Wibble wobble! 🍮', grow: 'Bigger! 🔍',
     shrink: 'Tiny! 🤏', hide: 'Now you see it… 🙈', tilt: 'Whoops, tilted! 📐', jump: 'Jump! 🦘' };
   const deskNav = () => { const n = byId('nav-links'); return !!n && getComputedStyle(n).position !== 'fixed'; };   // (phones: it's a pop-up menu)
@@ -3758,8 +3922,10 @@
       shrink: [['scale(1)', 'scale(.55)', 'scale(.55)', 'scale(1)'], 'ease-in-out'],
       tilt: [['rotate(0deg)', 'rotate(-12deg)', 'rotate(-12deg)', 'rotate(0deg)'], 'ease-in-out'],
       jump: [['translateY(0)', 'translateY(-30px) rotate(-6deg)', 'translateY(0)', 'translateY(-9px)', 'translateY(0)'], 'ease-out'],
-      hide: [['scale(1)', 'scale(.6)', 'scale(.6)', 'scale(1)'], 'ease-in-out']
-    }[fx];
+      hide: [['scale(1)', 'scale(.6)', 'scale(.6)', 'scale(1)'], 'ease-in-out'],
+      settle: [['scale(1.08)', 'scale(1.1, .86)', 'scale(.97, 1.05)', 'scale(1)'], 'ease-out'],     // (put back in its place)
+      settleBig: [['scale(1.02)', 'scale(1.02, .98)', 'scale(.995, 1.01)', 'scale(1)'], 'ease-out']
+    }[fx === 'settle' && el.offsetHeight > 180 ? 'settleBig' : fx];
     if (!K) return null;
     const o = { duration: POKE_MS[fx] || 900, easing: K[1] }, frames = K[0].map((t) => ({ transform: t }));
     if (fx === 'hide') el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], o);
@@ -3787,12 +3953,13 @@
   }
   async function pokeRun(p, ok, asked) {
     const { fx, thing } = p;
+    if (HANDY.includes(fx)) return HAND_RUN[fx](thing, ok, asked);
     if (thing === 'laptop') return pokeLaptop(fx, ok);
     const all = pokeEls(thing);
     if (!all.length) return;
     if (!pokeSeen(thing).length && (!asked || inNav(thing) || !(await bringUp(all[0], true, ok)))) return;
     const els = pokeSeen(thing).slice(0, 8);
-    if (!els.length || !ok()) return;
+    if (!els.length || !ok() || (POKE_LETTERS.has(thing) && !(await readable(els, ok)))) return;
     const r = els[0].getBoundingClientRect(), A = area();
     emote('mischief', 5000);
     await flyTo({ x: clamp(r.left + Math.min(r.width, S * 3) / 2 - S / 2, A.l, A.r), y: inNav(thing) ? A.t : clamp(r.top - S * 1.25, A.t, A.b) }, { arc: 30 });
@@ -3849,6 +4016,865 @@
     await wait(300);
     return ok() ? tok : 0;
   }
+
+  /* ---------- His studio: he paints over the pictures, draws in the air and writes little programs ----------
+     The paint and the code editor are in js/studio.js (without that file he just doesn't); here is how he moves and what
+     happens around him. A picture is never changed: the paint is a layer over it, and it always comes off again. */
+  const STUDIO = window.EzStudio || null;
+  let artWant = null;                                // what the visitor asked for: { style, doodle, what }, { air } or { prog }
+  const takeWant = () => { const w = artWant || {}; artWant = null; return w; };
+  const PAINTS = ['#f472b6', '#fde047', '#4ade80', '#38bdf8', '#a78bfa', '#fb923c'], WATER = ['#7dd3fc', '#bae6fd', '#38bdf8'];
+  const holdTool = (t) => { if (t) ez.dataset.tool = t; else delete ez.dataset.tool; };   // paint (brush and palette), brush, laptop
+  const dip = (col) => ez.style.setProperty('--ez-paint', col);                           // the paint on his brush
+  const PAIL = '<svg viewBox="0 0 48 46"><path d="M7 14h34l-4.4 28a3.4 3.4 0 0 1-3.4 3H14.8a3.4 3.4 0 0 1-3.4-3z" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>' +
+    '<path d="M12 20h6l2 21h-5z" fill="#93c5fd" opacity=".75"/><ellipse cx="24" cy="14" rx="17" ry="5" fill="#bae6fd" stroke="#1e3a8a" stroke-width="2"/><path d="M7 14C7-4 41-4 41 14" fill="none" stroke="#cbd5e1" stroke-width="2.6"/></svg>';
+  const BERET = '<svg viewBox="0 0 64 34"><path d="M6 25C-1 14 12 4 32 4s33 9 26 21c-2.2 4-12 3-26 3S8.4 29 6 25Z" fill="#dc2626" stroke="#7f1d1d" stroke-width="1.6"/>' +
+    '<path d="M11.5 26.6q20.5 4.6 41 0l-.8 4q-19.7 4.4-39.4 0z" fill="#991b1b"/><path d="M17 12q9-5 19-4.6" fill="none" stroke="#fca5a5" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>' +
+    '<path d="M33 4.4q.4-3 3-3.8" fill="none" stroke="#7f1d1d" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  // Where he is when the tip of his brush is at x, y (k: 1 facing right … -1 facing left; r: how much he leans)
+  const TIP = { x: 1.389, y: 0.908 };                // the tip from his top-left, in head sizes, facing right
+  function brushAt(x, y, k, r) {
+    const ox = (lerp(1 - TIP.x, TIP.x, (k + 1) / 2) - 0.5) * S, oy = (TIP.y - 0.5) * S, a = (r * Math.PI) / 180;
+    return { x: x - S / 2 - (ox * Math.cos(a) - oy * Math.sin(a)), y: y - S / 2 - (ox * Math.sin(a) + oy * Math.cos(a)), r };
+  }
+  // Drops of paint (or water) flying off: away to one side (dir) and down
+  function drops(x, y, dir, n, cols) {
+    if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function') return;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('span'), vx = dir * rnd(40, 170) + rnd(-40, 40), vy = -rnd(30, 190), s = rnd(0.45, 1.1), T1 = rnd(0.55, 0.85);
+      p.className = 'ez-drop';
+      p.style.background = pick(cols || PAINTS);
+      trailLayer.appendChild(p);
+      const at = (u) => { const t = u * T1; return `translate(${(x + vx * t).toFixed(1)}px, ${(y + vy * t + 620 * t * t).toFixed(1)}px) scale(${s.toFixed(2)})`; };
+      const a = p.animate([0, 0.25, 0.5, 0.75, 1].map((u) => ({ transform: at(u), opacity: u < 1 ? 1 : 0 })), { duration: T1 * 1000, easing: 'linear', fill: 'both' });
+      a.onfinish = a.oncancel = () => p.remove();
+    }
+  }
+  function splat() {                                 // …and some of it lands on him
+    if ($$('.ez-splat', ezSquash).length > 3) return;
+    const s = prop('ez-splat', '', ezSquash);
+    Object.assign(s.style, { left: rnd(8, 78).toFixed(0) + '%', top: pick([rnd(14, 26), rnd(62, 80)]).toFixed(0) + '%', background: pick(PAINTS), rotate: rnd(0, 360).toFixed(0) + 'deg' });
+    if (s.animate) s.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }
+  /** One pass of his brush over something on the page: at(u) → { x, y } in fractions of its box, which is measured on every
+      frame (it may scroll, or tilt under the pointer); on(u) puts the paint on. Resolves false when it's time to stop. */
+  async function brushPass(box, at, ms, ok, o = {}) {
+    const spot = (u) => { const b = box.getBoundingClientRect(), p = at(u); return { x: b.left + p.x * b.width, y: b.top + p.y * b.height }; };
+    const room = (x) => {                            // he only turns round when there's no room for him on that side
+      if (facing === 'right' && x - TIP.x * S < 2) setFacing('left');
+      else if (facing === 'left' && x + TIP.x * S > innerWidth - 2) setFacing('right');
+    };
+    const side = () => (facing === 'right' ? 1 : -1);
+    const p0 = spot(0);
+    if (Math.hypot(brushAt(p0.x, p0.y, side(), 0).x - me.x, brushAt(p0.x, p0.y, side(), 0).y - me.y) > 4) {
+      await flyTo(() => { const p = spot(0); room(p.x); return brushAt(p.x, p.y, side(), 0); }, { ms: o.start || 380, arc: 16, quiet: true });
+      if (!ok()) return false;
+    }
+    let k = side(), px = null, lean = 0, dir = 0, gone = false, splats = 0;
+    await flyPath((u) => {
+      const p = spot(u), v = px == null ? 0 : p.x - px;
+      px = p.x;
+      room(p.x);
+      k += (side() - k) * 0.2;
+      lean += (clamp(v * 0.8, -12, 12) - lean) * 0.18;
+      if (!o.calm && Math.abs(v) > 2) {              // where a stroke turns: a swish, and drops flying off the brush
+        const d = Math.sign(v);
+        if (dir && d !== dir) { sfx('swish'); drops(p.x, p.y, dir, 3); if (++splats % 4 === 0) splat(); }
+        dir = d;
+      }
+      lookAt(p.x, p.y, 300);
+      return brushAt(p.x, p.y, k, lean);
+    }, ms, { keepFacing: true, each: (u) => { gone = !onScreen(box, 10); if (!gone && o.on) o.on(u); return gone; } });
+    gazeHold = 0;
+    return ok() && !gone;
+  }
+
+  // The pictures he can paint: the photo, and whichever diploma or certificate is in front
+  const PICTURES = {
+    photo: () => { const box = $('.profile-frame'), img = box && $('img', box); return img ? { what: 'photo', box, img, frame: box.closest('.profile-card') || box } : null; },
+    diploma: () => { const box = $('.cred-card.active .cred-media'), img = box && $('img', box); return img ? { what: 'diploma', box, img, frame: box } : null; }
+  };
+  const mostlySeen = (el) => {
+    const r = el.getBoundingClientRect(), w = Math.min(r.right, innerWidth) - Math.max(r.left, 0), h = Math.min(r.bottom, innerHeight) - Math.max(r.top, navBottom());
+    return r.width > 0 && w > r.width * 0.9 && h > r.height * 0.72;
+  };
+  const picturesOn = () => Object.keys(PICTURES).map((k) => PICTURES[k]()).filter((p) => p && mostlySeen(p.box));
+  function pictureFor(what, asked) {                 // the one they asked for, else one that's on screen now, else (asked) the photo
+    if (PICTURES[what]) return PICTURES[what]();
+    const on = picturesOn();
+    return on.length ? pick(on) : asked ? PICTURES.photo() || PICTURES.diploma() : null;
+  }
+  async function imageReady(img, ok) {
+    for (let i = 0; i < 30 && ok(); i++) { if (img.complete && img.naturalWidth) return true; await wait(100); }
+    return false;
+  }
+  const ART_TITLES = {
+    photo: { oil: `${FIRST}, in Oil`, pop: `Four ${FIRST}s`, sketch: 'Portrait of a Developer', neon: 'Midnight Deploy', pixel: `8-Bit ${FIRST}`, poly: 'Low Poly, High Standards' },
+    diploma: { oil: 'Still Life with Diploma', pop: 'Diploma ×4', sketch: 'Study of a Diploma', neon: 'Graduation Night', pixel: 'Level Completed', poly: 'Sharp Edges, Sharp Mind' }
+  };
+
+  /* His doodles in the air: how each one comes alive once it's drawn (its lines are in js/studio.js: AIR) */
+  const playOut = (el, frames, o) => (el.animate ? el.animate(frames, Object.assign({ fill: 'forwards', easing: 'ease-in' }, o)).finished.catch(() => {}) : Promise.resolve());
+  const AIR_LIFE = {
+    async heart(el, ok) {
+      shout(filAsked ? 'Gawa sa pagmamahal! 💚' : 'Made with love! 💚', 1600);
+      emote('affection', 2600);
+      for (let i = 0; i < 3 && ok(); i++) { el.animate([T('none'), T('scale(1.2)', 0.3), T('none')], { duration: 420, easing: 'ease-out' }); boop(i); await hold(ok, 440); }
+      await playOut(el, [{ transform: 'none', opacity: 1 }, { transform: `translate(30px, ${-innerHeight * 0.4}px) rotate(12deg) scale(.8)`, opacity: 0.9, offset: 0.6 }, { transform: `translate(-20px, ${-innerHeight * 0.8}px) rotate(-8deg) scale(.5)`, opacity: 0 }], { duration: 1700 });
+    },
+    async star(el, ok, dir) {
+      shout(filAsked ? 'Humiling ka na! 🌠' : 'Make a wish! 🌠', 1600);
+      emote('wonder', 2600);
+      await playOut(el, [T('none'), T('rotate(-40deg) scale(1.12)'), T('rotate(-40deg) scale(1.12)')], { duration: 700, easing: 'ease-out' });
+      if (!ok()) return;
+      sfx('whoosh');
+      await playOut(el, [{ transform: 'rotate(-40deg) scale(1.12)', opacity: 1 }, { transform: `translate(${dir * innerWidth}px, ${-innerHeight * 0.55}px) rotate(680deg) scale(.25)`, opacity: 0.4 }], { duration: 900 });
+    },
+    async smiley(el, ok, dir) {
+      emote('playfulness', 2600);
+      const eye = $$('path', el)[2];
+      if (eye && eye.animate) {                      // it winks at you
+        eye.style.transformBox = 'fill-box';
+        eye.style.transformOrigin = 'center';
+        eye.animate([T('none'), T('scaleY(.1) scaleX(3)', 0.3), T('scaleY(.1) scaleX(3)', 0.6), T('none')], { duration: 620 });
+      }
+      shout(';)', 1200);
+      boop(4);
+      if (!(await hold(ok, 800))) return;
+      sfx('boing');
+      await playOut(el, [T('none'), T('translateY(-26px) scale(.96, 1.05)'), T('scale(1.08, .92)'), T(`translate(${dir * 90}px, -60px) rotate(${dir * 120}deg)`), T(`translate(${dir * 220}px, 0) rotate(${dir * 260}deg) scale(1.05, .95)`),
+        T(`translate(${dir * (innerWidth * 0.5)}px, -50px) rotate(${dir * 520}deg)`), T(`translate(${dir * innerWidth}px, 30px) rotate(${dir * 900}deg)`)], { duration: 1900, easing: 'linear' });
+    },
+    async cat(el, ok, dir) {
+      shout('Meow! 🐱', 1500);
+      sfx('purr');
+      emote('adoration', 2800);
+      await playOut(el, [T('none'), T('rotate(-9deg)'), T('rotate(9deg)'), T('rotate(-5deg)'), T('none')], { duration: 1100, easing: 'ease-in-out' });
+      if (!ok()) return;
+      const hops = 5, far = dir * (innerWidth + 200), f = [];
+      for (let i = 0; i <= hops; i++) { f.push(T(`translate(${((far * i) / hops).toFixed(0)}px, 0) scale(1.06, .92)`)); if (i < hops) f.push(T(`translate(${((far * (i + 0.5)) / hops).toFixed(0)}px, -54px) rotate(${dir * 8}deg) scale(.96, 1.06)`)); }
+      await playOut(el, f, { duration: 1700, easing: 'linear' });
+    },
+    async rocket(el, ok) {
+      for (const n of ['3…', '2…', '1…']) {
+        if (!ok()) return;
+        shout(n, 520);
+        boop(1);
+        el.animate([T('none'), T('translateX(-3px)'), T('translateX(3px)'), T('none')], { duration: 130, iterations: 3 });
+        await hold(ok, 480);
+      }
+      if (!ok()) return;
+      shout('Liftoff! 🚀', 1500);
+      emote('thrill', 2400);
+      sfx('boost');
+      sfx('whoosh');
+      const b = el.getBoundingClientRect();
+      for (let i = 0; i < 4; i++) drops(b.left + b.width / 2, b.bottom, 0, 5, ['#fb923c', '#fde047', '#f87171', '#e2e8f0']);
+      await playOut(el, [T('none'), T('translateY(-14px)'), T(`translateY(${-innerHeight - 260}px) scale(.7)`)], { duration: 1300, easing: 'cubic-bezier(.6, 0, .9, .5)' });
+    },
+    async butterfly(el, ok, dir) {
+      shout(filAsked ? 'Lipad, munting paru-paro! 🦋' : 'Fly, little one! 🦋', 1700);
+      emote('bliss', 3000);
+      const wings = el.firstElementChild;
+      if (wings && wings.animate) wings.animate([T('scaleX(1)'), T('scaleX(.32)')], { duration: 170, iterations: 22, direction: 'alternate', easing: 'ease-in-out' });
+      const w = dir * innerWidth * 0.4;
+      await playOut(el, [T('none'), T(`translate(${w * 0.2}px, -70px) rotate(${dir * 14}deg) scale(.9)`), T(`translate(${w * 0.1}px, -160px) rotate(${-dir * 10}deg) scale(.8)`), T(`translate(${w * 0.6}px, -230px) rotate(${dir * 16}deg) scale(.7)`),
+        T(`translate(${w * 0.5}px, -360px) rotate(${-dir * 8}deg) scale(.6)`), { transform: `translate(${w}px, ${-innerHeight}px) rotate(${dir * 12}deg) scale(.4)`, opacity: 0.6 }], { duration: 3300, easing: 'linear' });
+    }
+  };
+
+  /* The programs he writes. Each one has a silly mistake in it (a real one, with the real error message); he finds it, fixes
+     it, and then the program really does something on this page. bad: [line, from, to] gets the red squiggle; fix: [line,
+     from, to, text]: what he types there instead; does(ok): what happens when it finally runs */
+  const floaters = () => $$('.section-head h2, .hero-title .line, .hero-cta .btn, .stat, .skill-group, .project-card, .tl-card, .social, .profile-card, .nav-logo, .hero-sub, .cred-tab, .contact-card')
+    .filter((e) => onScreen(e, 10) && visibleEl(e)).slice(0, 18);
+  const PROGRAMS = {
+    hello: { file: 'hello.js', lines: ['const who = "world";', 'say("Hello, " + who;'], bad: [1, 16, 20], fix: [1, 19, 19, ')'],
+      err: 'SyntaxError: missing ) after argument list', ok: 'Hello, world', does: runHello },
+    gravity: { file: 'gravity.js', lines: ['const g = zero;', 'page.gravity = g;', 'page.float();'], bad: [0, 10, 14], fix: [0, 10, 14, '0'],
+      err: 'ReferenceError: zero is not defined', ok: 'gravity: off', does: runGravity },
+    dance: { file: 'dance.js', lines: ['while (musc) {', '  ez.dance();', '}'], bad: [0, 7, 11], fix: [0, 7, 11, 'music'],
+      err: 'ReferenceError: musc is not defined', ok: 'dancing… dancing… dancing…', does: runDance },
+    flip: { file: 'flip.js', lines: ['for (const card of cards) {', '  card.flipp();', '}'], bad: [1, 7, 12], fix: [1, 7, 12, 'flip'],
+      err: 'TypeError: card.flipp is not a function', ok: 'everything flipped', does: runFlip },
+    party: { file: 'party.js', lines: ['const happy = true;', 'if (happy = true) {', '  confetti();', '}'], bad: [1, 4, 16], fix: [1, 10, 11, '==='],
+      err: 'TypeError: Assignment to constant variable.', ok: 'party: started', does: runParty },
+    theme: { file: 'theme.js', lines: ['page.theme = "light;', 'page.render();'], bad: [0, 13, 20], fix: [0, 19, 19, '"'],
+      err: 'SyntaxError: Invalid or unexpected token', ok: 'theme: light', does: runTheme }
+  };
+  async function runHello(ok) {                      // HELLO, WORLD! falls in, letter by letter
+    const big = prop('ez-hello', ['HELLO,', 'WORLD!'].map((w, j) => Array.from(w).map((c, i) => `<i style="color:${PAINTS[(i + j * 2) % PAINTS.length]}">${c}</i>`).join('')).join('<br>')), all = $$('i', big);
+    all.forEach((l, i) => {
+      l.animate([{ transform: `translateY(${-innerHeight * 0.7}px) rotate(${rnd(-50, 50)}deg)`, opacity: 0 }, { transform: 'translateY(0) scale(1.15, .8)', opacity: 1, offset: 0.62 }, { transform: 'translateY(-22px)', offset: 0.8 }, { transform: 'none', opacity: 1 }],
+        { duration: 760, delay: i * 70, easing: 'ease-in', fill: 'backwards' });
+      setTimeout(() => { if (ok()) boop(i); }, i * 70 + 470);
+    });
+    if (!(await hold(ok, 1900))) return;
+    all.forEach((l, i) => l.animate([T('none'), T('translateY(-26px)'), T('none')], { duration: 420, delay: i * 45, easing: 'ease-in-out' }));
+    if (!(await hold(ok, 1300))) return;
+    all.forEach((l, i) => l.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${rnd(-80, 80)}px, ${innerHeight * 0.8}px) rotate(${rnd(-260, 260)}deg)`, opacity: 0.2 }], { duration: 700, delay: i * 25, easing: 'cubic-bezier(.5, -.3, .9, .5)', fill: 'forwards' }));
+    await hold(ok, 950);
+    big.remove();
+  }
+  async function runGravity(ok) {                    // everything on the screen floats up, hangs there, and drops back into place
+    const anims = floaters().map((e, i) => {
+      const up = -rnd(34, 120), a = rnd(-9, 9), dx = rnd(-18, 18), f = (y, r, x, offset) => ({ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${r.toFixed(1)}deg)`, offset });
+      return e.animate([f(0, 0, 0, 0), f(up, a, dx, 0.34), f(up * 1.12, a * 0.4, dx * 1.5, 0.55), f(up * 0.94, a * 1.2, dx, 0.8), f(0, 0, 0, 0.9), f(up * 0.1, 0, 0, 0.95), f(0, 0, 0, 1)],
+        { duration: 4600, delay: i * 40, easing: 'ease-in-out', composite: 'add' });
+    });
+    atEnd(() => anims.forEach((a) => a.cancel()));
+    emote('wonder', 3600);
+    sfx('whistle');
+    const x0 = me.x, y0 = me.y, A = area();          // (him too: slowly, head over heels)
+    await flyPath((t) => ({ x: clamp(x0 + Math.sin(t * Math.PI * 2) * S * 0.5, A.l, A.r), y: clamp(y0 - Math.sin(t * Math.PI) * S * 1.6, A.t, A.b + S), r: t < 0.85 ? 360 * ease(t / 0.85) : 0 }), 3900, { keepFacing: true });
+    if (!ok()) return;
+    sfx('thud');
+    land();
+    await hold(ok, 700);
+  }
+  async function runDance(ok, say) {                 // while (music): he can't stop any more… until Ctrl+C
+    const A = area();
+    if (me.y < A.b - S) await flyTo({ x: clamp(me.x, A.l, A.r), y: clamp(me.y, A.t, A.b) }, { quiet: true });
+    if (!ok()) return;
+    ez.dataset.dance = 'hype';
+    emote('elation', 2000);
+    beatOn(140, 5200);
+    const body = moveFx(DANCES.hype.body, { duration: 420, iterations: Infinity, easing: 'ease-in-out' });
+    atEnd(() => { if (body) body.cancel(); });
+    for (const [line, mood, rate] of [['Woohoo! 🕺', 'excited', 1], ['Uh… how do I stop? 😅', 'nervous', 1.5], ["I CAN'T STOP! 😵", 'scared', 2.2]]) {
+      if (body) body.playbackRate = rate;
+      setMood(mood, 2500);
+      shout(line, 1400);
+      puff(['🎵', '🎶'], 3);
+      if (!(await hold(ok, 1450))) return;
+    }
+    say('^C', 'err');
+    sfx('glitch');
+    beatOff();
+    if (body) body.cancel();
+    delete ez.dataset.dance;
+    emote('relief', 1800);
+    shout('Ctrl+C! Phew… infinite loop. 😮‍💨', 1700);
+    await hold(ok, 1500);
+  }
+  async function runFlip(ok) {
+    const els = $$(CARDS).filter((c) => onScreen(c, 20)).slice(0, 8), words = [byId('hero-first'), byId('hero-last')].filter((e) => onScreen(e, 20));
+    (els.length ? els : $$('.hero-cta .btn, .social, .contact-card').filter((e) => onScreen(e, 10))).forEach((e, i) => setTimeout(() => { if (ok()) { play3D(e, i % 2 ? 'tumble' : 'flip'); boop(i); } }, i * 130));
+    words.forEach((w, j) => setTimeout(() => { if (ok()) waveLetters(w); }, 250 + j * 350));
+    await hold(ok, 2300);
+  }
+  async function runParty(ok) {
+    confetti(80);
+    sfx('tada');
+    partyTime(3400);
+    await hold(ok, 2600);
+    releaseHue();
+  }
+  async function runTheme(ok) {                      // light mode: the whole page turns inside out for a moment (all but the pictures)
+    const sheetOfLight = prop('ez-light'), glasses = () => prop('ez-shades', SHADES, ezSquash);
+    const pics = $$('#profile-img, .project-img img, .cred-media img').filter((e) => e.animate && onScreen(e, 0));
+    const turn = (a, b) => pics.map((e) => e.animate([{ filter: `invert(${a})` }, { filter: `invert(${b})` }], { duration: 900, fill: 'forwards' }));
+    let turned = turn(0, 1);                         // (turned inside out twice = just as they were)
+    atEnd(() => turned.forEach((a) => a.cancel()));
+    fade(sheetOfLight, 1, 900);
+    sfx('whistle');
+    setMood('shocked', 1500);
+    if (!(await hold(ok, 900))) return;
+    shout('MY EYES! 😵', 1400);
+    glasses().animate([T('translateY(-60px)'), T('none')], { duration: 420, easing: 'ease-out' });
+    setMood('cool', 3600);
+    if (!(await hold(ok, 1700))) return;
+    shout('Ctrl+Z. Dark mode forever. 😎', 1900);
+    sfx('glitch');
+    fade(sheetOfLight, 0, 900);
+    turned = turned.concat(turn(1, 0));
+    await hold(ok, 1300);
+  }
+  const deskVisible = () => {                        // the 3D laptop, with room on it to write (and not under the open chat)
+    const PS = window.PortfolioScene;
+    if (!PS || !PS.code || current !== 'home') return false;
+    const w = PS.where();
+    return w.visible && w.w > 250 && w.x + w.w / 2 < area().r + S * 1.6;
+  };
+  /* He writes a program: on the keys of the 3D laptop on the first page, jumping from one to the next, or (everywhere else)
+     on a mini laptop on his broom, in a window beside him */
+  async function writeProgram(prog, ok) {
+    const PS = window.PortfolioScene, big = deskVisible(), st = { file: prog.file, lines: [''], row: 0, col: 0, bad: null, out: '', kind: '' };
+    let win = null, hopping = false;
+    const show = () => { if (big) PS.code(Object.assign({}, st, { lines: st.lines.map(STUDIO.pieces) })); else win.innerHTML = STUDIO.code(st); };
+    const say = (out, kind) => { st.out = out; st.kind = kind || ''; show(); };
+    // where he watches from: beside the laptop, or beside his window
+    let post = null;
+    if (big) {
+      atEnd(() => PS.code(null));
+      show();
+      post = () => { const w = PS.where(), A = area(); return { x: clamp(w.x - w.w * 0.62 - S, A.l, A.r), y: clamp(w.y - S * 0.6, A.t, A.b) }; };
+    } else {
+      win = prop('ez-code');
+      show();
+      win.style.visibility = 'hidden';
+      st.lines = prog.lines.slice();                 // (measured with the whole program in it)
+      show();
+      const w = win.offsetWidth, h = win.offsetHeight, A = area(), right = A.r + S * 1.3, wide = right - A.l > w + S * 2.2;
+      st.lines = [''];
+      show();
+      const x = wide ? A.l + (right - A.l - w - S * 1.9) / 2 : (innerWidth - w) / 2, y = wide ? clamp((A.t + A.b) / 2 - h * 0.5, A.t, innerHeight - h - 16) : A.t;
+      win.style.left = (wide ? x + S * 1.9 : x).toFixed(0) + 'px';
+      win.style.top = y.toFixed(0) + 'px';
+      win.style.minHeight = h + 'px';
+      win.style.visibility = '';
+      win.animate([{ opacity: 0, transform: 'translateY(26px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, 1.2, .4, 1)', fill: 'backwards' });
+      post = () => (wide ? { x, y: clamp(y + h * 0.5 - S * 0.6, A.t, A.b) } : { x: innerWidth / 2 - S * 0.6, y: clamp(y + h + S * 0.35, A.t, A.b) });
+      if (!wide) { bubbleUnder = true; atEnd(() => { bubbleUnder = false; }); }                                   // (the window is right over his head)
+    }
+    const look = () => { const r = big ? PS.where() : (() => { const b = win.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })(); setFacing(r.x < me.x + S / 2 ? 'left' : 'right'); lookAt(r.x, r.y, 4000); };
+    const onKey = (u, v) => { const k = PS.key(u, v); return { x: k.x - S / 2, y: k.y - FEET * S + 2 }; };
+    async function hops() {                          // from key to key, for as long as he's typing
+      hopping = true;
+      while (hopping && ok()) {
+        const u = rnd(0.08, 0.92), v = rnd(0.5, 0.95), x0 = me.x, y0 = me.y;
+        await flyPath((t) => { const k = onKey(u, v); return { x: lerp(x0, k.x, t), y: lerp(y0, k.y, t) - Math.sin(Math.PI * t) * S * 0.24, r: (k.x - x0) * 0.04 * Math.sin(Math.PI * t) }; }, rnd(140, 210), { onFoot: true });
+        if (hopping && ok()) moveFx([T('scale(1.08, .88)'), T('none')], { duration: 120 });
+      }
+    }
+    async function sitDown() {                       // ready to type
+      if (big) { await flyTo(() => onKey(0.5, 0.75), { arc: 46 }); ez.classList.add('standing'); if (ok()) sfx('key'); } else {
+        await flyTo(post, { arc: 24 });
+        look();
+        holdTool('laptop');
+        setPose('type');
+      }
+      return ok();
+    }
+    async function typing(line, at, text) {          // text goes in at that spot, a key at a time
+      for (const ch of text) {
+        st.lines[line] = st.lines[line].slice(0, at) + ch + st.lines[line].slice(at++);
+        st.row = line;
+        st.col = at;
+        show();
+        if (Math.random() < 0.8) sfx('key');
+        await wait(rnd(26, 64) + (ch === ' ' ? 20 : 0));
+        if (!ok()) return false;
+      }
+      return true;
+    }
+    async function runIt() {                         // ▶ Run… and?
+      hopping = false;
+      if (big) { await flyTo(() => onKey(0.93, 0.62), { ms: 260, arc: S * 0.9, quiet: true }); if (!ok()) return false; ez.classList.add('standing'); land(); }
+      say('running…', 'run');
+      sfx('pop');
+      return hold(ok, 650);
+    }
+    const start = (fn) => { if (big) fn(); };
+
+    setMood('focused', 9000);
+    if (!(await sitDown())) return false;
+    shout(filAsked ? 'Mag-code tayo! 💻' : pick(['Time to code! 💻', 'Watch this! 💻', 'Coding mode: ON 💻']), 1500);
+    if (!(await hold(ok, 500))) return false;
+    start(hops);
+    for (let r = 0; r < prog.lines.length; r++) {
+      if (r) { st.lines.push(''); st.row = r; st.col = 0; show(); if (!(await hold(ok, 150))) return false; }
+      if (!(await typing(r, 0, prog.lines[r]))) return false;
+    }
+    if (!(await hold(ok, 250)) || !(await runIt())) return false;
+    // …an error, of course
+    st.bad = prog.bad;
+    say('✖ ' + prog.err, 'err');
+    sfx('error');
+    holdTool(big ? '' : 'laptop');
+    setMood('shocked', 1600);
+    setPose('shock', 1300);
+    if (big) { await flyTo(post, { arc: 40, ms: 420 }); if (!ok()) return false; look(); } else moveFx(MOTIONS.recoil[0], { duration: 700 });
+    shout(filAsked ? pick(['Ha?! 😱', 'Bakit ayaw?! 😱']) : pick(['What?! 😱', 'Huh?! It worked in my head! 😱', 'Impossible! 😱', 'Who wrote this?! …Oh. 😳']), 1500);
+    if (!(await hold(ok, 1500))) return false;
+    holdTool('');
+    const help = pick([['🦆', filAsked ? 'Tanungin natin ang rubber duck… 🦆' : 'Let me ask my rubber duck… 🦆'], ['☕', filAsked ? 'Kape muna… ☕' : 'Coffee first… ☕'], ['🔍', filAsked ? 'Nasaan ang bug… 🔍' : 'Where are you, little bug… 🔍']]);
+    const thing = summon(help[0], { at: 'hand' });
+    atEnd(() => unsummon(thing));
+    setMood('thinking', 2200);
+    setPose('chin', 1900);
+    shout(help[1], 1800);
+    if (!(await hold(ok, 1750))) return false;
+    unsummon(thing);
+    emote('eagerness', 1500);
+    sfx('pop');
+    shout('AHA! 💡', 1000);
+    if (!(await hold(ok, 650)) || !(await sitDown())) return false;
+    const [line, from, to, text] = prog.fix;         // the wrong bit goes, the right one comes
+    st.row = line;
+    st.col = to;
+    st.out = '';
+    st.kind = '';
+    show();
+    start(hops);
+    if (!(await hold(ok, 320))) return false;
+    for (let i = to; i > from; i--) {
+      st.lines[line] = st.lines[line].slice(0, i - 1) + st.lines[line].slice(i);
+      st.col = i - 1;
+      st.bad = null;
+      show();
+      sfx('key');
+      await wait(70);
+      if (!ok()) return false;
+    }
+    st.bad = null;
+    if (!(await typing(line, from, text)) || !(await hold(ok, 350)) || !(await runIt())) return false;
+    say('✔ ' + prog.ok, 'ok');
+    sfx('tada');
+    emote('triumph', 2200);
+    if (!big) { holdTool(''); setPose('cheer', 1200); }
+    shout(filAsked ? 'Gumana! 🎉' : pick(['IT WORKS! 🎉', 'It works! I\'m a genius! 🎉', 'Compiled! First try! (Almost.) 🎉']), 1500);
+    if (!(await hold(ok, 900))) return false;
+    await prog.does(ok, say);
+    return ok();
+  }
+
+  /* ---------- His hands: he throws things, drags them about and takes them with him ----------
+     What he holds is a copy, in a layer over the page. The real thing stays right where it is and only turns see-through for
+     a moment (an animation: none of its styles are touched), so nothing on the page moves, and everything can still be
+     clicked and read. However a trick ends, lootOff() puts the page back exactly as it was. */
+  const HANDY = ['throw', 'drag', 'take'];
+  // Everything about how a thing looks, so a copy looks the same anywhere on the page
+  const LOOK = ('display position top right bottom left float box-sizing width height min-width min-height max-width max-height margin-top margin-right margin-bottom margin-left ' +
+    'padding-top padding-right padding-bottom padding-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style ' +
+    'border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius ' +
+    'border-bottom-right-radius border-bottom-left-radius background-color background-image background-size background-position background-repeat background-origin background-clip ' +
+    '-webkit-background-clip color -webkit-text-fill-color -webkit-text-stroke font-family font-size font-weight font-style font-stretch line-height letter-spacing word-spacing text-align ' +
+    'text-transform text-decoration-line text-decoration-color text-shadow text-indent white-space word-break overflow-wrap vertical-align list-style-type flex-direction flex-wrap flex-grow ' +
+    'flex-shrink flex-basis justify-content align-items align-content align-self justify-items justify-self order row-gap column-gap grid-template-columns grid-template-rows grid-auto-flow ' +
+    'grid-column-start grid-column-end grid-row-start grid-row-end overflow-x overflow-y visibility box-shadow filter object-fit object-position aspect-ratio z-index transform transform-origin ' +
+    'transform-style perspective clip-path -webkit-mask-image -webkit-line-clamp -webkit-box-orient fill fill-opacity stroke stroke-width stroke-linecap stroke-linejoin stroke-opacity paint-order').split(' ');
+  function lookAlike(el, w, h, words) {              // (words: a heading, copied no wider than its text)
+    const c = el.cloneNode(true), from = [el].concat($$('*', el)), to = [c].concat($$('*', c));
+    from.forEach((f, i) => {
+      const t = to[i], cs = getComputedStyle(f);
+      ['id', 'name', 'for', 'tabindex', 'data-cursor', 'data-nav'].forEach((a) => t.removeAttribute(a));
+      if (t.tagName === 'A') t.removeAttribute('href');
+      t.classList.remove('reveal', 'in', 'tilt', 'tilting', 'magnetic');
+      LOOK.forEach((p) => { const v = cs.getPropertyValue(p); if (v) t.style.setProperty(p, v); });
+      t.style.opacity = i ? cs.opacity : 1;
+      t.style.animation = 'none';
+      t.style.transition = 'none';
+      if (words && i && /^(block|inline-block|flex|grid)$/.test(cs.display)) Object.assign(t.style, { width: 'auto', height: 'auto', minWidth: '0' });
+    });
+    if (words) Object.assign(c.style, { padding: '0', whiteSpace: h < parseFloat(getComputedStyle(el).fontSize) * 1.7 ? 'nowrap' : 'normal' });
+    c.classList.add('ez-copy');
+    c.setAttribute('aria-hidden', 'true');
+    Object.assign(c.style, { width: w + 'px', height: h + 'px', maxWidth: 'none', maxHeight: 'none', transform: 'none' });
+    return c;
+  }
+  /* What he has in his hands or in the air. mode: 'held' (over his head), 'free' (flying, falling, bouncing), 'towed' (on his
+     rope), 'snap' (back like a rubber band) or 'home' (back to its place in an arc). x, y: its middle; a: how far it's
+     turned (degrees); k: its size. One loop moves them all. */
+  let loot = [], lootRaf = 0, lootAt = 0, thudAt = 0;
+  function lootTake(el) {
+    const words = /^H[1-6]$/.test(el.tagName), r = anchorRect(el), w = words ? Math.ceil(r.width) + 1 : el.offsetWidth || r.width, h = words ? r.height : el.offsetHeight || r.height;
+    const c = lookAlike(el, w, h, words);
+    root.appendChild(c);
+    const k = clamp(r.width / w, 0.5, 1.4);          // (closer to you in 3D: a little bigger)
+    const q = { el, c, w, h, k, to: k, x: r.left + r.width / 2, y: r.top + r.height / 2, a: 0, vx: 0, vy: 0, va: 0, mode: 'held', grip: 0 };
+    q.hide = el.animate([{ opacity: 0 }, { opacity: 0 }], { duration: 1, fill: 'forwards' });
+    return lootAdd(q);
+  }
+  function lootLaptop() {                            // the 3D laptop: no copy, js/scene.js carries the real one
+    const w = window.PortfolioScene.where();
+    return lootAdd({ desk: true, w: w.w, h: w.w * 0.72, k: 1, to: 1, x: w.x, y: w.y, a: 0, vx: 0, vy: 0, va: 0, mode: 'held', grip: 0, at: { x: w.x, y: w.y } });
+  }
+  function lootAdd(q) {
+    loot.push(q);
+    lootDraw(q);
+    if (!lootRaf) { lootAt = performance.now(); lootRaf = requestAnimationFrame(lootStep); }
+    return q;
+  }
+  function lootDraw(q) {
+    if (q.desk) { window.PortfolioScene.carry({ x: q.x, y: q.y, k: q.k, roll: (-q.a * Math.PI) / 180 }); return; }
+    q.c.style.transform = `translate3d(${(q.x - q.w / 2).toFixed(1)}px, ${(q.y - q.h / 2).toFixed(1)}px, 0) rotate(${q.a.toFixed(1)}deg) scale(${q.k.toFixed(3)})`;
+  }
+  function lootDrop(q) {                             // the copy goes, and the real one is there again
+    const i = loot.indexOf(q);
+    if (i < 0) return;
+    loot.splice(i, 1);
+    if (q.desk) window.PortfolioScene.carry(null);
+    else { q.c.remove(); if (q.hide) q.hide.cancel(); }
+    if (q.done) q.done();
+  }
+  const lootOff = () => { loot.slice().forEach(lootDrop); };
+  const placeOf = (q) => {                           // where it belongs (the page may have scrolled under him)
+    if (q.desk) return { x: q.at.x, y: q.at.y, k: 1 };
+    const b = anchorRect(q.el);
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2, k: clamp(b.width / q.w, 0.5, 1.4) };
+  };
+  const overHead = (q) => {                          // on his raised hands, and it turns with him
+    const a = (me.r * Math.PI) / 180, up = (S * 0.52 + (q.h * q.k) / 2) * (me.s || 1);
+    return { x: me.x + S / 2 + up * Math.sin(a), y: me.y + S / 2 - up * Math.cos(a) };
+  };
+  const ropeHand = (q) => (q.down ? { x: me.x + S / 2, y: me.y - S * 0.06 } : { x: me.x + (facing === 'right' ? 0.14 : 0.86) * S, y: me.y + S });
+  function thud(q, v) {                              // it hits a wall or the floor
+    const now = performance.now();
+    if (now - thudAt > 70) { thudAt = now; sfx(q.w * q.k > 90 ? 'thud' : 'tock'); }
+    if (q.hits != null) q.hits++;
+    q.va += rnd(-1, 1) * Math.min(260, v * 0.22);
+  }
+  function lootStep(now) {
+    const dt = clamp((now - lootAt) / 1000, 0.001, 0.032), near = (rate) => 1 - Math.exp(-rate * dt);
+    lootAt = now;
+    loot.slice().forEach((q) => {
+      if (q.mode === 'held') {
+        q.grip = Math.min(1, q.grip + dt * 2.6);     // (a soft grab first, then it stays with him)
+        q.k += (q.to - q.k) * near(9);
+        const p = overHead(q), f = near(7 + 60 * q.grip * q.grip), x0 = q.x;
+        q.x += (p.x - q.x) * f;
+        q.y += (p.y - q.y) * f;
+        const sway = clamp(((q.x - x0) / dt) * -0.016, -13, 13);
+        q.a += (me.r + sway - q.a) * near(q.grip < 1 ? 10 : 24);
+      } else if (q.mode === 'free') {
+        q.vy += (q.g == null ? 2100 : q.g) * dt;
+        q.x += q.vx * dt;
+        q.y += q.vy * dt;
+        q.a += q.va * dt;
+        q.k += (q.to - q.k) * near(6);
+        const a = (q.a * Math.PI) / 180, hw = (q.w * q.k) / 2, hh = (q.h * q.k) / 2, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+        const ex = Math.min(hw * c + hh * s, innerWidth * 0.48), ey = hw * s + hh * c, lo = innerHeight - 5;
+        if (q.x - ex < 4 && q.vx < 0) { q.x = 4 + ex; thud(q, -q.vx); q.vx *= -0.66; }
+        if (q.x + ex > innerWidth - 4 && q.vx > 0) { q.x = innerWidth - 4 - ex; thud(q, q.vx); q.vx *= -0.66; }
+        if (q.walls && q.y - ey < 4 && q.vy < 0) { q.y = 4 + ey; thud(q, -q.vy); q.vy *= -0.66; }
+        if (q.y + ey > lo) {
+          q.y = lo - ey;
+          if (q.vy > 170) { thud(q, q.vy); q.vy *= -0.5; q.vx *= 0.82; q.va *= 0.7; } else {
+            const flat = Math.max(q.w, q.h) > Math.min(q.w, q.h) * 1.5 ? 180 : 90, down = Math.round(q.a / flat) * flat;   // (it comes to rest on one of its sides)
+            q.vy = 0;
+            q.vx *= Math.exp(-4 * dt);
+            q.va = 0;
+            q.a += (down - q.a) * near(13);
+            q.rest = Math.abs(q.vx) < 14 && Math.abs(down - q.a) < 1.5;
+          }
+        }
+      } else if (q.mode === 'towed') {               // at the end of his rope: it only moves once the rope is tight
+        const h = ropeHand(q), hook = () => (q.down ? { x: q.x, y: q.y + (q.h * q.k) / 2 } : { x: q.x + q.dir * ((q.w * q.k) / 2), y: q.y });
+        const p = hook(), d = Math.hypot(h.x - p.x, h.y - p.y) || 1, x0 = q.x;
+        if (d > q.rope) { const f = ((d - q.rope) / d) * near(14); q.x += (h.x - p.x) * f * (q.down ? 0.35 : 1); q.y += (h.y - p.y) * f * (q.down ? 1 : 0.35); }
+        q.k += (q.to - q.k) * near(8);
+        q.a += (clamp(((q.x - x0) / dt) * 0.012, -5, 5) - q.a) * near(9);
+        if (q.line) {
+          const e = hook(), a = Math.atan2(e.y - h.y, e.x - h.x);
+          q.line.style.transform = `translate(${h.x.toFixed(1)}px, ${h.y.toFixed(1)}px) rotate(${a.toFixed(3)}rad) scaleX(${(Math.hypot(e.x - h.x, e.y - h.y) / 100).toFixed(3)})`;
+        }
+      } else if (q.mode === 'snap') {
+        const p = placeOf(q);
+        q.vx += ((p.x - q.x) * 210 - q.vx * 13) * dt;
+        q.vy += ((p.y - q.y) * 210 - q.vy * 13) * dt;
+        q.x += q.vx * dt;
+        q.y += q.vy * dt;
+        q.k += (p.k - q.k) * near(12);
+        q.a = clamp(q.vx * 0.006, -9, 9);
+        if ((q.t = (q.t || 0) + dt) > 1.15) { lootDrop(q); return; }
+      } else if (q.mode === 'home') {
+        const p = placeOf(q), f = q.from;
+        q.t = Math.min(1, q.t + (dt * 1000) / q.ms);
+        const e = ease(q.t), turns = Math.round(f.a / 360) * 360;
+        q.x = lerp(f.x, p.x, e);
+        q.y = lerp(f.y, p.y, e) - Math.sin(Math.PI * q.t) * f.arc;
+        q.a = lerp(f.a, turns, e);
+        q.k = lerp(f.k, p.k, e);
+        if (q.t >= 1) {
+          lootDrop(q);
+          if (!q.desk) pokeFx(q.el, 'settle');
+          return;
+        }
+      }
+      lootDraw(q);
+    });
+    lootRaf = loot.length ? requestAnimationFrame(lootStep) : 0;
+  }
+  function lootHome(q, ms = 640) {                   // back to where it belongs. Resolves once the real one is there again
+    if (!loot.includes(q)) return Promise.resolve();
+    if (q.desk) { lootDrop(q); return wait(900); }   // (the 3D laptop springs back by itself)
+    const p = placeOf(q);
+    return new Promise((done) => Object.assign(q, { mode: 'home', t: 0, ms, done, from: { x: q.x, y: q.y, a: q.a, k: q.k, arc: Math.min(130, Math.hypot(p.x - q.x, p.y - q.y) * 0.22) } }));
+  }
+  const lootThrow = (q, vx, vy, va, o) => Object.assign(q, { mode: 'free', vx, vy, va, rest: false }, o);
+  const lootStill = async (ok, ms) => {              // until everything he threw has come to rest
+    const end = performance.now() + ms;
+    while (ok() && performance.now() < end && loot.some((q) => q.mode === 'free' && !q.rest)) await wait(80);
+    return ok();
+  };
+
+  // What he can get his hands on: the letters of a word one by one, one button of a row, or the whole thing
+  async function grabbable(thing, ok, asked) {
+    if (thing === 'laptop') {                        // (asked for it further down the page: back up to it first)
+      if (asked && window.PortfolioScene && !deskOnPage()) {
+        autoScrollUntil = performance.now() + 1500;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        await new Promise((resolve) => settle(resolve, 0));
+      }
+      return ok() && deskOnPage() ? [{ desk: true }] : [];
+    }
+    const all = pokeEls(thing);
+    if (!all.length) return [];
+    if (!pokeSeen(thing).length && (!asked || inNav(thing) || !(await bringUp(all[0], true, ok)))) return [];
+    if (POKE_LETTERS.has(thing) && !(await readable(pokeSeen(thing), ok))) return [];
+    return pokeSeen(thing);
+  }
+  const deskOnPage = () => { const PS = window.PortfolioScene; return !!(PS && PS.carry && current === 'home' && PS.where().visible); };
+  function lettersOf(words) {
+    const sp = words.slice(0, 2).map((w) => { clearTimeout(w.ezSplitTimer); return letterize(w); }).filter(Boolean);
+    sp.forEach((s) => atEnd(() => unletterizeLater(s.el, 0)));
+    return sp.reduce((l, s) => l.concat(s.spans), []);
+  }
+  const few = (list, n) => list.map((e, i) => [Math.random(), i, e]).sort((a, b) => a[0] - b[0]).slice(0, n).sort((a, b) => a[1] - b[1]).map((x) => x[2]);   // (a few of them, still in order)
+  const overIt = (el) => () => {                     // above it, or under it when it's right at the top of the window
+    const b = el.getBoundingClientRect(), up = b.top - S * 1.5;
+    return { x: clamp(b.left + b.width / 2 - S / 2, 6, innerWidth - S - 6), y: up > 2 ? up : b.bottom + S * 0.1 };
+  };
+  const handSize = (q, n = 2.5) => Math.min(q.k, (S * n) / Math.max(q.w, q.h));   // (too big to carry: he makes it smaller)
+
+  async function throwRun(thing, ok, asked) {        // plucks things off the page and throws them… then everything goes back home
+    let els = await grabbable(thing, ok, asked);
+    if (!els.length || !ok()) return false;
+    const letters = POKE_LETTERS.has(thing);
+    if (letters) els = lettersOf(els);
+    if (!els.length) return false;
+    emote('mischief', 6000);
+    if (!letters && (els.length === 1 || thing === 'cards')) { await throwBig(els[0].desk ? null : pick(els), ok); return true; }
+    const list = few(els, letters ? 5 : 4), got = [];
+    for (let i = 0; i < list.length; i++) {
+      const el = list[i];
+      await flyTo(overIt(el), { ms: i ? 250 : 0, arc: i ? 12 : 30, quiet: true });
+      if (!ok()) return true;
+      const q = lootTake(el), b = el.getBoundingClientRect();
+      got.push(q);
+      setPose('carry');
+      sfx('pop');
+      if (!i) shout(filAsked ? 'Saluhin mo! 😜' : pick(['Catch! 😜', 'Think fast! 😜', 'Incoming! 😜']), 1200);
+      if (!(await hold(ok, i ? 170 : 420))) return true;
+      const dir = b.left + b.width / 2 < innerWidth * 0.35 ? 1 : b.left + b.width / 2 > innerWidth * 0.65 ? -1 : i % 2 ? -1 : 1;
+      setFacing(dir < 0 ? 'left' : 'right');
+      setPose('point', 260);
+      moveFx([T('none'), T(`translateX(${dir * 7}px) rotate(${dir * 12}deg)`, 0.4), T('none')], { duration: 260 });
+      lootThrow(q, dir * rnd(260, 760), -rnd(420, 860), dir * rnd(180, 620), { hits: 0 });
+      sfx('whoosh');
+      if (!(await hold(ok, 190))) return true;
+    }
+    const A = area();
+    await flyTo({ x: clamp(me.x, A.l, A.r), y: clamp(me.y + S * 0.6, A.t, A.b) }, { ms: 420, arc: 10, quiet: true });
+    if (!ok()) return true;
+    emote('embarrassment', 2200);
+    shout(filAsked ? 'Ay… sorry! 😅' : pick(['Oops… 😅', 'Butterfingers! 😅', 'It was the wind! 😅']), 1500);
+    if (!(await lootStill(ok, 2300)) || !(await hold(ok, 350))) return true;
+    // a whistle, and they all hop back to their places, one after another
+    setPose('cheer', 1300);
+    sfx('whistle');
+    emote('confidence', 2600);
+    shout(filAsked ? 'Balik sa pwesto, lahat! 📣' : pick(['Everybody back to your places! 📣', 'Okay, okay: back you go! 📣']), 1700);
+    if (!(await hold(ok, 620))) return true;
+    const homes = [];
+    for (let i = 0; i < got.length; i++) { homes.push(lootHome(got[i], 620).then(() => { if (ok()) boop(i); })); if (!(await hold(ok, 130))) return true; }
+    await Promise.all(homes);
+    if (!ok()) return true;
+    puff(['✨', '⭐'], 3);
+    shout(filAsked ? 'Parang walang nangyari! ✨' : pick(['Good as new! ✨', 'Nobody saw that, right? 👀', 'Like nothing happened! ✨']), 1500);
+    await hold(ok, 1200);
+    return true;
+  }
+  async function throwBig(el, ok) {                  // one big thing: round and round like a hammer thrower, and off it goes… and back it comes
+    const A = area(), near = el ? overIt(el) : () => { const w = window.PortfolioScene.where(); return { x: w.x - S / 2, y: clamp(w.y - S * 0.2, A.t, A.b) }; };
+    await flyTo(near, { arc: 30 });
+    if (!ok()) return;
+    const q = el ? lootTake(el) : lootLaptop(), dir = q.x < innerWidth / 2 ? 1 : -1;
+    q.to = handSize(q, el ? 2.5 : 3.2);
+    setPose('carry');
+    sfx('pop');
+    emote('determination', 2600);
+    moveFx(MOTIONS.shiver[0], { duration: 640 });
+    shout(filAsked ? 'Ang… bigat… 😤' : pick(['Heavy… 😤', 'Got it… 😤', 'Hnnngh… 😤']), 1200);
+    if (!(await hold(ok, 650))) return;
+    const cx = clamp(innerWidth / 2 - S / 2 - dir * innerWidth * 0.12, A.l + S, A.r - S), cy = clamp((A.t + A.b) / 2, A.t + S * 2, A.b - S);
+    await flyTo({ x: cx, y: cy }, { arc: 20 });
+    if (!ok()) return;
+    shout(filAsked ? 'Isa… dalawa… 🌀' : 'One… two… 🌀', 1300);
+    await flyPath((t) => ({ x: cx, y: cy, r: dir * 1080 * t * t }), 1500, { keepFacing: true });
+    if (!ok()) return;
+    me.r = 0;
+    lootThrow(q, dir * rnd(1150, 1400), -rnd(420, 640), dir * 620, { g: 240, walls: true, hits: 0 });
+    setFacing(dir < 0 ? 'left' : 'right');
+    setPose('point', 900);
+    sfx('whoosh');
+    shout(filAsked ? 'LIPAD! 🚀' : pick(['THREE! 🚀', 'Fly! 🚀', 'YEEET! 🚀']), 1300);
+    const until = performance.now() + 1900;          // he watches it go from wall to wall
+    while (ok() && performance.now() < until) { lookAt(q.x, q.y, 200); if (Math.abs(q.x - me.x) > S) setFacing(q.x < me.x ? 'left' : 'right'); await wait(50); }
+    if (!ok()) return;
+    gazeHold = 0;
+    setMood('scared', 900);
+    shout(filAsked ? 'Teka… pabalik?! 😳' : pick(["Wait… it's coming back! 😳", 'Uh oh… boomerang! 😳']), 1100);
+    const from = { x: q.x, y: q.y, a: q.a }, t0 = performance.now();      // …like a boomerang
+    q.mode = 'guided';
+    while (ok()) {
+      const t = Math.min(1, (performance.now() - t0) / 720), e = t * t, p = overHead(q);
+      q.x = lerp(from.x, p.x, e) + Math.sin(Math.PI * t) * -dir * 120;
+      q.y = lerp(from.y, p.y, e);
+      q.a = lerp(from.a, Math.round(from.a / 360) * 360 + dir * 360, t);
+      if (t >= 1) break;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    if (!ok()) return;
+    q.mode = 'held';
+    q.a = 0;
+    setPose('carry');
+    sfx('thud');
+    if (Math.random() < 0.5) {
+      moveFx([T('none'), T('translateY(16px) scale(1.22, .68)', 0.25), T('translateY(16px) scale(1.18, .74)', 0.5), T('scale(.94, 1.08)', 0.8), T('none')], { duration: 620 });
+      setMood('dizzy', 2300);
+      puff(['💫', '⭐', '💫'], 4);
+      shout(filAsked ? 'Aray! 🤕' : pick(['Ow! 🤕', 'Bonk! 🤕']), 1300);
+    } else {
+      setMood('cool', 2300);
+      puff(['✨'], 2);
+      shout(filAsked ? 'Nasalo ko! 😎' : pick(['Caught it! 😎', 'All part of the plan! 😎']), 1300);
+    }
+    if (!(await hold(ok, 1300))) return;
+    await bringBack(q, ok);
+  }
+  async function bringBack(q, ok, line) {            // carries it over to where it belongs, and puts it back
+    await flyTo(() => { const p = placeOf(q), A = area(); return { x: clamp(p.x - S / 2, 6, innerWidth - S - 6), y: clamp(p.y + (q.h * p.k) / 2 + S * 0.1, 6, A.b) }; }, { arc: 30, quiet: true });   // (from underneath: he never stands in front of it)
+    if (!ok()) return;
+    setPose('');
+    await lootHome(q, 420);
+    if (!ok()) return;
+    boop(4);
+    puff(['✨', '⭐'], 3);
+    emote('pride', 2000);
+    shout(line || (filAsked ? 'Ayan, balik na! 😇' : pick(['There you go! 😇', 'Right back where it was! ✨', 'Good as new! ✨'])), 1500);
+    await hold(ok, 1200);
+  }
+
+  async function dragRun(thing, ok, asked) {         // ties a rope to something and pulls… until he lets go, and it snaps back
+    const els = await grabbable(thing, ok, asked);
+    if (!els.length || !ok()) return false;
+    const whole = thing === 'name' && els[0].closest('h1'), el = els[0].desk ? null : whole || pick(els);
+    const box = () => (el ? anchorRect(el) : (() => { const w = window.PortfolioScene.where(); return { left: w.x - w.w / 2, right: w.x + w.w / 2, top: w.y - w.w * 0.36, width: w.w, height: w.w * 0.72 }; })());
+    const b = box(), dir = b.left + b.width / 2 < innerWidth / 2 ? 1 : -1, rope = S * 1.15, down = sheet();     // (phones: there's more room downwards)
+    const A = area(), k = Math.min(1, (innerWidth * 0.62) / b.width, down ? (innerHeight * 0.34) / b.height : 1);   // (bigger than that, it shrinks a bit, so there's room to pull)
+    const spot = () => {
+      const r = box(), mx = r.left + r.width / 2, my = r.top + r.height / 2;
+      return down ? { x: clamp(mx - S / 2, 6, innerWidth - S - 6), y: clamp(my + (r.height * k) / 2 + rope * 0.8, 6, A.b) }
+        : { x: clamp(mx + dir * ((r.width * k) / 2 + rope * 0.8) - (dir > 0 ? 0 : S), 6, innerWidth - S - 6), y: clamp(my - S, 6, A.b) };
+    };
+    emote('determination', 5200);
+    await flyTo(spot, { arc: 30 });
+    if (!ok()) return true;
+    setFacing(dir > 0 ? 'right' : 'left');
+    const q = el ? lootTake(el) : lootLaptop();
+    if (q.c) q.c.classList.add('behind');
+    Object.assign(q, { mode: 'towed', dir, rope, down, to: q.k * k, line: prop('ez-rope') });
+    setPose(down ? 'carry' : 'pull');
+    sfx('pop');
+    shout(filAsked ? 'Hilahin natin… 😤' : pick(['This goes… over there! 😤', "Let's move this… 😤"]), 1300);
+    if (!(await hold(ok, 900))) return true;
+    const total = clamp(down ? A.b - me.y : dir > 0 ? A.r - me.x : me.x - A.l, S * 0.6, down ? innerHeight * 0.24 : Math.max(S * 2.4, innerWidth * 0.26)), says = filAsked ? ['Hilaaa… 😤', '…hila! 😤', '…hila pa! 🥵'] : ['Heave… 😤', '…HO! 😤', '…one more! 🥵'];
+    for (let i = 0; i < 3; i++) {
+      const x0 = me.x, y0 = me.y;
+      shout(says[i], 900);
+      sfx('creak');
+      await flyPath((t) => {                         // (he strains first, then it gives)
+        const strain = Math.sin(Math.min(1, t * 3) * Math.PI) * 5, go = (total * ease(clamp((t - 0.3) / 0.7, 0, 1))) / 3;
+        return down ? { x: x0 + Math.sin(t * 30) * 1.5, y: y0 - strain + go, r: Math.sin(t * Math.PI * 4) * 6 } : { x: x0 + dir * (go - strain), y: y0 + Math.sin(t * Math.PI * 2) * 2, r: dir * 15 * Math.sin(t * Math.PI) };
+      }, 860, { keepFacing: true, trail: 'dust' });
+      if (!ok()) return true;
+      if (!(await hold(ok, 170))) return true;
+    }
+    setMood('relieved', 1500);
+    shout(filAsked ? 'Hay… kapagod. 😮‍💨' : 'Phew… 😮‍💨', 1100);
+    if (!(await hold(ok, 850))) return true;
+    q.line.remove();                                 // …and the rope slips out of his hands
+    q.line = null;
+    q.mode = 'snap';
+    setPose('flail');
+    setMood('shocked', 1400);
+    sfx('boing');
+    shout(filAsked ? 'Uy! 😱' : pick(['Whoa! 😱', 'Nooo! 😱', 'Oops, let go! 😱']), 1200);
+    const x0 = me.x, y0 = me.y, far = clamp(x0 + (down ? towardMiddle() : dir) * S * 2, A.l, A.r);
+    await flyPath((t) => ({ x: lerp(x0, far, 1 - (1 - t) * (1 - t)), y: clamp(y0 - Math.sin(Math.PI * t) * S * 0.5, 6, A.b), r: dir * 720 * (1 - (1 - t) * (1 - t)) }), 1000, { keepFacing: true });
+    if (!ok()) return true;
+    me.r = 0;
+    place();
+    setPose('');
+    setMood('dizzy', 1900);
+    puff(['💫', '⭐'], 4);
+    if (!(await hold(ok, 900))) return true;
+    emote('amusement', 2000);
+    shout(filAsked ? 'Ayaw sumama! 😂' : pick(['It likes it better there. 😂', 'Okay, you win! 😂', 'Like a rubber band! 😂']), 1600);
+    await hold(ok, 1400);
+    return true;
+  }
+
+  async function takeRun(thing, ok, asked) {         // puts something on his head and goes off with it: to the car wash, for a walk, or home
+    let els = await grabbable(thing, ok, asked);
+    if (!els.length || !ok()) return false;
+    if (POKE_LETTERS.has(thing)) els = lettersOf(els);
+    if (!els.length) return false;
+    const el = els[0].desk ? null : pick(els), A = area();
+    emote('mischief', 6000);
+    await flyTo(el ? overIt(el) : () => { const w = window.PortfolioScene.where(); return { x: w.x - S / 2, y: clamp(w.y - S * 0.2, A.t, A.b) }; }, { arc: 30 });
+    if (!ok()) return true;
+    const q = el ? lootTake(el) : lootLaptop();
+    q.to = handSize(q, el ? 2.6 : 3.4);
+    setPose('carry');
+    sfx('pop');
+    shout(filAsked ? 'Akin na ito! 😏' : pick(['Mine now! 😏', 'Finders keepers! 😜', "I'm taking this with me! 😏", 'Yoink! 😜']), 1400);
+    if (!(await hold(ok, 900))) return true;
+    const way = pick(sheet() ? ['keep', 'wash', 'walk'] : ['walk', 'wash', 'wash', 'keep']);
+    if (way === 'wash') {                            // off the screen with it, scrub scrub… and back, shiny and clean
+      const out = me.x + S / 2 > innerWidth / 2 ? 1 : -1, y = clamp(me.y, A.t + S, A.b - S);
+      await flyTo({ x: out > 0 ? innerWidth + S + (q.w * q.to) / 2 : -S * 2 - (q.w * q.to) / 2, y }, { ms: 900, arc: 40, quiet: true });
+      if (!ok()) return true;
+      for (const l of filAsked ? ['*kuskos kuskos* 🧽', '*banlaw* 🚿'] : ['*scrub scrub* 🧽', '*splash* 🚿']) { shout(l, 900); sfx('swish'); if (l.includes('🚿')) sfx('splash'); if (!(await hold(ok, 850))) return true; }
+      if (q.c) q.c.style.filter = 'brightness(1.22) saturate(1.25) drop-shadow(0 0 14px rgba(255, 255, 255, .55))';
+      emote('cheerfulness', 3000);
+      await flyTo({ x: clamp(innerWidth / 2 - S / 2 + out * innerWidth * 0.18, A.l, A.r), y }, { ms: 900, arc: 40, quiet: true });
+      if (!ok()) return true;
+      puff(['✨'], 3);
+      puff(['', '', '', ''], 4, 'soap');
+      sfx('tada');
+      shout(filAsked ? 'Nilabhan ko para sa iyo! 🧼✨' : 'Washed it for you! 🧼✨', 1700);
+      if (!(await hold(ok, 1300))) return true;
+    } else if (way === 'walk') {                     // down to the floor, for a walk with his new hat
+      if (!(await toFloor(ok, clamp(me.x, A.l + S, A.r - S)))) return true;
+      emote('confidence', 4200);
+      setPose('carry');
+      shout(filAsked ? 'Bagong sumbrero! 🎩' : pick(['Like my new hat? 🎩', 'Fancy hat, right? 🎩']), 1600);
+      const x0 = me.x, span = Math.min(S * 4.5, (A.r - A.l) * 0.4), x1 = clamp(x0 + (x0 + S / 2 > innerWidth / 2 ? -span : span), A.l, A.r);
+      await walkTo(x1);
+      if (!ok() || !(await hold(ok, 350))) return true;
+      shout(filAsked ? 'Bagay ba? 😎' : pick(['Suits me. 😎', 'La la la… 🎵']), 1400);
+      await walkTo(lerp(x1, x0, 0.55));
+      if (!ok() || !(await hold(ok, 300))) return true;
+    } else {                                         // home with it, to his corner
+      const h = homeBase();
+      await flyTo({ x: clamp(h.x, A.l, A.r), y: clamp(h.y, A.t, A.b) }, { arc: 46 });
+      if (!ok()) return true;
+      faceIn();
+      setPose('carry');
+      emote('satisfaction', 3600);
+      shout(filAsked ? 'Mas bagay dito. 😌' : pick(['It looks better over here. 😌', 'Welcome to your new home! 🏠', 'My precious decoration! 😌']), 1900);
+      if (!(await hold(ok, 2900))) return true;
+      setMood('guilty', 1700);
+      shout(filAsked ? 'Sige na nga, ibabalik ko na… 😔' : pick(['Fine, fine… I’ll put it back. 😔', `${FIRST} will notice… 😬`]), 1600);
+      if (!(await hold(ok, 1300))) return true;
+    }
+    setPose('carry');
+    await bringBack(q, ok);
+    return true;
+  }
+  const HAND_RUN = { throw: throwRun, drag: dragRun, take: takeRun };
+  // What's on the screen right now that he could get his hands on (a surprise: nothing gets scrolled for it)
+  const handyThings = (fx) => ['name', 'title', 'logo', 'buttons', 'socials', 'stats', 'badge', 'photo', 'cards', 'laptop']
+    .filter((t) => (t === 'laptop' ? deskOnPage() && PSfits() : pokeSeen(t).length > 0) && !(fx === 'drag' && (t === 'logo' || t === 'socials')));
+  const PSfits = () => { const w = window.PortfolioScene.where(); return w.w > 160; };
+  async function handsOn(fx, ok, asked) {            // one of the three, with whatever is there (asked for "throw something", or a surprise)
+    const list = handyThings(fx), thing = list.length ? pick(list) : asked ? 'logo' : '';
+    if (thing) await HAND_RUN[fx](thing, ok, asked);
+  }
+  let codeLast = '';                                 // (a different program every time)
 
   const ANTICS = {
     async loop(ok) {                                 // a loop-de-loop
@@ -4730,7 +5756,7 @@
     async 'prank-name'(ok, asked) {                  // plucks a letter out of the name, drops a wrong one in, then puts it right
       const els = [byId('hero-first'), byId('hero-last')].filter(Boolean);
       const el = pick(els.filter((e) => onScreen(e, 40))) || (asked ? els[0] : null);
-      if (!el || !(await bringUp(el, asked, ok)) || !ok()) return;
+      if (!el || !(await bringUp(el, asked, ok)) || !(await readable([el], ok))) return;
       const sp = letterize(el);
       if (!sp || sp.spans.length < 3) return;
       clearTimeout(el.ezSplitTimer);                 // (a spin from just before doesn't put it back mid-prank)
@@ -4779,7 +5805,7 @@
       if (!PS.where().visible && asked) {            // (asked for it further down the page: back up to it first)
         autoScrollUntil = performance.now() + 1500;
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        await new Promise((resolve) => settle(resolve));
+        await new Promise((resolve) => settle(resolve, 0));
       }
       if (!ok() || !PS.where().visible) return;
       const A0 = area(), beside = () => {
@@ -4884,19 +5910,196 @@
       const p = pokeWant || randomPoke();
       pokeWant = null;
       if (p) await pokeRun(p, ok, asked);
-    }
+    },
+
+    // ---- what he also does by himself when nothing's going on, here on request ----
+    async juggle(ok) { if (await toStage(ok)) { await FIDGETS.juggle(ok); await hold(ok, 1500); } },
+    async bubbles(ok) { if (await toStage(ok)) { await FIDGETS.bubbles(ok); await hold(ok, 900); } },
+    async coffee(ok) { if (await toStage(ok)) { await FIDGETS.coffee(ok); await hold(ok, 1500); } },
+
+    // ---- his studio: painting the pictures, drawing in the air, writing programs ----
+    async 'paint-photo'(ok, asked) {                 // beret on: he paints over a picture, doodles on it, frames it… and washes it all off
+      const want = takeWant(), pic = STUDIO && pictureFor(want.what, asked);
+      if (!pic || !(await bringUp(pic.box, asked, ok)) || !(await imageReady(pic.img, ok)) || !ok()) return;
+      const beside = besideSpot(pic.box), facePic = () => setFacing(beside().side > 0 ? 'left' : 'right');
+      const lost = async () => {                     // the visitor scrolled on in the middle of it
+        if (!ok()) return;
+        holdTool('');
+        setPose('');
+        emote('surprise', 1800);
+        shout(filAsked ? 'Uy, hindi pa ako tapos! 🎨' : "Hey, I wasn't finished! 🎨", 1600);
+        await hold(ok, 1200);
+      };
+      const colours = setInterval(() => dip(pick(PAINTS)), 420);
+      atEnd(() => clearInterval(colours));
+      await flyTo(beside, { arc: 30 });
+      if (!ok()) return;
+      facePic();
+      prop('ez-beret', BERET, ezSquash).animate([T('translateY(-40px) rotate(-30deg)'), T('translateY(4px)', 0.7), T('none')], { duration: 420, easing: 'ease-out' });
+      holdTool('paint');
+      setPose('paint');
+      setMood('excited', 2600);
+      sfx('pop');
+      shout(pic.what === 'photo' ? (filAsked ? `Huwag kang gagalaw, ${FIRST}! 🎨` : pick([`Hold still, ${FIRST}! 🎨`, `Say cheese, ${FIRST}! 🎨`])) : filAsked ? 'Oras na para magpinta! 🎨' : 'Painting time! 🎨', 1700);
+      if (!(await hold(ok, 500))) return;
+      const p = STUDIO.start(pic.img, pic.box, want.style);
+      if (!p) return;
+      pic.box.appendChild(p.el);
+      props.push(p.el);
+      if (!(await hold(ok, 800))) return;
+      for (let i = 0; i < p.passes.length; i++) {    // layer after layer
+        const q = p.passes[i];
+        setMood(i % 2 ? 'focused' : 'happy');
+        setPose('paint');
+        if (q.say) shout(q.say, 1500);
+        if (!(await brushPass(p.el, q.at, q.ms, ok, { on: (u) => p.go(i, u) }))) return lost();
+        p.go(i, 1);
+      }
+      // a step back, and a good look at it… something's missing
+      await flyTo(beside, { ms: 460, arc: 12, quiet: true });
+      if (!ok()) return;
+      facePic();
+      clearInterval(colours);
+      holdTool('');                                  // (hand on his chin, no brush in front of his face)
+      emote('concentration', 1800);
+      setPose('chin', 1300);
+      shout(filAsked ? 'Hmm… parang may kulang… 🤔' : pick(["Hmm… something's missing… 🤔", 'Hmm… it needs a little something… 🤔']), 1500);
+      if (!(await hold(ok, 1250))) return;
+      const d = p.doodle(want.doodle);
+      emote('mischief', 3200);
+      holdTool('brush');
+      setPose('draw');
+      if (!(await brushPass(p.el, d.at, d.ms, ok, { calm: true, on: (u) => { d.go(u); dip(d.colour(u)); } }))) return lost();
+      d.go(1);
+      setMood('laugh', 1700);
+      sfx('boing');
+      shout(d.say, 1700);
+      if (!(await hold(ok, 950))) return;
+      const s = p.sign();
+      setPose('draw');
+      if (!(await brushPass(p.el, s.at, s.ms, ok, { calm: true, on: (u) => { s.go(u); dip(s.colour(u)); } }))) return lost();
+      s.go(1);
+      // …and straight into a gold frame, with a plaque, like in a museum
+      const inside = pic.frame === pic.box ? ' inside' : '', gold = prop('ez-gold' + inside, '', pic.frame), plaque = prop('ez-plaque' + inside, '', pic.frame);
+      plaque.innerHTML = `“${esc(ART_TITLES[pic.what][p.style] || 'Untitled')}”<small>${name}, ${new Date().getFullYear()} · ${esc(p.medium)}</small>`;
+      gold.animate([{ scale: '1.25', opacity: 0 }, { scale: '.97', opacity: 1, offset: 0.7 }, { scale: '1', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+      plaque.animate([{ scale: '0' }, { scale: '1.12', offset: 0.7 }, { scale: '1' }], { duration: 420, delay: 320, easing: 'ease-out', fill: 'backwards' });
+      holdTool('');
+      sfx('tada');
+      confetti(46);
+      await flyTo(beside, { arc: 24 });
+      if (!ok()) return;
+      facePic();
+      emote('pride', 4200);
+      setPose('cheer', 1500);
+      shout(filAsked ? 'Ta-da! Obra maestra! 🖼️✨' : pick(['Ta-da! My masterpiece! 🖼️✨', 'Voilà! A masterpiece! 🖼️✨', 'Museum quality! 🖼️✨']), 1900);
+      if (!(await hold(ok, 1900))) return;
+      moveFx(MOTIONS.bow[0], { duration: 1000, easing: 'ease-in-out' });
+      shout(pick(['*bows* 🙇', 'Thank you, thank you! 🙇', 'The crowd goes wild! 👏']), 1300);
+      if (!(await hold(ok, 1700))) return;
+      // a bucket of water, and it all runs off: the picture under it was never touched
+      if (!onScreen(pic.box, 10)) return;
+      const b0 = p.el.getBoundingClientRect(), y0 = () => Math.max(p.el.getBoundingClientRect().top - S * 1.05, 4);
+      const pail = summon('●', { at: 'hand' });
+      if (pail) pail.innerHTML = PAIL;
+      atEnd(() => unsummon(pail));
+      shout(filAsked ? 'Sige na nga, lilinisin ko na! 🧽' : pick(['Okay, okay… washing it off! 🧽', 'Aaand back to normal! 🧽']), 1600);
+      await flyTo(() => { const b = p.el.getBoundingClientRect(); return { x: b.left - S * 0.6, y: y0() }; }, { ms: 520, arc: 30, quiet: true });
+      if (!ok()) return;
+      setFacing('right');
+      if (pail && pail.animate) pail.animate([{ transform: 'none' }, { transform: 'rotate(105deg)' }], { duration: 300, fill: 'forwards', easing: 'ease-out' });
+      fade(gold, 0, 350);
+      fade(plaque, 0, 350);
+      sfx('splash');
+      let wet = 0;
+      await flyPath((u) => { const b = p.el.getBoundingClientRect(); return { x: b.left - S * 0.6 + (b.width + S * 0.2) * Math.min(1, u * 1.35), y: y0() + Math.sin(u * 20) * 2, r: 5 }; }, 1750, { keepFacing: true,
+        each: (u, now) => { p.wash(u); if (now - wet > 60 && u < 0.8) { wet = now; drops(me.x + S * 1.3, me.y + S * 1.1, 0, 3, WATER); } } });
+      p.wash(1);
+      unsummon(pail);
+      if (!ok() || !b0.width) return;
+      emote('cheerfulness', 2200);
+      puff(['✨'], 3);
+      puff(['', '', ''], 3, 'soap');
+      shout(filAsked ? 'Parang bago! ✨' : 'Good as new! ✨', 1500);
+      await hold(ok, 1300);
+    },
+    async doodle(ok) {                               // draws something in the air with his brush, in lines of light… and it comes alive
+      const want = takeWant();
+      if (!STUDIO) return;
+      const what = STUDIO.AIR[want.air] ? want.air : pick(Object.keys(STUDIO.AIR)), D = STUDIO.AIR[what], A = area(), dir = towardMiddle();
+      const size = clamp(Math.min(A.r - A.l, A.b - A.t) * 0.42, 110, 230), right = A.r + S * 1.3;
+      const x = clamp(dir < 0 ? me.x - size - S * 1.2 : me.x + S * 2.2, 14, right - size - 14), y = clamp(me.y - size * 0.8, A.t, A.b + S - size);
+      const art = prop('ez-air', `<svg viewBox="0 0 100 100">${D.d.map((d) => `<path d="${d}"/>`).join('')}</svg>`);
+      Object.assign(art.style, { left: x.toFixed(0) + 'px', top: y.toFixed(0) + 'px', width: size.toFixed(0) + 'px', height: size.toFixed(0) + 'px', color: D.col });
+      const HOP = 9, lines = [];                     // (between two lines the brush hops over)
+      let total = 0;
+      $$('path', art).forEach((el) => {
+        const n = el.getTotalLength();
+        el.style.strokeDasharray = `${n} ${n + 20}`;
+        el.style.visibility = 'hidden';
+        if (lines.length) total += HOP;
+        lines.push({ el, n, from: total, to: total + n });
+        total += n;
+      });
+      const at = (u) => {
+        const d = clamp(u, 0, 1) * total, i = Math.max(0, lines.findIndex((l) => d <= l.to)), l = lines[i];
+        if (d >= l.from || !i) { const q = l.el.getPointAtLength(Math.max(0, d - l.from)); return { x: q.x / 100, y: q.y / 100 }; }
+        const a = lines[i - 1].el.getPointAtLength(lines[i - 1].n), b = l.el.getPointAtLength(0), k = 1 - (l.from - d) / HOP;
+        return { x: lerp(a.x, b.x, k) / 100, y: lerp(a.y, b.y, k) / 100 };
+      };
+      holdTool('brush');
+      dip(D.col);
+      setMood('focused');
+      setPose('draw');
+      shout(filAsked ? 'Iguguhit kita ng… ✨' : pick(["Let me draw you something… ✨", 'Watch my brush… ✨']), 1500);
+      const done = await brushPass(art, at, clamp(total * 8.5, 1700, 4300), ok, { calm: true, start: 520, on: (u) => {
+        const d = u * total;
+        lines.forEach((l) => { if (d > l.from) { l.el.style.visibility = ''; l.el.style.strokeDashoffset = Math.max(0, l.n - (d - l.from)).toFixed(1); } });
+        trail(performance.now());
+      } });
+      if (!done) return;
+      lines.forEach((l) => { l.el.style.visibility = ''; l.el.style.strokeDashoffset = 0; });
+      holdTool('');
+      setPose('cheer', 900);
+      sfx('tada');
+      const b = art.getBoundingClientRect();
+      await flyTo({ x: clamp(b.left + b.width / 2 - S / 2 - dir * (size * 0.5 + S * 1.1), A.l, A.r), y: clamp(b.top + size * 0.45, A.t, A.b) }, { ms: 460, arc: 18, quiet: true });
+      if (!ok()) return;
+      setFacing(dir < 0 ? 'left' : 'right');
+      if (!(await hold(ok, 350))) return;
+      await AIR_LIFE[what](art, ok, dir);
+      art.remove();
+      if (ok()) await hold(ok, 500);
+    },
+    async code(ok) {                                 // writes a little program, with a bug in it; he fixes it, and it really runs
+      const want = takeWant();
+      if (!STUDIO) return;
+      const prog = PROGRAMS[want.prog] || pick(Object.keys(PROGRAMS).filter((k) => k !== codeLast).map((k) => PROGRAMS[k]));
+      codeLast = Object.keys(PROGRAMS).find((k) => PROGRAMS[k] === prog);
+      if (!(await writeProgram(prog, ok))) return;
+      holdTool('');
+      emote('coolness', 2600);
+      moveFx(MOTIONS.bow[0], { duration: 1000, easing: 'ease-in-out' });
+      shout(filAsked ? pick(['Gumagana na! Huwag nang galawin. 😎', 'Ayan, tapos! 😎']) : pick(["It works! Don't touch it. 😎", 'Ship it! 🚢', 'It\'s not a bug, it\'s a feature. 😎', 'Works on my machine! 😎']), 1900);
+      await hold(ok, 1700);
+    },
+    // ---- his hands: throwing, dragging and taking things (what he holds is a copy; the page itself never moves) ----
+    async throw(ok, asked) { await handsOn('throw', ok, asked); },
+    async drag(ok, asked) { await handsOn('drag', ok, asked); },
+    async take(ok, asked) { await handsOn('take', ok, asked); }
   };
   Object.keys(DANCES).forEach((k) => { ANTICS[k] = (ok, asked) => danceAs(k, ok, asked); });
   // Every trick has a kind: broom stunts, dances, memes, on foot, and playing with the page
   const KINDS = {
     broom: ['loop', 'zoom', 'sweep', 'heart', 'spin', 'peekaboo', 'firefly', 'surf', 'sneeze', 'hello', 'barrel-roll', 'figure-eight', 'zigzag', 'dvd',
-      'orbit', 'teleport', 'rocket', 'yoyo', 'tornado', 'bounce'],
+      'orbit', 'teleport', 'rocket', 'yoyo', 'tornado', 'bounce', 'juggle', 'bubbles'],
     dance: Object.keys(DANCES),
     meme: ['deal-with-it', 'big-brain', 'stonks', 'loading', 'works-on-my-machine', 'error-404', 'sheesh', 'bruh', 'npc', 'vibe-check', 'touch-grass',
       'floor-is-lava', 'speedrun', 'hacker', 'mic-drop', 'let-him-cook', 'caught-4k', 'sus', 'ctrl-z', 'main-character'],
     feet: ['walk', 'run'],
     page: ['spin-name', 'spin-title', 'spin-laptop', 'spin-globe', 'flip-cards', 'bounce-socials', 'page-party', 'prank-name', 'hide-laptop', 'judge-photo',
-      'spin-photo', 'poke']
+      'spin-photo', 'poke', 'throw', 'drag', 'take'],
+    make: ['paint-photo', 'code', 'doodle']
   };
   const kindOf = (name) => Object.keys(KINDS).find((k) => KINDS[k].includes(name)) || '';
   // A page trick needs its thing on screen (a surprise never scrolls the page; asked for by name, it does)
@@ -4911,13 +6114,20 @@
     'hide-laptop': () => { const PS = window.PortfolioScene; return current === 'home' && !!(PS && PS.where && PS.where().visible); },
     'judge-photo': () => onScreen($('.profile-frame'), 60),
     'spin-photo': () => onScreen($('.profile-frame'), 60),
-    poke: () => !!randomPoke()
+    poke: () => !!randomPoke(),
+    throw: () => handyThings('throw').length > 0,
+    drag: () => handyThings('drag').length > 0,
+    take: () => handyThings('take').length > 0,
+    'paint-photo': () => !!STUDIO && picturesOn().length > 0,
+    code: () => !!STUDIO && deskVisible(),
+    doodle: () => !!STUDIO
   };
   const canDo = (n) => !CAN[n] || CAN[n]();
-  // A surprise: a broom stunt most often, then a meme, a dance, something with the page, a stroll
+  // A surprise: a broom stunt most often, then something with the page, a meme, a dance, something he makes, a stroll
   function pickAntic(asked) {
-    const w = asked ? [['broom', 0.45], ['meme', 0.3], ['dance', 0.25]]
-      : sheet() ? [['broom', 0.45], ['meme', 0.3], ['dance', 0.2], ['feet', 0.05]] : [['broom', 0.32], ['meme', 0.26], ['dance', 0.2], ['page', 0.14], ['feet', 0.08]];
+    const w = asked ? [['broom', 0.36], ['meme', 0.24], ['dance', 0.18], ['page', 0.12], ['make', 0.1]]
+      : sheet() ? [['broom', 0.4], ['meme', 0.24], ['dance', 0.16], ['page', 0.08], ['make', 0.08], ['feet', 0.04]]
+        : [['broom', 0.24], ['page', 0.22], ['meme', 0.18], ['dance', 0.15], ['make', 0.15], ['feet', 0.06]];
     let r = Math.random(), kind = w[0][0];
     for (const [k, p] of w) { if ((r -= p) < 0) { kind = k; break; } }
     const list = KINDS[kind].filter((n) => n !== anticLast && canDo(n));
@@ -5425,8 +6635,8 @@
   async function wanderHop() {
     const tok = wTok, ok = () => tok === wTok && mode === 'home';
     const near = ptr && performance.now() - ptr.t < 4000;
-    const w = sheet() ? [['walk', 0.75], ['look', 0.25]]
-      : [['walk', 0.24], ['run', 0.07], ['stand', 0.21], ['hover', 0.15], ['curious', near ? 0.11 : 0], ['look', 0.1], ['fidget', 0.12]];
+    const w = sheet() ? [['walk', 0.6], ['look', 0.18], ['fidget', 0.22]]
+      : [['walk', 0.24], ['run', 0.07], ['stand', 0.21], ['hover', 0.15], ['curious', near ? 0.11 : 0], ['look', 0.08], ['fidget', 0.2]];
     let r = Math.random() * w.reduce((s, k) => s + k[1], 0), kind = w[0][0];
     for (const [k, p] of w) { if ((r -= p) < 0) { kind = k; break; } }
     switch (kind) {
@@ -5522,16 +6732,69 @@
     if (!hang && mode === 'home') faceIn();
     return true;
   }
-  // A little something on the spot: whistles, stretches, hops, taps his foot, waves
+  /* A little something on the spot, never the same twice in a row: he whistles, stretches, hops, taps his foot, waves… or has
+     a coffee, writes a bit of code on his mini laptop, blows soap bubbles, juggles, or nods along to a tune in his head */
+  const FIDGETS = {
+    whistle: () => { emote('innocence', 2600); },
+    stretch: () => { emote('contentment', 2200); moveFx(MOTIONS.breathe[0], { duration: 1800, easing: 'ease-in-out' }); },
+    hops: (ok) => { moveFx(MOTIONS.hop[0], { duration: 460 }); setTimeout(() => { if (ok()) moveFx(MOTIONS.hop[0], { duration: 460 }); }, 520); },
+    tap: () => { emote('patience', 2000); moveFx(MOTIONS.tap[0], { duration: 900 }); },
+    wave: () => { emote('friendliness', 2000); setPose('wave', 1500); },
+    async coffee(ok) {
+      summonFor('☕', 3900);
+      emote('contentment', 1500);
+      for (let i = 0; i < 2; i++) {                  // sip… sip…
+        if (!(await hold(ok, 700))) return;
+        moveFx([T('none'), T('translateY(-2px) rotate(-7deg)', 0.3), T('translateY(-2px) rotate(-7deg)', 0.7), T('none')], { duration: 900, easing: 'ease-in-out' });
+      }
+      if (!(await hold(ok, 1000))) return;
+      emote('energy', 1800);
+      moveFx(MOTIONS.shiver[0], { duration: 520 });
+      if (Math.random() < 0.5) shout(pick(['Ahh… ☕', 'Coffee: loaded! ☕', 'That hits the spot! ☕']), 1300);
+    },
+    async code(ok) {
+      holdTool('laptop');
+      setPose('type');
+      setMood('focused', 4200);
+      for (let i = 0; i < 4; i++) { puff([pick(['{ }', '</>', ';', '( )', '=>', '0101'])], 1, 'code'); if (!(await hold(ok, 850))) return; }
+      holdTool('');
+      setPose('cheer', 900);
+      emote('pride', 1800);
+      if (Math.random() < 0.5) shout(pick(['Bug fixed! 🐛✅', 'Deployed! 🚀', '0 errors! ✨']), 1300);
+    },
+    async bubbles(ok) {
+      emote('whimsy', 3600);
+      for (let i = 0; i < 4; i++) {
+        moveFx([T('none'), T('scale(1.07)', 0.35), T('scale(.97)', 0.65), T('none')], { duration: 620, easing: 'ease-in-out' });
+        puff(['', '', ''], 3, 'soap');
+        if (!(await hold(ok, 760))) return;
+      }
+    },
+    async juggle(ok) {
+      const balls = summon('●', { at: 'juggle', ms: 4300 });
+      if (balls) balls.innerHTML = '<i><b></b></i>'.repeat(3);
+      emote('concentration', 2400);
+      setPose('juggle');
+      for (let t = 0; t < 4100; t += 300) { lookAt(me.x + S * (0.5 + Math.sin(t / 190) * 0.3), me.y - S * 0.5, 400); if (!(await hold(ok, 300))) { unsummon(balls); return; } }
+      gazeHold = 0;
+      setPose('cheer', 900);
+      emote('pride', 1800);
+      if (Math.random() < 0.5) shout(pick(['Ta-da! 🤹', 'Did you see that? 🤹', 'Circus, here I come! 🎪']), 1300);
+    },
+    async tune(ok) {
+      emote('happiness', 3400);
+      for (let i = 0; i < 4; i++) {
+        moveFx([T('none'), T(`rotate(${i % 2 ? 8 : -8}deg) translateY(3px)`, 0.45), T('none')], { duration: 620, easing: 'ease-in-out' });
+        puff([i % 2 ? '🎶' : '🎵'], 1);
+        if (!(await hold(ok, 640))) return;
+      }
+    }
+  };
+  let fidgetLast = '';
   async function fidget(ok) {
-    pick([
-      () => emote('innocence', 2600),
-      () => { emote('contentment', 2200); moveFx(MOTIONS.breathe[0], { duration: 1800, easing: 'ease-in-out' }); },
-      () => { moveFx(MOTIONS.hop[0], { duration: 460 }); setTimeout(() => { if (ok()) moveFx(MOTIONS.hop[0], { duration: 460 }); }, 520); },
-      () => { emote('patience', 2000); moveFx(MOTIONS.tap[0], { duration: 900 }); },
-      () => { emote('friendliness', 2000); setPose('wave', 1500); }
-    ])();
-    return hold(ok, 2400);
+    fidgetLast = pick(Object.keys(FIDGETS).filter((n) => n !== fidgetLast));
+    await FIDGETS[fidgetLast](ok);
+    return hold(ok, 2000);
   }
   // Back to his corner: on foot if he's down on the floor, else on his broom
   async function wanderHome() {
@@ -5583,7 +6846,7 @@
       case 'wake': wake(true); break;
       case 'home': homeAt = null; if (mode === 'docked') wave(); else await goHome(); break;
       case 'peek': await peek(); break;
-      case 'trick': trick(a.name, a.line); break;    // (not awaited: the chat carries on while he flies)
+      case 'trick': artWant = a.want || null; trick(a.name, a.line); break;    // (not awaited: the chat carries on while he flies)
       case 'poke': pokeWant = { fx: a.fx, thing: a.thing }; trick('poke'); break;
       case 'summon': summonFor(a.char, a.ms); break;
       case 'puff': puff(a.chars || ['✨'], a.n || 2); break;
@@ -5671,8 +6934,8 @@
   }
 
   /* A message for the owner, written right here in the chat. One box at a time; an unsent draft is kept (Cancel or
-     asking again brings it back). What's typed in the box goes to the Worker's Inbox only, never to Claude, and the
-     box speaks English unless the visitor is writing in Filipino. */
+     asking again brings it back). What's typed in the box goes to the Worker's Inbox (and from there to the owner's
+     Gmail, if that's turned on), never to Claude. The box speaks English unless the visitor is writing in Filipino. */
   const MSG_UI = {
     en: { title: `Message for ${FIRST}`, ph: 'Write your message…', from: 'Your name or email (optional)', fromPh: 'Your name or email (optional)',
       note: `Add your email if you'd like a reply. Only ${FIRST} reads this, so please don't include passwords or other private info.`, cancel: 'Cancel', send: 'Send', sending: 'Sending…',
@@ -5891,6 +7154,13 @@
     ctx.last = { kind: 'ai' };
     return r;
   }
+  // "doodle cat", "paint-photo neon crown", "code gravity": a thing to make, and how. The visitor's own words win, when they said how
+  function artActions(k) {
+    const [name, ...how] = k.split(/[\s:,/]+/), own = artAsk(lastAsked()), one = (list) => how.find((w) => (list || []).includes(w)), S0 = STUDIO || {};
+    const want = own && own.name === name ? own.want : name === 'doodle' ? { air: how[0] } : name === 'code' ? { prog: how[0] }
+      : { style: one(S0.STYLES), doodle: one(S0.DOODLES), what: one(['diploma']) };
+    return [EZ('trick', { name, want })];
+  }
   function aiActions(action, target) {
     const k = target.toLowerCase(), num = /^\d+$/.test(k) ? Number(k) - 1 : -1;
     const find = (list, prop) => {
@@ -5918,7 +7188,7 @@
       case 'sing': return hSing().actions;
       case 'message': return MSG_ON ? [{ do: 'compose', text: target.slice(0, MSG_MAX) }] : [];
       case 'color': { if (/^(reset|normal|default)$/.test(k)) return hUncolor().actions; const r = hRecolor(normalize('turn ' + (k || 'colors'))); return r ? r.actions : []; }
-      case 'trick': return k === 'dance' ? hDance().actions : k === 'meme' ? hMeme().actions : k === 'spin-laptop' ? hLaptop().actions
+      case 'trick': return KINDS.make.includes(k.split(/[\s:,/]+/)[0]) ? artActions(k) : k === 'dance' ? hDance().actions : k === 'meme' ? hMeme().actions : k === 'spin-laptop' ? hLaptop().actions
         : k === 'spin-globe' ? hGlobe().actions : TRICKS[k] || [];
       case 'poke': {                                 // "shake buttons": what to do, then to what
         const [fx, thing] = k.split(/[\s,:/-]+/);
@@ -6062,7 +7332,7 @@
     const y = scrollY + r.top - top - (r.height < room ? (room - r.height) / 2 : 0);
     autoScrollUntil = performance.now() + 1500;
     window.scrollTo({ top: Math.max(0, Math.round(y)), behavior: reduceMotion ? 'auto' : 'smooth' });
-    return new Promise((resolve) => settle(resolve));
+    return new Promise((resolve) => settle(resolve, y));
   }
   const textOf = (el) => (el ? el.textContent.trim().toLowerCase() : '');
   const sectionTitle = (id) => $(`#${id} .section-head h2`);
@@ -6072,16 +7342,17 @@
   const tlCard = (i) => { const it = $$('#timeline .tl-item')[i]; return it ? $('.tl-card', it) || it : null; };
   const infoRow = (key) => $$('#info-list li').find((li) => textOf(li.firstElementChild) === String(key).toLowerCase());
 
-  // Resolves once smooth scrolling has come to rest
-  function settle(cb) {
-    const t0 = performance.now();
-    let last = -1, still = 0;
+  // Resolves once smooth scrolling has come to rest. goal: where it's heading, give or take (a busy page starts a bit late)
+  function settle(cb, goal, give = 2) {
+    const t0 = performance.now(), y0 = window.scrollY, end = document.documentElement.scrollHeight - innerHeight;
+    let last = -1, still = 0, off = goal == null || Math.abs(Math.min(Math.max(goal, 0), end) - y0) <= give;      // (off: on its way, or already there)
     (function check() {
       const y = window.scrollY, t = performance.now() - t0;
+      if (Math.abs(y - y0) > 1) off = true;
       still = Math.abs(y - last) < 0.5 ? still + 1 : 0;
       last = y;
       autoScrollUntil = Math.max(autoScrollUntil, performance.now() + 150);   // our own scrolling, not the visitor's
-      if ((t > 150 && still >= 5) || t > 2400) cb();
+      if ((t > 150 && still >= 5 && (off || t > 1000)) || t > 2400) cb();
       else requestAnimationFrame(check);
     })();
   }
@@ -6123,13 +7394,14 @@
       if (isOpen()) fold(); else stageReply(showing);
       return showAt(target, spot);
     }
+    const r = target.getBoundingClientRect(), goal = scrollY + (block === 'center' ? r.top + (r.height - innerHeight) / 2 : r.top);
     scrollToEl(target, block || 'start');
     return new Promise((resolve) => settle(() => {
       if (hiddenByPanel(spot)) { fold(); showAt(target, spot).then(resolve); return; }
       if (spot) spotlight(spot);
       if (spot && !reduceMotion) perch(spot, 2600).then(resolve);       // a quick visit, then back to his seat
       else resolve();
-    }));
+    }, goal, 160));
   }
 
   // Turning talk into action: each thing he does on the page leaves a little note in the chat ("⚡ Flew you to Skills")
@@ -6157,7 +7429,8 @@
   const PAGE_DID = { 'spin-name': `Spinning the letters of **${FULL}**`, 'spin-title': 'Spinning the **section title**', 'spin-laptop': 'Spinning the **laptop**',
     'spin-globe': 'Spinning the **skills globe**', 'flip-cards': 'Flipping the **cards** on screen', 'bounce-socials': 'Bouncing the **social links**',
     'page-party': 'Throwing a **page party**', 'prank-name': `Borrowing a letter from **${FULL}**`, 'hide-laptop': 'Hiding in the **laptop**',
-    'judge-photo': `Judging **${FIRST}'s photo**`, 'spin-photo': `Spinning **${FIRST}'s photo**` };
+    'judge-photo': `Judging **${FIRST}'s photo**`, 'spin-photo': `Spinning **${FIRST}'s photo**`, 'paint-photo': 'Painting a **masterpiece**', doodle: 'Drawing in **the air**',
+    code: 'Writing some **code**', throw: 'Throwing **things around**', drag: 'Dragging **something away**', take: 'Borrowing **something**' };
   // Off to something in another part of the page (a skill, a project, the certificates…): he presses that part's link
   // in the menu on the way, like the visitor would, then shows it
   async function goVia(id, target, spot, block) {
@@ -7422,8 +8695,53 @@
     o.start(at);
     o.stop(at + dur + 0.02);
   }
-  // Sound effects for his tricks: a list of [delay s, Hz, length s, volume, hop] beeps (or a function for odd ones)
+  // A breath of noise that slides from one pitch to another: a brush on canvas, water, something flying past
+  let hiss = null;
+  function noise(at, dur, vol, f0, f1, q) {
+    if (!hiss || hiss.sampleRate !== actx.sampleRate) {
+      hiss = actx.createBuffer(1, actx.sampleRate, actx.sampleRate);
+      const d = hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    const src = actx.createBufferSource(), bp = actx.createBiquadFilter(), g = actx.createGain();
+    src.buffer = hiss;
+    bp.type = 'bandpass';
+    bp.Q.value = q || 1;
+    bp.frequency.setValueAtTime(f0, at);
+    bp.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(actx.destination);
+    src.start(at, Math.random() * 0.5);
+    src.stop(at + dur + 0.02);
+  }
+  function glide(at, f0, f1, dur, vol, type) {       // a note that slides: a whistle, a thud
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.setValueAtTime(f0, at);
+    o.frequency.exponentialRampToValueAtTime(f1, at + dur);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + Math.min(0.02, dur * 0.2));
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g);
+    g.connect(actx.destination);
+    o.start(at);
+    o.stop(at + dur + 0.02);
+  }
+  // Sound effects for his tricks: a list of [delay s, Hz, length s, volume, hop] beeps, or (for the odd ones) a function
+  // of the audio time that makes its own sound and may give back some beeps too
   const SFX = {
+    key: (t) => { noise(t, 0.03, 0.05, rnd(2600, 3600), 1700, 1.5); glide(t, rnd(900, 1200), 420, 0.025, 0.02); },
+    swish: (t) => { noise(t, 0.2, 0.05, 1300, 3400, 1.2); },
+    whoosh: (t) => { noise(t, 0.36, 0.09, 420, 2600, 1.4); },
+    splash: (t) => { noise(t, 1.1, 0.09, 3000, 420, 0.7); [0.1, 0.24, 0.42, 0.66].forEach((d) => glide(t + d, rnd(420, 700), rnd(900, 1500), 0.07, 0.03)); },
+    thud: (t) => { glide(t, 165, 48, 0.17, 0.2); noise(t, 0.05, 0.04, 700, 200, 0.8); },
+    tock: (t) => { glide(t, 640, 260, 0.05, 0.07); },
+    creak: (t) => { glide(t, 150, 215, 0.2, 0.05, 'triangle'); glide(t + 0.22, 190, 280, 0.2, 0.05, 'triangle'); },
+    whistle: (t) => { glide(t, 1300, 2300, 0.24, 0.05); glide(t + 0.28, 2300, 1250, 0.36, 0.05); },
     beepboop: [[0, 880, 0.07, 0.06], [0.09, 659, 0.1, 0.06, 1.335]],
     glitch: () => [0, 1, 2, 3, 4, 5].map((i) => [i * 0.045, 300 + Math.random() * 1400, 0.035, 0.05]),
     boost: [[0, 523, 0.06, 0.05], [0.06, 659, 0.06, 0.05], [0.12, 784, 0.06, 0.055], [0.18, 1047, 0.16, 0.06, 1.335]],
@@ -7438,8 +8756,7 @@
   function sfx(name) {
     const f = SFX[name];
     if (!f) return;
-    const list = typeof f === 'function' ? f() : f;
-    voiceGo((t) => list.forEach(([d, hz, dur, vol, step]) => beep(t + d, hz, dur, vol, step)));
+    voiceGo((t) => (typeof f === 'function' ? f(t) || [] : f).forEach(([d, hz, dur, vol, step]) => beep(t + d, hz, dur, vol, step)));
   }
   function voiceGo(play) {                           // play(t): his sounds, scheduled from audio time t
     if (!voiceOn || !actx || song || document.hidden) return;

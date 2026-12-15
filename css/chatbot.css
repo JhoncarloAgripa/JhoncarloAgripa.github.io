@@ -174,6 +174,20 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez[data-pose="push"] .ez-arm.r { transform: rotate(-92deg); }
 .ez[data-pose="surf"] .ez-arm.l { transform: rotate(100deg); }
 .ez[data-pose="surf"] .ez-arm.r { transform: rotate(-84deg); }
+.ez[data-pose="paint"] .ez-arm.l { transform: rotate(62deg); }            /* palette out behind him, brush out in front */
+.ez[data-pose="paint"] .ez-arm.r { transform: rotate(-96deg); animation: ez-dab .15s ease-in-out .3s infinite alternate; }
+.ez[data-pose="draw"] .ez-arm.l { transform: rotate(40deg); }
+.ez[data-pose="draw"] .ez-arm.r { transform: rotate(-96deg); }
+.ez[data-pose="juggle"] .ez-arm.l { animation: ez-jug-l .375s ease-in-out infinite alternate; }
+.ez[data-pose="juggle"] .ez-arm.r { animation: ez-jug-r .375s ease-in-out infinite alternate; }
+@keyframes ez-jug-l { from { transform: rotate(62deg); } to { transform: rotate(96deg); } }
+@keyframes ez-jug-r { from { transform: rotate(-96deg); } to { transform: rotate(-62deg); } }
+.ez[data-pose="type"] .ez-arm.l { animation: ez-type-l .13s ease-in-out infinite alternate; }
+.ez[data-pose="type"] .ez-arm.r { animation: ez-type-r .11s ease-in-out infinite alternate; }
+.ez[data-pose="carry"] .ez-arm.l { transform: rotate(152deg); animation: none; }           /* both hands up: something's on his head */
+.ez[data-pose="carry"] .ez-arm.r { transform: rotate(-152deg); animation: none; }
+.ez[data-pose="pull"] .ez-arm.l { transform: rotate(84deg); }             /* both hands behind him, on a rope */
+.ez[data-pose="pull"] .ez-arm.r { transform: rotate(58deg); }
 .ez[data-pose="flail"] .ez-arm.l { animation: ez-flail-l .2s ease-in-out infinite alternate; }
 .ez[data-pose="flail"] .ez-arm.r { animation: ez-flail-r .2s ease-in-out infinite alternate; }
 
@@ -326,6 +340,21 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)) saturate(.9);
 }
 .ez-summon.behind.west { margin-left: calc(var(--ez-size) * -.26); }   /* (in his corner: all of it stays on screen) */
+.ez-summon.juggle { left: 50%; top: calc(var(--ez-size) * .3); width: 0; height: 0; filter: none; }   /* three balls, from hand to hand (JS: FIDGETS.juggle) */
+.ez-summon.juggle i { position: absolute; left: 0; top: 0; animation: ez-juggle-x 1.5s linear infinite; }
+.ez-summon.juggle b {
+  position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #fff 0 12%, transparent 26%), #f472b6; box-shadow: 0 3px 6px rgba(0, 0, 0, .4); animation: ez-juggle-y .75s infinite;
+}
+.ez-summon.juggle i:nth-child(2) b { background-color: #fde047; }
+.ez-summon.juggle i:nth-child(3) b { background-color: #38bdf8; }
+.ez-summon.juggle i:nth-child(2), .ez-summon.juggle i:nth-child(2) b { animation-delay: -.5s; }
+.ez-summon.juggle i:nth-child(3), .ez-summon.juggle i:nth-child(3) b { animation-delay: -1s; }
+@keyframes ez-juggle-x { 0%, 100% { transform: translateX(calc(var(--ez-size) * -.66)); } 50% { transform: translateX(calc(var(--ez-size) * .66)); } }
+@keyframes ez-juggle-y {
+  0%, 100% { transform: none; animation-timing-function: cubic-bezier(.2, .55, .45, 1); }
+  50% { transform: translateY(calc(var(--ez-size) * -1.05)); animation-timing-function: cubic-bezier(.55, 0, .8, .45); }
+}
 .ez.in-bed .ez-rig { opacity: 0; transition: opacity .3s; }   /* (his legs and broom are under the covers) */
 .ez-held {                                             /* a letter he plucked out of the name, held up in his hand */
   position: absolute; left: 84%; top: -6%; pointer-events: none;
@@ -357,11 +386,99 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez-letter { display: inline-block; white-space: pre; }
 .gradient-text.ez-split { background: none; }
 .ez-letter.grad { background-image: var(--grad); background-repeat: no-repeat; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ez-letter.grad { padding: .16em .1em .2em; margin: -.16em -.1em -.2em; }   /* (the gradient only paints inside the box: room for the tails of g and p) */
+
+/* ---------- His studio: painting the pictures, drawing in the air, writing programs (js/studio.js has the paint and the code) ---------- */
+/* what he holds for it (drawn in js/chatbot.js TOOLS; JS: data-tool) */
+.ez-tool { transform-box: view-box; opacity: 0; scale: .2; transition: opacity .2s, scale .35s cubic-bezier(.3, 1.6, .5, 1); }
+.ez-tool.brush { transform-origin: 42px 76.2px; }
+.ez-tool.palette { transform-origin: 22px 76.2px; }
+.ez-tool.laptop { transform-origin: 52px 74px; }
+.ez[data-tool="paint"] :is(.ez-tool.brush, .ez-tool.palette), .ez[data-tool="brush"] .ez-tool.brush, .ez[data-tool="laptop"] .ez-tool.laptop { opacity: 1; scale: 1; }
+.ez-bristle { fill: var(--ez-paint, #f472b6); stroke: rgba(6, 38, 27, .5); stroke-width: .7; transition: fill .2s; }
+.ez-beam { animation: ez-beam .7s ease-in-out infinite alternate; }
+.ez-beret { position: absolute; left: 5%; top: -21%; width: 90%; z-index: 2; rotate: -7deg; pointer-events: none; }
+.ez-beret svg { display: block; width: 100%; height: auto; }
+.ez-splat { position: absolute; z-index: 1; width: 13%; height: 12%; border-radius: 52% 48% 60% 40% / 46% 58% 42% 54%; pointer-events: none; }
+.ez-drop { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; }
+/* the painting over a picture, its gold frame and the little plaque under it */
+.ez-canvas { position: absolute; display: block; pointer-events: none; }
+.ez-gold { position: absolute; inset: -13px; z-index: 2; pointer-events: none; transform: translateZ(32px); filter: drop-shadow(0 9px 14px rgba(0, 0, 0, .55)); }
+.ez-gold::before {
+  content: ''; position: absolute; inset: 0; padding: 15px; border-radius: 38px;
+  background: conic-gradient(from 30deg, #8a5a12, #f6d77a 8%, #b8791f 18%, #fff3c4 27%, #b07416 38%, #f3cf68 50%, #8a5a12 60%, #ffe9a8 72%, #a86b14 84%, #f6d77a 93%, #8a5a12);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.ez-gold.inside { inset: 0; transform: none; }
+.ez-gold.inside::before { padding: 10px; border-radius: 20px 20px 0 0; }
+.ez-plaque {
+  position: absolute; right: 2px; bottom: -62px; z-index: 4; padding: 7px 14px 8px; border-radius: 4px; pointer-events: none;
+  text-align: center; white-space: nowrap; color: #3b2406; transform: translateZ(74px);
+  background: linear-gradient(160deg, #f8e3a1, #d3a03b 45%, #f1d27c 70%, #b07a1e);
+  box-shadow: 0 8px 18px -6px rgba(0, 0, 0, .7), inset 0 0 0 1.5px rgba(90, 55, 8, .55);
+  font: italic 600 .88rem/1.25 Georgia, 'Times New Roman', serif;
+}
+.ez-plaque small { display: block; font: 500 .62rem/1.45 var(--font-mono, monospace); opacity: .9; }
+.ez-plaque.inside { right: auto; left: 50%; bottom: 14px; translate: -50% 0; transform: none; }
+.profile-wrap:has(.ez-plaque) { position: relative; z-index: 1; }          /* in front of the text: on phones that starts right under the photo */
+@media (max-width: 960px) { .ez-plaque { bottom: -41px; padding: 4px 12px 5px; } .ez-plaque small { font-size: .56rem; } }
+/* his doodles in the air: lines of light */
+.ez-air { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 0 16px currentColor); }
+.ez-air svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ez-air path { fill: none; stroke: currentColor; stroke-width: 4.2; stroke-linecap: round; stroke-linejoin: round; }
+/* his code, in a window beside him (on the first page he borrows the 3D laptop's screen instead: js/scene.js) */
+.ez-code {
+  position: fixed; left: 0; top: 0; z-index: 71; width: min(430px, calc(100vw - 24px)); pointer-events: none; overflow: hidden;
+  border-radius: 14px; border: 1px solid rgba(110, 231, 183, .35); background: #0a1411; text-align: left;
+  box-shadow: 0 30px 70px -20px rgba(0, 0, 0, .85), 0 0 46px -14px rgba(45, 212, 191, .6);
+  font: 500 1rem/1.62 var(--font-mono, ui-monospace, Consolas, monospace); color: #e6f4ee;
+}
+.ez-code > span { display: block; }
+.ez-code .bar { display: flex; align-items: center; gap: 7px; padding: 9px 12px; background: #0f1d18; border-bottom: 1px solid rgba(110, 231, 183, .14); }
+.ez-code .bar i { width: 10px; height: 10px; border-radius: 50%; background: #ff6b6b; }
+.ez-code .bar i:nth-child(2) { background: #ffd166; }
+.ez-code .bar i:nth-child(3) { background: #6ee7b7; }
+.ez-code .bar em { margin-left: 6px; font-style: normal; font-size: .8rem; color: #9fe9c8; }
+.ez-code .bar strong { margin-left: auto; padding: 1px 11px; border-radius: 999px; font: 700 .74rem/1.7 var(--font-head); color: #06130e; background: #6ee7b7; transition: scale .12s, background .12s; }
+.ez-code .bar strong.on { scale: .86; background: var(--a3); }
+.ez-code .src { min-height: 7.3em; padding: 11px 12px 2px 0; }
+.ez-code .ln { display: flex; gap: 12px; white-space: pre; }
+.ez-code .ln u { flex: none; width: 2em; text-align: right; text-decoration: none; color: #3c5a4f; }
+.ez-code .ln i { font-style: normal; }
+.ez-code .ln i.bad { text-decoration: underline wavy #ff6b6b 2px; text-underline-offset: 4px; }
+.ez-code .ln b { display: inline-block; width: 2px; height: 1.2em; margin-right: -2px; vertical-align: -.24em; background: #6ee7b7; }
+.ez-code .out { margin: 6px 12px 12px; padding: 6px 11px; border-radius: 8px; font-size: .82rem; background: rgba(255, 255, 255, .03); color: #9fb8ad; }
+.ez-code .out.err { background: rgba(239, 68, 68, .14); color: #fca5a5; box-shadow: inset 0 0 0 1px rgba(239, 68, 68, .4); }
+.ez-code .out.ok { background: rgba(74, 222, 128, .12); color: #86efac; box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .35); }
+/* what his programs do: HELLO WORLD in big letters, and light mode (everything under it turns inside out) */
+.ez-hello { position: fixed; left: 50%; top: 42%; z-index: 70; translate: -50% -50%; pointer-events: none; white-space: nowrap; text-align: center; font: 800 clamp(2.5rem, 10vw, 7.5rem)/1.05 var(--font-head); }
+.ez-hello i { display: inline-block; font-style: normal; text-shadow: 0 6px 0 rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .6); }
+.ez-light { position: fixed; inset: 0; z-index: 59; background: #fff; mix-blend-mode: difference; pointer-events: none; }
+
+/* ---------- Hands on the page: what he throws, drags and takes with him (a copy; the real thing waits where it was, see-through) ---------- */
+.ez-copy { position: fixed !important; left: 0 !important; top: 0 !important; z-index: 73 !important; margin: 0 !important; pointer-events: none !important; will-change: transform; transform-origin: 50% 50% !important; }
+.ez-copy.behind { z-index: 71 !important; }
+.ez-rope {
+  position: fixed; left: 0; top: -1.5px; z-index: 72; width: 100px; height: 3px; border-radius: 3px; pointer-events: none; transform-origin: 0 50%;
+  background: repeating-linear-gradient(115deg, #e3b878 0 5px, #a87434 5px 9px); box-shadow: 0 2px 5px rgba(0, 0, 0, .5);
+}
+@keyframes ez-dab { from { transform: rotate(-91deg); } to { transform: rotate(-101deg); } }
+@keyframes ez-type-l { from { transform: rotate(-66deg); } to { transform: rotate(-54deg); } }
+@keyframes ez-type-r { from { transform: rotate(-36deg); } to { transform: rotate(-50deg); } }
+@keyframes ez-beam { from { opacity: .16; } to { opacity: .34; } }
 
 /* floating hearts, notes, z's */
 .ez-fx { position: absolute; left: 50%; top: 18%; width: 0; height: 0; pointer-events: none; }
 .ez-p { position: absolute; left: -10px; top: -10px; font-size: 18px; line-height: 1; pointer-events: none; }
 .ez-p.z { font: 700 15px var(--font-head); color: #a7f3d0; }
+.ez-p.code { font: 700 13px var(--font-mono, ui-monospace, monospace); color: #86efac; text-shadow: 0 0 10px rgba(74, 222, 128, .6); white-space: nowrap; }
+.ez-p.soap {                                            /* a soap bubble */
+  width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .8);
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .95) 0 9%, rgba(186, 230, 253, .2) 24%, rgba(244, 114, 182, .16) 62%, rgba(125, 211, 252, .4));
+}
+.ez-p.soap:nth-child(3n) { width: 12px; height: 12px; }
+.ez-p.soap:nth-child(3n + 1) { width: 24px; height: 24px; }
 
 /* speech bubble: talks toward the roomier side (classes set by JS) */
 .ez-bubble {

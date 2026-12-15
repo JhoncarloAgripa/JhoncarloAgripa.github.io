@@ -450,7 +450,42 @@
   const TOTAL = CODE.reduce((n, l) => n + l.length + 1, 0);
   let typed = 0, holdT = 0, lastDrawn = -1, caretOn = true;
 
+  // Lent to the chatbot: now and then he writes a little program on this laptop (it turns to face the visitor, in
+  // letters big enough to read), or picks the whole thing up and carries it about (see PortfolioScene below)
+  let desk = null, deskK = 0, deskTurn = 0;        // his program on the screen; how far the laptop has turned to the visitor (0…1)
+  let held = null, heldK = 1, roll = 0, snapT = 0, velX = 0, velY = 0;
+  function drawDesk() {
+    const d = desk, X = 96, run = d.kind === 'run';
+    sg.fillStyle = '#0a1411'; sg.fillRect(0, 0, 1024, 640);
+    sg.fillStyle = '#0f1d18'; sg.fillRect(0, 0, 1024, 72);
+    ['#ff6b6b', '#ffd166', '#6ee7b7'].forEach((c, i) => { sg.fillStyle = c; sg.beginPath(); sg.arc(38 + i * 32, 36, 11, 0, Math.PI * 2); sg.fill(); });
+    sg.fillStyle = '#9fe9c8'; sg.font = '32px Consolas, "Courier New", monospace'; sg.fillText(d.file, 150, 47);
+    sg.fillStyle = run ? '#bef264' : '#6ee7b7'; sg.fillRect(846, run ? 18 : 13, 158, 46);
+    sg.fillStyle = '#06130e'; sg.font = 'bold 30px Consolas, "Courier New", monospace'; sg.fillText('\u25b6 Run', 872, run ? 51 : 46);
+    sg.font = '52px Consolas, "Courier New", monospace';
+    const cw = sg.measureText('0').width;
+    d.lines.forEach((parts, i) => {
+      const y = 144 + i * 66;
+      sg.fillStyle = '#3c5a4f'; sg.fillText(String(i + 1), 30, y);
+      let x = X;
+      parts.forEach(([t, col]) => { sg.fillStyle = col; sg.fillText(t, x, y); x += sg.measureText(t).width; });
+      if (d.bad && d.bad[0] === i) {                // a red squiggle under what's wrong
+        sg.strokeStyle = '#ff6b6b'; sg.lineWidth = 5; sg.beginPath();
+        for (let q = X + d.bad[1] * cw, n = 0; q <= X + d.bad[2] * cw; q += 7, n++) sg.lineTo(q, y + 13 + (n % 2 ? 4 : -4));
+        sg.stroke();
+      }
+      if (d.row === i && caretOn) { sg.fillStyle = '#6ee7b7'; sg.fillRect(X + d.col * cw + 1, y - 43, 7, 54); }
+    });
+    if (d.out) {
+      const y = 144 + d.lines.length * 66 - 34, [bg, ink] = { err: ['#3a1418', '#fca5a5'], ok: ['#10331f', '#86efac'] }[d.kind] || ['#12201b', '#9fb8ad'];
+      sg.fillStyle = bg; sg.fillRect(22, y, 980, 66);
+      sg.fillStyle = ink; sg.font = '36px Consolas, "Courier New", monospace'; sg.fillText(d.out, 42, y + 45);
+    }
+    screenTex.needsUpdate = true;
+  }
+
   function drawScreen() {
+    if (desk) { drawDesk(); return; }
     sg.fillStyle = '#0a1411'; sg.fillRect(0, 0, 1024, 640);
     sg.fillStyle = '#0f1d18'; sg.fillRect(0, 0, 1024, 54);
     ['#ff6b6b', '#ffd166', '#6ee7b7'].forEach((c, i) => { sg.fillStyle = c; sg.beginPath(); sg.arc(34 + i * 28, 27, 9, 0, Math.PI * 2); sg.fill(); });
@@ -567,15 +602,36 @@
 
   // Click the laptop → it spins (angular impulse + damping)
   let spinVel = 0;
-  const onScr = new THREE.Vector3(), edge = new THREE.Vector3();
+  const onScr = new THREE.Vector3(), edge = new THREE.Vector3(), keyAt = new THREE.Vector3(), reach = new THREE.Vector3();
   window.PortfolioScene = {
     spin(v = 9) { spinVel += v; },                     // lets the chatbot spin it too…
     where() {                                          // …and fly over to it: where it is on screen (px) and how wide
       onScr.copy(laptop.position).project(camera);
-      edge.set(laptop.position.x + 1.6 * ls, laptop.position.y, laptop.position.z).project(camera);
+      edge.set(laptop.position.x + 1.6 * laptop.scale.x, laptop.position.y, laptop.position.z).project(camera);
       const x = ((onScr.x + 1) / 2) * window.innerWidth, y = ((1 - onScr.y) / 2) * window.innerHeight;
       const w = Math.abs(edge.x - onScr.x) * window.innerWidth;
       return { x, y, w, visible: onScr.z < 1 && x > w / 2 && x < window.innerWidth - w / 2 && y > 0 && y < window.innerHeight };
+    },
+    /** Write a program on its screen: { file, lines: [[[text, colour], …], …], row, col, bad: [line, from, to], out, kind }.
+        It turns to face the visitor. null: it goes back to what it was doing. */
+    code(state) {
+      if (state && !desk) deskTurn = Math.round((yaw + extraSpin + 0.24) / (Math.PI * 2)) * Math.PI * 2 - 0.24;   // (the short way round)
+      desk = state || null;
+      lastDrawn = -1;
+      caretOn = true;
+      caretTimer = 0;
+    },
+    /** Where a spot on its keyboard is on screen (px): u from 0 (left) to 1 (right), v from 0 (the hinge) to 1 (the front). */
+    key(u, v) {
+      keyAt.set((u - 0.5) * 2.7, 0.07, (v - 0.5) * 1.7);
+      spin.localToWorld(keyAt).project(camera);
+      return { x: ((keyAt.x + 1) / 2) * window.innerWidth, y: ((1 - keyAt.y) / 2) * window.innerHeight };
+    },
+    /** Carry it to a spot on screen: { x, y (px), k (its size, 1 = normal), roll (its tilt) }. null lets go, and it springs
+        back to its place. */
+    carry(to) {
+      if (held && !to) snapT = 1.8;
+      held = to || null;
     }
   };
   document.addEventListener('click', (e) => {
@@ -683,19 +739,36 @@
     const tx = stacked ? 0 : lerp(Math.min(2.7, halfW * 0.45), swing, heroP);
     const ty = (stacked ? halfH * 0.5 : -0.1) + Math.sin(t * 1.1) * 0.12;
     const baseScale = stacked ? Math.min(0.6, Math.max(0.42, aspect * 0.95)) : 0.82;
-    lx = damp(lx, tx, 2.5, dt);
-    ly = damp(ly, ty, 4, dt);
+    if (held) {                                    // in the chatbot's hands: it goes where he goes
+      reach.set((held.x / window.innerWidth) * 2 - 1, 1 - (held.y / window.innerHeight) * 2, 0.5).unproject(camera).sub(camera.position);
+      const far = (lz - camera.position.z) / reach.z;
+      lx = damp(lx, camera.position.x + reach.x * far, 16, dt);
+      ly = damp(ly, camera.position.y + reach.y * far, 16, dt);
+      velX = velY = 0;
+    } else if (snapT > 0) {                        // he let go: it springs back, past its place and back again
+      snapT -= dt;
+      velX += ((tx - lx) * 70 - velX * 7) * dt;
+      velY += ((ty - ly) * 70 - velY * 7) * dt;
+      lx += velX * dt;
+      ly += velY * dt;
+    } else {
+      lx = damp(lx, tx, 2.5, dt);
+      ly = damp(ly, ty, 4, dt);
+    }
     ls = damp(ls, lerp(baseScale, baseScale * 0.78, heroP), 3, dt);
+    heldK = damp(heldK, held ? held.k || 1 : 1, 7, dt);
+    roll = damp(roll, held ? held.roll || 0 : 0, 8, dt);
+    deskK = damp(deskK, desk ? 1 : 0, 3.4, dt);
     laptop.position.set(lx, ly, lz);
-    laptop.scale.setScalar(ls);
+    laptop.scale.setScalar(ls * heldK * (1 + 0.14 * deskK));
 
     // rotation: scroll spins it like a product shot, mouse tilts it, clicks add spin
     spinVel = damp(spinVel, 0, 1.6, dt);
     extraSpin += spinVel * dt;
     yaw = damp(yaw, -0.45 + pageP * Math.PI * 2.5 + mouse.sx * 0.45, 3, dt);
-    spin.rotation.y = yaw + extraSpin;
-    spin.rotation.x = 0.32 - mouse.sy * 0.25 + Math.sin(t * 0.8) * 0.03;
-    spin.rotation.z = Math.sin(t * 0.6) * 0.04 + clamp(scrollVel / 6000, -0.15, 0.15);
+    spin.rotation.y = lerp(yaw + extraSpin, deskTurn, deskK);      // (he's writing on it: its screen faces the visitor)
+    spin.rotation.x = lerp(0.32 - mouse.sy * 0.25, 0.4, deskK) + Math.sin(t * 0.8) * 0.03 * (1 - deskK);
+    spin.rotation.z = (Math.sin(t * 0.6) * 0.04 + clamp(scrollVel / 6000, -0.15, 0.15)) * (1 - deskK) + roll;
 
     const lalpha = lerp(1, stacked ? 0.35 : 0.55, heroP);
     laptopMats.forEach((m) => { m.opacity = lalpha; });
@@ -704,12 +777,12 @@
     // typing animation on the screen
     typeTimer += dt; caretTimer += dt;
     if (caretTimer > 0.5) { caretTimer = 0; caretOn = !caretOn; lastDrawn = -1; }
-    while (lidOpen > 0.6 && typeTimer > 0.035) {   // time-based: same speed on any frame rate
+    while (lidOpen > 0.6 && !desk && typeTimer > 0.035) {   // time-based: same speed on any frame rate
       typeTimer -= 0.035;
       if (typed < TOTAL) typed += 1;
       else if ((holdT += 0.035) > 5) { typed = 0; holdT = 0; }
     }
-    if (lidOpen <= 0.6) typeTimer = 0;
+    if (lidOpen <= 0.6 || desk) typeTimer = 0;
     if (typed !== lastDrawn) { drawScreen(); lastDrawn = typed; }
 
     // --- fireflies: rise + wander, flee the mouse, spring back home ---
