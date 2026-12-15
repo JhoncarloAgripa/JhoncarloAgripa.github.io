@@ -305,6 +305,47 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez-sprout { position: absolute; left: 0; top: 0; font-size: 18px; line-height: 1; }
 .ez-confetti { position: absolute; left: -3px; top: -5px; width: 7px; height: 11px; border-radius: 2px; }
 .ez-string { position: absolute; left: -.75px; top: 0; width: 1.5px; height: 1px; background: rgba(226, 232, 240, .75); transform-origin: 0 0; }
+
+/* Things he summons for what he's doing (JS: summon): in his hand, over his head, a bed he lies in, a tree he naps under */
+.ez-summon {
+  position: absolute; line-height: 1; pointer-events: none; white-space: nowrap;
+  font-size: calc(var(--ez-size) * .5); transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .45));
+}
+.ez-summon.hand { left: 88%; top: 52%; }
+.ez.to-left .ez-summon.hand { left: auto; right: 88%; }
+.ez-summon.head { left: 50%; bottom: 96%; margin-left: calc(var(--ez-size) * -.25); font-size: calc(var(--ez-size) * .48); }
+.ez-summon.under {                                     /* the bed: behind him, his head on its pillow and the bed reaching away */
+  left: 50%; top: calc(var(--ez-size) * .18); z-index: -1; translate: -50% 0;
+  margin-left: calc(var(--ez-size) * .35); font-size: calc(var(--ez-size) * 1.6);
+}
+.ez-summon.under.west { scale: -1 1; margin-left: calc(var(--ez-size) * -.35); }   /* (on the right of the screen: it reaches left) */
+.ez-summon.behind {                                    /* the tree: behind him, its canopy round his head */
+  left: 50%; bottom: calc(-1 * var(--ez-below) - var(--ez-size) * .12); z-index: -1; translate: -50% 0;
+  margin-left: calc(var(--ez-size) * .3); font-size: calc(var(--ez-size) * 2.1);
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .35)) saturate(.9);
+}
+.ez-summon.behind.west { margin-left: calc(var(--ez-size) * -.26); }   /* (in his corner: all of it stays on screen) */
+.ez.in-bed .ez-rig { opacity: 0; transition: opacity .3s; }   /* (his legs and broom are under the covers) */
+.ez-held {                                             /* a letter he plucked out of the name, held up in his hand */
+  position: absolute; left: 84%; top: -6%; pointer-events: none;
+  font: 800 calc(var(--ez-size) * .62)/1 var(--font-head); color: #fde047;
+  text-shadow: 0 0 12px rgba(253, 224, 71, .6), 0 3px 8px rgba(0, 0, 0, .6);
+  animation: ez-held 1s ease-in-out infinite alternate;
+}
+.ez.to-left .ez-held { left: auto; right: 84%; }
+@keyframes ez-held { to { translate: 0 -5px; rotate: 8deg; } }
+.ez-magnifier, .ez-peek-eyes { position: fixed; left: 0; top: 0; z-index: 73; line-height: 1; pointer-events: none; }
+.ez-magnifier { font-size: 38px; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .55)); }
+.ez-peek-eyes { font-size: 26px; transform: translate(-50%, -50%); filter: drop-shadow(0 0 6px rgba(0, 0, 0, .8)); }
+.ez-shout.long { white-space: normal; width: max-content; max-width: min(300px, 84vw); text-align: center; border-radius: 14px; }
+/* he presses a link in the menu on his way to a section */
+.nav-links a.ez-press, .nav-logo.ez-press { animation: ez-press .5s var(--ease); }
+@keyframes ez-press {
+  0% { transform: none; }
+  30% { transform: translateY(-2px) scale(.9); background: rgba(110, 231, 183, .2); color: var(--text); box-shadow: 0 0 0 4px rgba(110, 231, 183, .22); }
+  100% { transform: none; }
+}
 @keyframes ez-glitch {
   0% { translate: 2px 0; filter: hue-rotate(90deg); }
   50% { translate: -2px 1px; filter: hue-rotate(-90deg) saturate(2); }

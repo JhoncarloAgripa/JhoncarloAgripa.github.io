@@ -303,7 +303,7 @@
       media: 1, handle: 1, username: 1 }, {}],
     ['contact', { contact: 3, reach: 2, message: 2, connect: 2, dm: 2, inquiry: 2, collaborate: 2, collaboration: 2, collab: 2, touch: 1, talk: 1 },
       { 'get in touch': 3, 'reach out': 3, 'work together': 3, 'work with you': 3, "let's build": 2 }],
-    ['name', { owner: 2 }, { 'full name': 5, 'whose portfolio': 5, 'whose site': 5, 'whose website': 5, 'who made this': 5,
+    ['name', { owner: 2 }, { 'full name': 5, 'his name': 5, 'whose portfolio': 5, 'whose site': 5, 'whose website': 5, 'who made this': 5,
       'who built this': 5, 'who owns': 5, 'who created this': 5, 'who designed this': 5, 'who is the developer': 5, 'who is the owner': 5 }],
     ['site', { site: 1, website: 1, shader: 2, glsl: 2, webgl: 2, threejs: 3 },
       { 'this site': 3, 'this website': 3, 'this portfolio': 2, 'this page': 2, 'how was this': 3, 'how did you make': 3,
@@ -318,7 +318,8 @@
       passionate: 2, goal: 2, dream: 2, aspire: 2, role: 2, learn: 2, learning: 2, developer: 2, dev: 2, programmer: 2, engineer: 2, coder: 2 },
       { 'what do you do': 4, 'what kind of developer': 4 }],
     ['about', { bio: 3, biography: 3, yourself: 3, introduce: 3, introduction: 3, about: 2, background: 2, story: 2, summary: 2, personality: 2, who: 1 },
-      { 'tell me about you': 3, 'who is': 2, 'get to know': 3 }],
+      { 'tell me about you': 3, 'who is': 2, 'get to know': 3, 'his photo': 4, 'his picture': 4, 'his pic': 4, 'the photo': 3, 'the picture': 3,
+        'profile photo': 4, 'profile picture': 4 }],
     ['personal', { age: 3, birthday: 3, married: 3, girlfriend: 3, boyfriend: 3, wife: 3, husband: 3, religion: 3, salary: 3, zodiac: 3, born: 2, height: 2 },
       { 'how old': 4, 'date of birth': 4 }],
     ['compliment', { awesome: 3, amazing: 3, beautiful: 3, impressive: 3, wow: 3, wonderful: 3, excellent: 3, stunning: 3, gorgeous: 3,
@@ -798,6 +799,60 @@
     const can = KINDS.page.filter((n) => n !== anticLast && canDo(n));
     return hTrick(can.length ? pick(can) : 'page-party');
   }
+  // "shake the buttons", "make the logo bounce", "hide his name": something on the page, and what he should do to it
+  const POKE_VERB = { spin: 'spin', twirl: 'spin', rotate: 'spin', whirl: 'spin', flip: 'flip', bounce: 'bounce', boop: 'bounce', hop: 'bounce',
+    shake: 'shake', rattle: 'shake', vibrate: 'shake', wobble: 'wobble', wiggle: 'wobble', jiggle: 'wobble', grow: 'grow', enlarge: 'grow',
+    embiggen: 'grow', inflate: 'grow', shrink: 'shrink', hide: 'hide', vanish: 'hide', tilt: 'tilt', tip: 'tilt', jump: 'jump' };
+  const POKE_MAKE = Object.assign({ bigger: 'grow', larger: 'grow', huge: 'grow', smaller: 'shrink', tiny: 'shrink', disappear: 'hide', invisible: 'hide',
+    dance: 'wobble', move: 'wobble' }, POKE_VERB);
+  const POKE_WORD = { photo: 'photo', photos: 'photo', picture: 'photo', pic: 'photo', image: 'photo', portrait: 'photo', selfie: 'photo', laptop: 'laptop',
+    computer: 'laptop', notebook: 'laptop', globe: 'globe', sphere: 'globe', logo: 'logo', menu: 'menu', navigation: 'menu', navbar: 'menu',
+    socials: 'socials', icons: 'socials', button: 'buttons', buttons: 'buttons', card: 'cards', cards: 'cards', boxes: 'cards', headings: 'headings',
+    titles: 'headings', title: 'title', heading: 'title', headline: 'title', badge: 'badge', stats: 'stats', statistics: 'stats', numbers: 'stats',
+    counters: 'stats', name: 'name', names: 'name', letters: 'name' };
+  const POKE_SKIP = new Set(['the', 'his', 'her', 'their', 'all', 'of', 'those', 'these', 'that', 'this', 'a', 'an', 's', 'profile', 'around', 'top', 'at',
+    'on', 'social', 'media', 'links', 'link', 'nav', 'bar', 'it', 'little', 'bit', 'big', 'skills', 'skill', 'section', 'page', 'website', 'site', 'hero',
+    'main', 'whole', 'every', 'each', 'one', 'some', '3d', 'floating', 'spinning']);
+  function pokeAsk(raw) {
+    const w = raw.replace(FUN_PRE, '').replace(FUN_POST, '').trim().split(' ');
+    if (w.length < 2 || w.length > 8) return null;
+    let fx = POKE_VERB[w[0]], rest = w.slice(1);
+    if (!fx && w[0] === 'make' && w.length >= 3) { fx = POKE_MAKE[w[w.length - 1]]; rest = w.slice(1, -1); }   // "make the logo bounce"
+    if (!fx) return null;
+    let thing = '';
+    for (const x of rest) {                          // (the last thing named wins: "shake Jhoncarlo's photo" is the photo)
+      const t = POKE_WORD[x] || (OWNER.has(x) ? 'name' : '');
+      if (t) thing = t;
+      else if (!POKE_SKIP.has(x)) return null;       // something else in there: not a poke
+    }
+    return thing ? { fx, thing } : null;
+  }
+  const THING_LABEL = { name: `${FIRST}'s name`, title: 'the title', headings: 'the headings', photo: `${FIRST}'s photo`, laptop: 'the laptop',
+    globe: 'the skills globe', logo: 'the logo', menu: 'the menu', socials: 'the social links', buttons: 'the buttons', cards: 'the cards',
+    badge: 'the badge', stats: 'the stats' };
+  const POKE_SAY = { spin: (t) => `Spinning ${t}! 🌀`, flip: (t) => `Flipping ${t}! 🔄`, bounce: (t) => `Bouncing ${t}! 🏀`,
+    shake: (t) => `Giving ${t} a good shake! 📳`, wobble: (t) => `Making ${t} wobble! 🍮`, grow: (t) => `Making ${t} bigger! 🔍`,
+    shrink: (t) => `Shrinking ${t}! 🤏`, hide: (t) => `Now you see ${t}… now you don't! 🙈`, tilt: (t) => `Tilting ${t}! 📐`, jump: (t) => `Making ${t} jump! 🦘` };
+  const POKE_DID = { spin: 'Spinning', flip: 'Flipping', bounce: 'Bouncing', shake: 'Shaking', wobble: 'Wobbling', grow: 'Growing', shrink: 'Shrinking',
+    hide: 'Hiding', tilt: 'Tilting', jump: 'Bouncing' };
+  function hPoke(p) {
+    if (reduceMotion) return hTrick();
+    const { fx, thing } = p, spinny = fx === 'spin' || fx === 'flip';
+    // (the ones with a trick of their own)
+    if (spinny && thing === 'name') return hTrick('spin-name');
+    if (spinny && thing === 'title') return hTrick('spin-title');
+    if (spinny && thing === 'cards') return hTrick('flip-cards');
+    if (spinny && thing === 'photo') return hTrick('spin-photo');
+    if (fx === 'bounce' && thing === 'socials') return hTrick('bounce-socials');
+    if (thing === 'laptop' && fx === 'hide') return hTrick('hide-laptop');
+    if (thing === 'laptop' && fx !== 'shake' && fx !== 'wobble') return hLaptop();
+    if (thing === 'globe' && spinny) return hGlobe();
+    const there = thing === 'laptop' ? !!window.PortfolioScene : POKE_EL[thing]().some(visibleEl);
+    if (!there) return R(`Hmm, I can't find ${THING_LABEL[thing]} on this page. 🤔`, [sayChip('Play with the page 🎮', 'Play with the page'), CHIP.projects], [], 'confusion');
+    const idea = pick([['Hide in the laptop 💻', 'Hide in the laptop'], [`Judge ${FIRST}'s photo 🔍`, `Judge ${FIRST}'s photo`], ['Prank the name 😜', 'Prank the name']]);
+    return Object.assign(R(POKE_SAY[fx](THING_LABEL[thing]), [{ label: 'Again! 🔁', reply: () => hPoke(p) }, sayChip(idea[0], idea[1]), sayChip('Stay still', 'Stay still')],
+      [EZ('poke', { fx, thing })], 'mischief'), { staged: true });
+  }
   const hFlip = () => R(pick(['Hup! 🤸', 'Watch this — backflip! 🤸', 'Wheee! 🌀']), [{ label: 'Again!', reply: hFlip }, sayChip('Dance!', 'Dance'), CHIP.projects], [EZ('flip')], 'whimsy');
   const hJump = () => R(pick(['Boing! 🐸', 'Hop hop! 🐰']), [{ label: 'Higher!', reply: hJump }, sayChip('Dance!', 'Dance')], [EZ('jump')], 'delight');
   const hComeHere = () => R(pick(['Coming! 🏃', "I'm right here! 👋"]), mainChips(), [EZ('home')], 'happiness');
@@ -821,7 +876,9 @@
     speedrun: 'Any% speedrun, starting now! ⏱️', hacker: "I'm going in… 💻", 'mic-drop': 'Mic check… 🎤', 'let-him-cook': 'Let him cook! 🧑‍🍳',
     'caught-4k': '*sneaks around* 🤫', sus: 'Hmm… something is sus. 🤨', 'ctrl-z': 'Watch this… and undo! ⏪', 'main-character': 'Main character moment! ✨',
     'spin-name': `Spinning the letters of ${FULL}! 🔤`, 'spin-title': 'Spinning the title! 🔤', 'spin-laptop': 'Off to give the laptop a spin! 💻',
-    'spin-globe': 'Off to spin the skills globe! 🌐', 'flip-cards': 'Card flip time! 🃏', 'bounce-socials': 'Boop boop boop! 🎵', 'page-party': 'PAGE PARTY! 🎉' };
+    'spin-globe': 'Off to spin the skills globe! 🌐', 'flip-cards': 'Card flip time! 🃏', 'bounce-socials': 'Boop boop boop! 🎵', 'page-party': 'PAGE PARTY! 🎉',
+    'prank-name': `Hehe… let me borrow a letter from ${FIRST}'s name. 😜`, 'hide-laptop': 'Hide and seek: I call the laptop! 💻🙈',
+    'judge-photo': `Let me take a closer look at ${FIRST}'s photo… 🔍`, 'spin-photo': `Spinning ${FIRST}'s photo! 📸`, poke: 'Let me play with something on the page… 👆' };
   // Asked for by name: "do the robot", "moonwalk!", "can you walk?", "the floor is lava", "spin his name", "flip the cards"
   const FUN_SAY = {
     'barrel-roll': 'barrel roll', 'figure-eight': 'figure eight|figure 8|infinity|infinity sign', zigzag: 'zigzag|zig zag',
@@ -843,25 +900,51 @@
     'let-him-cook': 'let him cook|let me cook|cook|cooking', 'caught-4k': 'caught in 4k|caught in 4 k', sus: 'sus|kinda sus|that s sus|thats sus|among us|amogus',
     'ctrl-z': 'ctrl z|control z|undo', 'main-character': 'main character|main character energy|spotlight',
     'page-party': 'page party|website party|site party|make the page dance|make the website dance|make everything dance|party on the page',
+    'prank-name': 'prank|a prank|do a prank|pull a prank|play a prank|prank the name|prank his name|prank him|prank the website|prank the page|steal a letter|' +
+      'steal a letter from his name|swap a letter|mess with the name|mess with his name|mess up the name|mess up his name|change a letter',
+    'hide-laptop': 'hide in the laptop|hide inside the laptop|go in the laptop|go inside the laptop|get in the laptop|get inside the laptop|jump in the laptop|' +
+      'jump into the laptop|fly into the laptop|hide in the computer|hide behind the laptop|laptop hide and seek|hide and seek in the laptop',
+    'judge-photo': 'judge the photo|judge his photo|judge the picture|judge his picture|judge his pic|rate the photo|rate his photo|rate the picture|' +
+      'rate his picture|rate his looks|roast the photo|roast his photo|roast his picture|is he handsome|is he cute|is he good looking|is he pogi|' +
+      'is he gwapo|how does he look|what do you think of the photo|what do you think of his photo|what do you think of his picture',
+    'spin-photo': 'spin the photo|spin his photo|spin the picture|spin his picture|spin the pic|spin his pic|flip the photo|flip his photo|' +
+      'flip the picture|rotate the photo|rotate his photo|twirl the photo',
     '*meme': 'meme|memes|meme mode|random meme|funny meme|meme trick|something funny|be funny',
     '*page': 'play with the website|play with the page|play with the site|play with my website|play with the portfolio|interact with the website|interact with the page|mess with the website|mess with the page|play with something|play around with the website'
   };
   const FUN_PRE = /^(?:(?:can|could|would|will) (?:you|u) |please |pls |now |ok |okay |hey |yo |let s |lets |let us |i want to see (?:you )?|i wanna see (?:you )?|show me (?:you )?|show us )*(?:do |try |perform |give me |go |start |play )?(?:a |an |the |another |some |your |ur |one more |a cool |a funny |that |this )?/;
   const FUN_POST = /(?: (?:for me|for us|please|pls|bro|po|again|now|real quick|quickly|ezeekiel|ezekiel|zeke|dance|meme|trick|move|moves|mode))+$/;
-  let FUN_INDEX = null, NAME_RE = null;               // (built on first use)
+  let FUN_INDEX = null, NAME_RE = null, NAME_OWNER = null, LOOKS_RE = null;   // (built on first use)
   function funName(raw) {
     if (!FUN_INDEX) {
       FUN_INDEX = new Map();
       Object.keys(FUN_SAY).forEach((k) => FUN_SAY[k].split('|').forEach((p) => FUN_INDEX.set(normalize(p), k)));
       const owner = uniq(normalize(FULL).split(' ').filter((w) => w.length > 2));     // "spin jhoncarlo", "flip agripa"
       NAME_RE = new RegExp('\\b(name|names|letters?' + owner.map((w) => '|' + reEsc(w)).join('') + ')\\b');
+      const who = owner.map(reEsc).join('|') || 'him';
+      NAME_OWNER = new RegExp(`\\b(${who})\\b`);
+      // "is he handsome?", "he's so cute", "is Jhoncarlo good looking?", "gwapo ba siya?", "ang pogi ni Jhoncarlo"
+      const looks = '(handsome|cute|good looking|gwapo|guwapo|pogi|poge|attractive)', him = `(he|him|siya|sya|${who})`;
+      LOOKS_RE = new RegExp(`\\b(is|isn t|isnt) ${him}\\b.*\\b${looks}\\b|\\b${him} (is |s )?(so |very |really |super |ang )?${looks}\\b|` +
+        `\\b${looks}( ba)? (si |ni )?${him}\\b|\\b${looks}\\b.*\\b(photo|picture|pic)\\b`);
     }
     const s = raw.replace(FUN_PRE, '').trim();
     const hit = FUN_INDEX.get(s) || FUN_INDEX.get(s.replace(FUN_POST, '').replace(FUN_PRE, '').trim());
     if (hit) return hit;
     if (/^she+sh+$/.test(s) || /^bru+h+$/.test(s)) return /^s/.test(s) ? 'sheesh' : 'bruh';
+    const short = raw.split(' ').length <= 10;      // (a longer sentence is a question, not a trick: Claude takes it)
+    const photo = /\b(photo|photos|picture|pic|pics|image|portrait|selfie|profile (picture|photo|pic))\b/.test(raw);
+    const mine = /\b(i|me|my|ako|ko)\b/.test(raw);   // (their own photo or looks: he can't see those)
+    // the photo: "rate his picture", "is Jhoncarlo handsome?", "gwapo ba siya?"
+    if (short && !mine && (photo || /\blooks\b/.test(raw)) && /\b(judge|rate|roast|review|critique)\b/.test(raw)) return 'judge-photo';
+    if (short && !mine && LOOKS_RE.test(raw)) return 'judge-photo';
+    // "prank his name", "steal a letter", "hide in the laptop"
+    if (short && (/\bprank\b/.test(raw) || (/\b(steal|swap|borrow|scramble|switch|replace|remove|change|mess with|mess up)\b/.test(raw) &&
+      (/\bletters?\b/.test(raw) || /\bhis name\b/.test(raw) || NAME_OWNER.test(raw))))) return 'prank-name';
+    if (short && /\b(hide|go|get|jump|climb|crawl|fly|sneak|dive)( back)? (in|into|inside|behind) (the |that |this |his |jhoncarlo s )?(3d )?(laptop|computer|notebook)\b/.test(raw)) return 'hide-laptop';
     // playing with the page: "spin his name", "flip the letters", "turn the title", "flip the cards", "bounce the icons"
     if (/\b(spin|twirl|flip|rotate|turn|roll|wave|animate|move|play with|mess with)\b/.test(raw)) {
+      if (photo && short) return 'spin-photo';
       if (/\b(title|heading|headline|header)\b/.test(raw)) return 'spin-title';
       if (/\bcards?\b/.test(raw)) return 'flip-cards';
       if (NAME_RE.test(raw) && !/\b(your|ur) name\b/.test(raw)) return 'spin-name';
@@ -1443,6 +1526,8 @@
     [/\b(mag ?padala|magpapadala|padalhan|ipadala|mag ?send|i ?send)( (ako|ko|kita|po|lang|mo|ka|siya|sya|na))*( (ng|nang))? (mensahe|message|msg|sulat|dm)\b/, 'send a message'],
     [/\b(i ?message|i ?dm|mag ?message|mag ?dm)\b/, 'message him'],
     [/\b(sino|cno) (ba )?(si|c) /, 'who is '],
+    // "gwapo ba siya?", "ang pogi niya": the photo gets judged ("siya" and "niya" are dropped as glue below)
+    [/\b(ang )?(gwapo|guwapo|pogi|poge|cute)( (ba|naman|nga|po|talaga|din|rin))* (siya|sya|niya|nya)\b/, 'is he handsome'],
     [/\b(ilibot mo ako|i libot mo ako|ilibot mo kami|libutin natin|ikot tayo|tour tayo|samahan mo ako)\b/, 'give me the tour'],
     [/\b(magbiro ka|mag joke ka|joke ka( naman)?|bigyan mo ako ng biro|patawanin mo ako)\b/, 'tell me a joke'],
     [/\b(maglaro tayo|laro tayo|tara laro|tara maglaro)\b/, 'lets play a game'],
@@ -1687,11 +1772,39 @@
     document.addEventListener('visibilitychange', () => { if (document.hidden) sendTally(); });
   }
   const topicOf = (r) => (r && (r.topic || r.why)) || 'other';
+
+  /* ---------- Family-friendly, and secrets kept safe ----------
+     The same rules as the Worker's, checked here first: an explicit message gets a polite no and never leaves this
+     device, and anything that looks like a password or a key is blanked out before a message goes anywhere. */
+  const NSFW_RE = /\b(?:nudes?|nudity|naked(?! (?:eye|domain|pointer|function|truth)s?\b)|porn\w*|nsfw|hentai|xvideos|xnxx|xhamster|brazzers|chaturbate|onlyfans|sex|sexy|sexual\w*|sexting|horny|boobs?|boobies|tits|titties|dicks?|dickpics?|cocks?|pussy|penis|vagina|anal|blow ?jobs?|hand ?jobs?|cumshots?|orgasm\w*|masturbat\w*|erotic\w*|fetish\w*|strippers?|striptease|bdsm|milf|genitals?|nipples?|lingerie|rape|raping|incest|hubad|nakahubad|maghubad|kantot\w*|kinantot|kantutan|jakol\w*|salsal|libog|malibog|titi|burat|pekpek|iyot|chupa|tamod|bembang|hindot)\b/;
+  const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's' };   // "s3x", "p0rn"
+  const SPACED = /\b(?:[a-z][\s.*_-]+){2,}[a-z]\b/g;                                   // "n.s.f.w", "s e x"
+  const explicitText = (s) => NSFW_RE.test(String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[013457@$]/g, (c) => LEET[c]).replace(SPACED, (m) => m.replace(/[\s.*_-]+/g, '')).replace(/([a-z])\1{2,}/g, '$1'));
+  const SECRET_RES = [/\bsk-ant-[A-Za-z0-9_-]{8,}/g, /\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}/g, /\bezk_[A-Za-z0-9]{8,}/g, /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
+    /\bgithub_pat_[A-Za-z0-9_]{20,}/g, /\bAKIA[0-9A-Z]{16}\b/g, /\bAIza[0-9A-Za-z_-]{30,}/g, /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
+    /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g];
+  // (a password only counts when it looks like one: with a digit or a symbol, so "my password is forgotten" is left alone)
+  const PASSWORD_RE = /\b(pass(?:word|wd|code)|pwd)((?:\s+ko)?(?:\s+(?:is|ay)\s+|\s*[:=]\s*))(?=[^\s.,!?;:]*[\d@#$%^&*_+=~<>|\\/-])(\S+)/gi;
+  function hideSecretsHere(s, label = '••••••') {
+    let t = String(s == null ? '' : s);
+    SECRET_RES.forEach((re) => { t = t.replace(re, label); });
+    return t.replace(PASSWORD_RE, (m, word, sep) => word + sep + label);
+  }
+  const hasSecret = (s) => hideSecretsHere(s) !== String(s == null ? '' : s);
+  const hKeepClean = () => R(filAsked ? 'Pang-pamilya lang po tayo dito! 🙈 Iba na lang: isang trick, isang kanta, o silipin natin ang mga project?'
+    : "Let's keep things family-friendly here! 🙈 How about something fun instead: a trick, a song, or a look at the projects?",
+  [sayChip('Do a trick 🧹', 'Do a trick'), sayChip('Sing a song 🎤', 'Sing a song'), CHIP.projects], [EZ('puff', { chars: ['🙈'] })], 'embarrassment');
+  const hSecretShared = () => R(filAsked ? 'Teka! 🔒 Mukhang password o susi iyan, kaya tinakpan ko at hindi ko ipinadala kahit saan. Huwag mo itong ibahagi kahit kanino, pati sa akin!'
+    : "Whoa, hold on! 🔒 That looks like a password or a key, so I blanked it out and didn't send it anywhere. Never share those with anyone, me included!",
+  [CHIP.projects, sayChip('Privacy', 'Privacy')], [EZ('summon', { char: '🔒', ms: 2600 })], 'concern');
+
   function hPrivacy() {
     return R(`🔒 Here's what I keep track of:\n• **Your visits and the secrets you've found** stay on your own device.\n` +
       (TRACK_ON ? `• **Anonymous counts** go to ${FIRST}'s own server: the topic of each question (like “skills”, never what you typed), which sections get viewed, and which features get used. No names, no cookies, no ID.\n` : '') +
       (AI_ON ? "• **Typed questions** are answered by Claude, so please don't share private info here.\n" : "• **Everything I say** comes from this page. Nothing you type is sent anywhere.\n") +
       (MSG_ON ? `• **Messages you send ${FIRST}** go to ${FIRST}'s own inbox, with the name or email you add (if any). They are never sent to Claude.\n` : '') +
+      '• **Anything that looks like a password or a key** is blanked out right here, before a message goes anywhere, and explicit messages are never sent at all.\n' +
       (TRACK_ON ? 'Turn on “Do Not Track” in your browser and I count nothing at all.' : ''), [CHIP.projects, CHIP.contact], [], 'reassurance');
   }
 
@@ -1699,15 +1812,16 @@
     const skill = (topSkills(1)[0] || {}).name || 'JavaScript';
     const project = (PROJECTS.find((p) => p && p.title) || {}).title;
     return R('Here\'s what you can ask me:\n' +
-      '• **Show me around** — “give me the tour” (I do all the flying), “go to projects”, “back to top”\n' +
+      '• **Show me around** — “give me the tour” (I do all the flying, and press the menu for you), “go to projects”, “back to top”\n' +
       `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”${AI_ON ? ', or anything else at all' : ''}\n` +
       `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
       '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song about pizza”, “look proud”, “show me your faces”\n' +
       '• **Tricks** — “dance!”, “moonwalk”, “do the robot”, “walk around”, “run!”, “barrel roll”, “do a meme”, “the floor is lava”\n' +
       `• **Play with the page** — “spin ${FIRST}'s name”, “spin the laptop”, “spin the globe”, “flip the cards”, “page party”\n` +
+      `• **Mischief** — “hide in the laptop”, “judge ${FIRST}'s photo”, “spin the photo”, “prank the name”, “shake the buttons”, “bounce the logo”\n` +
       '• **Listen** — “read it to me” (or 🎧) and I\'ll read everything out loud, the tour too\n' +
       (MSG_ON ? `• **Message ${FIRST}** — “send ${FIRST} a message”, “tell ${FIRST} that…” and I'll deliver it\n` : '') +
-      `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”\n` +
+      `• **Filipino & Taglish** — “ipakita mo ang skills”, “sino si ${FIRST}?”, “paano ko siya makokontak?”${AI_ON ? ' (and other languages too: just write in yours)' : ''}\n` +
       '• **Shortcuts** — type “/” for commands like /skills, /projects, /resume, /recruiter\n' +
       '• **Colours** — “turn blue”, “party mode”; and “stay still” / “fly around”\n' +
       'You can also drag me around the screen (even mid-trick), or double-click an empty spot and I\'ll fly over 👀', [CHIP.tour, CHIP.projects, funChip(), CHIP.contact], [], 'eagerness');
@@ -1896,6 +2010,7 @@
     // a trick, dance, meme or page play asked for by name (before "party": "disco" is a dance; "dance": "robot dance";
     // "flip": "barrel roll"; "jump": "bounce"; "face": "be sus")
     ['fun', { test: (s) => !!funName(s) }, (q) => hFun(funName(q.raw))],
+    ['poke', { test: (s) => !!pokeAsk(s) }, (q) => hPoke(pokeAsk(q.raw))],   // "shake the buttons", "make the logo bounce"
     // his broom and his colours (before "face": "be blue" is a colour, "stay still" isn't a feeling)
     ['still', /^(please )?(stay still|stop flying( around)?|stop (doing )?tricks|no (more )?(flying|tricks)|don ?t fly( around)?( anymore)?|sit still|be still|stay put|stay in (your|the) corner|stop moving( around)?|land)( please| po| bro| now| for now)?$/, () => hStill()],
     ['fly-on', /^(please )?(fly around|fly around again|you can fly( around)?( again)?|start flying( again)?|keep flying|do tricks( again)?|you can do tricks( again)?|move around( again)?|go have fun|have fun)( please| po| bro| now)?$/, () => hFlyOn()],
@@ -1958,7 +2073,7 @@
   // With Claude on, these stay here (instant, and they drive the page or a game); everything else is conversation for the AI
   const LOCAL_ONLY = new Set(['clear', 'close', 'hide', 'message', 'voice-off', 'voice-on', 'talk-on', 'talk-off', 'recruiter', 'recommend', 'secrets', 'privacy', 'sudo', 'life', 'quiet', 'unquiet', 'tour-stop', 'tour-pause', 'tour-resume', 'tour', 'where', 'next-section', 'back', 'top',
     'bottom', 'copy-email', 'copy-discord', 'coin', 'dice', 'rps', 'guess', 'trivia', '8ball', 'games', 'emotions', 'face', 'dance', 'flip',
-    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'fun', 'party', 'uncolor', 'recolor', 'sing']);
+    'jump', 'come', 'sleep', 'wake', 'tickle', 'laptop', 'globe', 'still', 'fly-on', 'trick', 'fun', 'poke', 'party', 'uncolor', 'recolor', 'sing']);
 
   /** The brain: message → reply ({ text, chips, actions, mood, why }). No page side effects.
       aiFirst: only answer what must stay local (games, yes/no to our own question, page commands)
@@ -2486,6 +2601,7 @@
   let sayHeld = false, sayFar = false;         // held back until he gets there / he's on a long flight
   let sayW = 0, sayH = 0, saySide = '';        // the bubble's size and which side of him it hangs on
   let saySec = '';                             // the section he's explaining as you scroll
+  let sayLang = '';                            // the language of what's in it (a Claude answer in Spanish: a Spanish voice)
   let sayAuto = false, sayAutoTimer = 0;       // short notes go away by themselves once read
   let typeQ = [], typeI = 0, typeTimer = 0, typeMs = 0, sayWords = 0;   // the words still to come out
   let song = null;                             // the song he's singing right now (singing: near the end)
@@ -2521,6 +2637,7 @@
   let base = { x: 0, y: 0 };                   // the corner, where he sits untransformed
   const me = { x: 0, y: 0, s: 1, r: 0 };       // where he is now: top-left (px), scale, tilt (deg)
   let mode = 'home';                           // home | docked | perched | peek | drag | fling | play (a broom trick)
+  let napProp = null;                          // the bed or tree he summoned for a nap (see sleep)
   let homeAt = null;                           // a spot the visitor dropped him on (else the corner)
   let hang = null;                             // where he's hanging out while he wanders around (else his corner)
   let stand = null;                            // { el, dx }: he's standing on top of something on the page
@@ -2531,7 +2648,7 @@
   function setMode(m) {
     if (mode === 'peek' && m !== 'peek') gazeHold = 0;       // stop staring at the page once he's out
     if (mode === 'play' && m !== 'play') anticStop();        // anything else he's asked to do ends a trick
-    if (m !== 'home') offFloor();                            // …and a wander
+    if (m !== 'home') { offFloor(); napOff(); }              // …and a wander, and a nap in his bed
     mode = m;
     root.dataset.ez = m;
   }
@@ -3290,6 +3407,42 @@
     ez.classList.remove('glitch', 'gone', 'npc', 'hot');
     delete ez.dataset.dance;
   }
+  /* Things he conjures up for what he's doing: a bed or a tree for a nap, a microphone to sing, a book for a story, a
+     thought bubble while he thinks… They pop in with a sparkle and go again by themselves (ms) or when it's over.
+     at: hand (beside him), head (over his head), under (a bed he lies in), behind (a tree he leans on). In his seat in
+     the open chat there's no room beside him, so they go over his head there. */
+  const summoned = new Set();
+  function summon(char, o = {}) {
+    if (!char || document.hidden) return null;
+    let at = o.at || 'hand';
+    if (at === 'hand' && mode === 'docked') at = 'head';
+    const el = document.createElement('span');
+    el.className = 'ez-summon ' + at;
+    el.setAttribute('aria-hidden', 'true');
+    el.textContent = char;
+    ez.appendChild(el);
+    summoned.add(el);
+    if (!reduceMotion && typeof el.animate === 'function') {
+      el.animate([{ transform: 'scale(0) rotate(-25deg)', opacity: 0 }, { transform: 'scale(1.18) rotate(4deg)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }],
+        { duration: 440, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+    }
+    if (o.ms) el.ezTimer = setTimeout(() => unsummon(el), o.ms);
+    return el;
+  }
+  function unsummon(el) {
+    if (!el) return;
+    clearTimeout(el.ezTimer);
+    summoned.delete(el);
+    if (!el.isConnected) return;
+    if (reduceMotion || document.hidden || typeof el.animate !== 'function') { el.remove(); return; }
+    const a = el.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(0) rotate(25deg)', opacity: 0 }], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+    a.onfinish = a.oncancel = () => el.remove();
+  }
+  // One at a time beside him: a new thing in his hand replaces the last (a bed or a tree stays until he wakes up)
+  function summonFor(char, ms) {
+    summoned.forEach((el) => { if (!el.classList.contains('under') && !el.classList.contains('behind')) unsummon(el); });
+    return summon(char, { ms: ms || 3200 });
+  }
   const fade = (el, to, ms = 300) => (el && el.animate ? el.animate([{ opacity: to ? 0 : 1 }, { opacity: to ? 1 : 0 }], { duration: ms, fill: 'forwards' }) : null);
   const SHADES = '<svg viewBox="0 0 16 5" shape-rendering="crispEdges"><path fill="#0b0f0e" d="M0 0h16v1H0zM1 1h6v2H1zM2 3h4v1H2zM9 1h6v2H9zM10 3h4v1h-4z"/>' +
     '<path fill="#fff" d="M2 1h1v1H2zM3 2h1v1H3zM10 1h1v1h-1zM11 2h1v1h-1z"/></svg>';
@@ -3368,12 +3521,14 @@
   }
   function unletterizeLater(el, ms) {
     clearTimeout(el.ezSplitTimer);
-    el.ezSplitTimer = setTimeout(() => {
+    const put = () => {
       if (!el.ezSplit) return;
       el.textContent = el.ezSplit.text;
       el.classList.remove('ez-split');
       el.ezSplit = null;
-    }, ms);
+    };
+    if (ms > 0) el.ezSplitTimer = setTimeout(put, ms);
+    else put();                                      // (0: right now, so a trick that ends never leaves the name in pieces)
   }
   function spinLetter(s) {
     if (!s || typeof s.animate !== 'function') return;
@@ -3530,6 +3685,170 @@
   const NPC_LINES = ['Hello, traveler.', 'Nice portfolio we have here.', `Have you seen ${FIRST}'s projects?`, 'I sell potions. Just kidding.',
     'Lovely weather on this page today.', 'I heard the Skills section is nice this time of year.'];
   let npcAt = 0;
+
+  /* ---------- Mischief with the page: what the newer page tricks are made of ---------- */
+  // Beside something, on whichever side of it has more room (worked out on every frame, as the page may move).
+  // side: which side of it he's on (-1 left, 1 right), so he can turn to face it
+  const besideSpot = (el) => () => {
+    const r = el.getBoundingClientRect(), A = area(), right = r.left + r.width / 2 < innerWidth / 2;
+    return { x: clamp(right ? r.right + S * 0.15 : r.left - S * 1.15, A.l, A.r), y: clamp(r.top + r.height * 0.3 - S / 2, A.t, A.b), side: right ? 1 : -1 };
+  };
+  function spinEl(el, deg, ms) {                     // a whole spin in 3D, on top of whatever it's already doing
+    if (!el || typeof el.animate !== 'function') return null;
+    const f = [{ transform: 'rotateY(0deg)' }, { transform: `rotateY(${deg}deg)` }], o = { duration: ms, easing: 'cubic-bezier(.2, .7, .3, 1)' };
+    try { return el.animate(f, Object.assign({ composite: 'add' }, o)); } catch (e) { return el.animate(f, o); }
+  }
+  function swapFor(ch) {                             // a wrong letter of the same kind (a vowel for a vowel), in the same case
+    const lo = ch.toLowerCase(), set = 'aeiou'.includes(lo) ? 'aeiou' : /[a-z]/.test(lo) ? 'bdfgkmpstvwxz' : '';
+    if (!set) return '?';
+    let c = lo;
+    while (c === lo) c = set[Math.floor(Math.random() * set.length)];
+    return ch === lo ? c : c.toUpperCase();
+  }
+  // His verdict on the photo: always a compliment or a gentle joke, never about looks beyond "sharp" and "handsome"
+  const JUDGE_EN = ['Verdict: certified handsome! 😎✨', `Looking sharp, ${FIRST}! 10 out of 10, no notes. 💯`, 'Is this a portfolio photo or a movie poster? 🎬',
+    'I zoomed in 400%… still handsome. My magnifier is speechless. 🔍', 'Error 404: flaws not found. 🤖', 'Handsome AND talented? Leave some for the rest of us! 😤',
+    'My sensors say: 100% handsome, 0% bad angles. 📸'];
+  const JUDGE_FIL = ['Hatol ko: certified gwapo! 😎✨', `Ang pogi ni ${FIRST}! 10 out of 10. 💯`, 'Pang-movie poster ang datingan! 🎬', 'Ni-zoom ko na nang 400%, gwapo pa rin. 🔍',
+    'Error 404: walang makitang mali. 🤖', 'Gwapo na, magaling pa? Magtira ka naman para sa iba! 😤'];
+
+  /* Poking anything on the page: "shake the buttons", "bounce the logo", "hide the name", "make the photo bigger".
+     fx: what happens to it; thing: what it is. Names and headings go letter by letter; everything else moves as one.
+     Each effect is a Web Animation on top of what's there, so the page always ends up exactly as it was. */
+  const POKE_FX = ['spin', 'flip', 'bounce', 'shake', 'wobble', 'grow', 'shrink', 'hide', 'tilt', 'jump'];
+  const POKE_THINGS = ['name', 'title', 'photo', 'laptop', 'globe', 'logo', 'menu', 'socials', 'buttons', 'cards', 'headings', 'badge', 'stats'];
+  const POKE_MS = { spin: 900, flip: 900, bounce: 650, shake: 650, wobble: 850, grow: 1200, shrink: 1200, hide: 1800, tilt: 1200, jump: 750 };
+  const POKE_SHOUT = { spin: 'Spin! 🌀', flip: 'Flip! 🔄', bounce: 'Boing! 🏀', shake: 'Shake shake! 📳', wobble: 'Wibble wobble! 🍮', grow: 'Bigger! 🔍',
+    shrink: 'Tiny! 🤏', hide: 'Now you see it… 🙈', tilt: 'Whoops, tilted! 📐', jump: 'Jump! 🦘' };
+  const deskNav = () => { const n = byId('nav-links'); return !!n && getComputedStyle(n).position !== 'fixed'; };   // (phones: it's a pop-up menu)
+  const visibleEl = (el) => !!el && el.isConnected && !el.hidden && el.getBoundingClientRect().width > 0;
+  const POKE_EL = {
+    name: () => [byId('hero-first'), byId('hero-last')],
+    title: () => [visibleTitle() || sectionTitle(current === 'home' ? (SECTIONS[1] || 'about') : current)],
+    headings: () => $$('.section-head h2'),
+    photo: () => [$('.profile-frame')],
+    globe: () => [byId('skill-sphere')],
+    logo: () => [$('#nav-logo .nav-mark') || byId('nav-logo')],
+    menu: () => (deskNav() ? $$('#nav-links > li') : [byId('nav-toggle')]),
+    socials: () => $$('#socials .social'),
+    buttons: () => $$('.hero-cta .btn').filter(visibleEl),
+    cards: () => $$(CARDS),
+    badge: () => [$('.profile-badge')],
+    stats: () => $$('#stats .stat'),
+    laptop: () => []
+  };
+  const POKE_LETTERS = new Set(['name', 'title', 'headings']);
+  const inNav = (thing) => thing === 'logo' || thing === 'menu';
+  const pokeEls = (thing) => (POKE_EL[thing] ? POKE_EL[thing]() : []).filter(visibleEl);
+  const pokeSeen = (thing) => pokeEls(thing).filter((e) => (inNav(thing) ? e.getBoundingClientRect().bottom > 0 : onScreen(e, 20)));
+  let pokeWant = null;                               // what the visitor asked him to poke (else he picks something)
+  function randomPoke() {
+    const things = ['logo', 'buttons', 'socials', 'stats', 'cards', 'badge', 'photo', 'globe', 'name', 'title'].filter((t) => pokeSeen(t).length);
+    return things.length ? { thing: pick(things), fx: pick(['bounce', 'shake', 'wobble', 'grow', 'tilt', 'jump', 'hide']) } : null;
+  }
+  function pokeFx(el, fx) {
+    if (!el || typeof el.animate !== 'function') return null;
+    const K = {
+      spin: [['rotate(0deg)', 'rotate(360deg)'], 'cubic-bezier(.45, .05, .3, 1)'],
+      flip: [['perspective(700px) rotateX(0deg)', 'perspective(700px) rotateX(360deg)'], 'cubic-bezier(.45, .05, .3, 1)'],
+      bounce: [['translateY(0)', 'translateY(-16px) scale(1.06)', 'translateY(0) scale(1.05, .95)', 'translateY(0)'], 'ease-out'],
+      shake: [['translateX(0)', 'translateX(-7px) rotate(-2deg)', 'translateX(7px) rotate(2deg)', 'translateX(-6px) rotate(-1deg)', 'translateX(6px) rotate(1deg)', 'translateX(0)'], 'linear'],
+      wobble: [['rotate(0deg)', 'rotate(-7deg)', 'rotate(6deg)', 'rotate(-4deg)', 'rotate(2deg)', 'rotate(0deg)'], 'ease-in-out'],
+      grow: [['scale(1)', 'scale(1.35)', 'scale(1.35)', 'scale(1)'], 'cubic-bezier(.3, 1.4, .5, 1)'],
+      shrink: [['scale(1)', 'scale(.55)', 'scale(.55)', 'scale(1)'], 'ease-in-out'],
+      tilt: [['rotate(0deg)', 'rotate(-12deg)', 'rotate(-12deg)', 'rotate(0deg)'], 'ease-in-out'],
+      jump: [['translateY(0)', 'translateY(-30px) rotate(-6deg)', 'translateY(0)', 'translateY(-9px)', 'translateY(0)'], 'ease-out'],
+      hide: [['scale(1)', 'scale(.6)', 'scale(.6)', 'scale(1)'], 'ease-in-out']
+    }[fx];
+    if (!K) return null;
+    const o = { duration: POKE_MS[fx] || 900, easing: K[1] }, frames = K[0].map((t) => ({ transform: t }));
+    if (fx === 'hide') el.animate([{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0, offset: 0.8 }, { opacity: 1 }], o);
+    try { return el.animate(frames, Object.assign({ composite: 'add' }, o)); } catch (e) { return el.animate(frames, o); }
+  }
+  async function pokeLaptop(fx, ok) {                // the 3D laptop: a shake or a wobble is little spins back and forth
+    const PS = window.PortfolioScene;
+    if (!PS || !PS.where || !PS.where().visible) return;
+    const beside = () => {
+      const w = PS.where(), A = area(), side = w.x > innerWidth / 2 ? -1 : 1;
+      return { x: clamp(w.x + side * (w.w * 0.45 + S * 0.1) - S / 2, A.l, A.r), y: clamp(w.y - S * 0.9, A.t, A.b), side };
+    };
+    await flyTo(beside, { arc: 30 });
+    if (!ok()) return;
+    setFacing(beside().side < 0 ? 'right' : 'left');
+    setPose('push', 1200);
+    shout(POKE_SHOUT[fx] || 'Hehe! 😜', 1300);
+    for (const v of fx === 'shake' ? [7, -14, 14, -14, 7] : [4, -8, 8, -4]) {
+      if (!ok()) return;
+      PS.spin(v);
+      await wait(fx === 'shake' ? 110 : 230);
+    }
+    emote('glee', 1800);
+    await hold(ok, 1100);
+  }
+  async function pokeRun(p, ok, asked) {
+    const { fx, thing } = p;
+    if (thing === 'laptop') return pokeLaptop(fx, ok);
+    const all = pokeEls(thing);
+    if (!all.length) return;
+    if (!pokeSeen(thing).length && (!asked || inNav(thing) || !(await bringUp(all[0], true, ok)))) return;
+    const els = pokeSeen(thing).slice(0, 8);
+    if (!els.length || !ok()) return;
+    const r = els[0].getBoundingClientRect(), A = area();
+    emote('mischief', 5000);
+    await flyTo({ x: clamp(r.left + Math.min(r.width, S * 3) / 2 - S / 2, A.l, A.r), y: inNav(thing) ? A.t : clamp(r.top - S * 1.25, A.t, A.b) }, { arc: 30 });
+    if (!ok()) return;
+    setPose(inNav(thing) ? 'cheer' : 'point', 1200);
+    shout(POKE_SHOUT[fx] || 'Hehe! 😜', 1300);
+    let last = 0;
+    if (POKE_LETTERS.has(thing)) {                   // letter by letter, in a wave
+      els.slice(0, thing === 'headings' ? 3 : 2).forEach((el, k) => {
+        const sp = letterize(el);
+        if (!sp) return;
+        const gap = Math.min(70, 900 / sp.spans.length), start = k * 250;
+        sp.spans.forEach((s, i) => setTimeout(() => { if (ok() && s.isConnected) pokeFx(s, fx); }, start + i * gap));
+        last = Math.max(last, start + sp.spans.length * gap);
+        unletterizeLater(el, start + sp.spans.length * gap + (POKE_MS[fx] || 900) + 200);
+      });
+    } else {
+      els.forEach((el, i) => setTimeout(() => { if (ok()) { pokeFx(el, fx); if (i < 6) boop(i); } }, i * 110));
+      last = (els.length - 1) * 110;
+    }
+    sfx(fx === 'hide' ? 'pop' : fx === 'grow' || fx === 'jump' || fx === 'bounce' ? 'boing' : 'beepboop');
+    if (!(await hold(ok, last + (POKE_MS[fx] || 900) + 250))) return;
+    emote('glee', 1800);
+    shout(pick(['Hehe! 😜', 'Ta-da! ✨', 'Did you see that? 😄']), 1200);
+    await hold(ok, 900);
+  }
+
+  /* Smart navigation: on the way to a section he flies up to the menu and presses its link, like a visitor would.
+     Desktop only (on phones the menu is a pop-up), and not under the open chat. Resolves his trip's token (0: skipped). */
+  async function pressNav(id, inTour) {
+    const a = id === 'home' ? byId('nav-logo') : $(`#nav-links [data-nav="${id}"]`);
+    if (!a || reduceMotion || (touring && !inTour) || !deskNav() || press || mode === 'drag' || mode === 'fling') return 0;
+    const r = a.getBoundingClientRect();
+    if (!r.width || r.bottom <= 0) return 0;
+    if (isOpen() && !sheet()) { const p = panel.getBoundingClientRect(); if (r.right > p.left - 8 && r.bottom > p.top) return 0; }
+    if (asleep) wake(true);
+    clearPerch();
+    hideBubble();
+    if (mode === 'play') anticStop();
+    rideOff();
+    const tok = ++anticTok;
+    setMode('play');
+    const ok = () => tok === anticTok && mode === 'play';
+    await flyTo(() => { const b = a.getBoundingClientRect(); return { x: clamp(b.left + b.width / 2 - S / 2, 8, innerWidth - S - 8), y: b.bottom + 2 }; },
+      { ms: 460, arc: 16, quiet: true });
+    if (!ok()) return 0;
+    setPose('cheer', 600);                           // arms up: he presses it from underneath
+    moveFx([T('none'), T('translateY(-7px) scale(1.04, .96)', 0.4), T('none')], { duration: 280 });
+    a.classList.remove('ez-press');
+    void a.offsetWidth;
+    a.classList.add('ez-press');
+    setTimeout(() => a.classList.remove('ez-press'), 520);
+    sfx('pop');
+    await wait(300);
+    return ok() ? tok : 0;
+  }
 
   const ANTICS = {
     async loop(ok) {                                 // a loop-de-loop
@@ -4407,6 +4726,164 @@
       if (!ok()) return;
       shout('Best. Party. Ever. 🥳', 1500);
       await hold(ok, 1200);
+    },
+    async 'prank-name'(ok, asked) {                  // plucks a letter out of the name, drops a wrong one in, then puts it right
+      const els = [byId('hero-first'), byId('hero-last')].filter(Boolean);
+      const el = pick(els.filter((e) => onScreen(e, 40))) || (asked ? els[0] : null);
+      if (!el || !(await bringUp(el, asked, ok)) || !ok()) return;
+      const sp = letterize(el);
+      if (!sp || sp.spans.length < 3) return;
+      clearTimeout(el.ezSplitTimer);                 // (a spin from just before doesn't put it back mid-prank)
+      const i = 1 + Math.floor(Math.random() * (sp.spans.length - 1)), L = sp.spans[i], was = L.textContent;
+      try {
+        const at = () => { const b = L.getBoundingClientRect(), A = area(); return { x: clamp(b.left + b.width / 2 - S / 2, A.l, A.r), y: clamp(b.top - S * 1.35, A.t, A.b) }; };
+        emote('mischief', 7000);
+        await flyTo(at, { arc: 30 });
+        if (!ok()) return;
+        setPose('push', 700);
+        if (L.animate) await L.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-46px) rotate(-14deg) scale(.6)', opacity: 0 }],
+          { duration: 380, easing: 'ease-in' }).finished.catch(() => {});
+        if (!ok()) return;
+        L.style.visibility = 'hidden';               // (its gap stays: something's missing!)
+        const held = prop('ez-held', '', ez);
+        held.textContent = was;
+        sfx('pop');
+        setPose('cheer', 1500);
+        shout(filAsked ? `Hehe, kinuha ko ang “${was}”! 😜` : `Hehe, I took the “${was}”! 😜`, 1700);
+        if (!(await hold(ok, 1700))) return;
+        L.textContent = swapFor(was);                // …and a wrong one drops into its place
+        L.style.visibility = '';
+        if (L.animate) L.animate([{ transform: 'translateY(-40px)', opacity: 0 }, { transform: 'translateY(4px)', opacity: 1, offset: 0.7 }, { transform: 'none' }],
+          { duration: 420, easing: 'ease-out' });
+        boop(3);
+        emote('cheekiness', 2400);
+        shout(`“${el.textContent.trim()}”? 🤔`, 1900);
+        if (!(await hold(ok, 2000))) return;
+        held.remove();                               // fine, fine: the real one goes back
+        L.textContent = was;
+        if (L.animate) L.animate([{ transform: 'scale(1.6)', filter: 'brightness(2)' }, { transform: 'none', filter: 'none' }], { duration: 480, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+        sfx('tada');
+        puff(['✨', '⭐'], 3);
+        emote('pride', 2200);
+        shout(filAsked ? 'Ayos na! Parang bago. ✨' : 'Fixed it! Good as new. ✨', 1600);
+        await hold(ok, 1400);
+      } finally {
+        L.textContent = was;
+        L.style.visibility = '';
+        unletterizeLater(el, 0);                     // (cut short too: the name is always put back exactly)
+      }
+    },
+    async 'hide-laptop'(ok, asked) {                 // dives into the 3D laptop's screen, peeks out of it, then pops back out
+      const PS = window.PortfolioScene;
+      if (!PS || !PS.where) return;
+      if (!PS.where().visible && asked) {            // (asked for it further down the page: back up to it first)
+        autoScrollUntil = performance.now() + 1500;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        await new Promise((resolve) => settle(resolve));
+      }
+      if (!ok() || !PS.where().visible) return;
+      const A0 = area(), beside = () => {
+        const w = PS.where(), A = area(), side = w.x > innerWidth / 2 ? -1 : 1;
+        return { x: clamp(w.x + side * (w.w * 0.45 + S * 0.1) - S / 2, A.l, A.r), y: clamp(w.y - S * 0.9, A.t, A.b) };
+      };
+      emote('mischief', 8000);
+      await flyTo(beside, { arc: 30 });
+      if (!ok()) return;
+      shout(filAsked ? 'Taguan tayo! 🙈' : pick(['Hide and seek! 🙈', "Bet you can't find me… 🙈"]), 1300);
+      if (!(await hold(ok, 900))) return;
+      // in he goes, smaller and smaller, right into the screen
+      await flyTo(() => { const w = PS.where(); return { x: w.x - S / 2, y: w.y - S / 2 - w.w * 0.35, s: 0.06 }; }, { ms: 620, arc: 24, quiet: true });
+      if (!ok()) return;
+      ez.classList.add('gone');
+      sfx('pop');
+      PS.spin(4);
+      const eyes = prop('ez-peek-eyes', '👀', root);
+      let raf = 0;
+      const follow = () => {
+        const w = PS.where();
+        eyes.style.left = w.x.toFixed(1) + 'px';
+        eyes.style.top = (w.y - w.w * 0.35).toFixed(1) + 'px';
+        raf = requestAnimationFrame(follow);
+      };
+      follow();
+      try {
+        if (eyes.animate) eyes.animate([{ transform: 'translate(-50%, -50%) scale(0)' }, { transform: 'translate(-50%, -50%) scale(1.2)', offset: 0.6 },
+          { transform: 'translate(-50%, -50%)' }], { duration: 420, delay: 250, easing: 'ease-out', fill: 'backwards' });
+        if (!(await hold(ok, 1300))) return;
+        PS.spin(-6);                                 // a wiggle from inside
+        if (!(await hold(ok, 1300))) return;
+      } finally {
+        cancelAnimationFrame(raf);
+        eyes.remove();
+      }
+      ez.classList.remove('gone');
+      const w = PS.where();                          // and out he pops
+      await flyTo({ x: clamp(w.x - S / 2, A0.l, A0.r), y: clamp(w.y - w.w * 0.35 - S * 1.5, A0.t, A0.b), s: 1 }, { ms: 520, arc: 46 });
+      if (!ok()) return;
+      setPose('cheer', 1500);
+      emote('glee', 2600);
+      sfx('boing');
+      puff(['👻', '✨', '💻'], 3);
+      shout(pick(['BOO! 👻', 'Peekaboo! 💻✨', filAsked ? 'Bulaga! 👻' : 'Found me? 😄']), 1600);
+      PS.spin(10);
+      await hold(ok, 1500);
+    },
+    async 'judge-photo'(ok, asked, line) {           // looks the photo over with a magnifying glass, gives his verdict and laughs
+      const frame = $('.profile-frame');
+      if (!frame || !(await bringUp(frame, asked, ok)) || !ok()) return;
+      const spot = besideSpot(frame);
+      emote('curiosity', 6000);
+      await flyTo(spot, { arc: 30 });
+      if (!ok()) return;
+      setFacing(spot().side > 0 ? 'left' : 'right');
+      setPose('chin', 2600);
+      shout(filAsked ? 'Hmm… titingnan ko nang mabuti… 🔍' : 'Hmm… let me take a closer look… 🔍', 1800);
+      const glass = prop('ez-magnifier', '🔍', root), b = frame.getBoundingClientRect();
+      const to = (dx, dy, k) => ({ transform: `translate(${(b.left + b.width * (0.5 + dx)).toFixed(0)}px, ${(b.top + b.height * (0.42 + dy)).toFixed(0)}px) translate(-50%, -50%) scale(${k})` });
+      if (glass.animate) {
+        glass.animate([to(0.3, 0.3, 0.4), to(-0.18, -0.16, 1.5), to(0.16, -0.06, 1.6), to(-0.06, 0.12, 1.6), to(0.02, -0.08, 1.7)],
+          { duration: 2300, easing: 'ease-in-out', fill: 'forwards' });
+        try { frame.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.05)', offset: 0.6 }, { transform: 'scale(1)' }], { duration: 2300, easing: 'ease-in-out', composite: 'add' }); } catch (e) { /* older browsers: no zoom */ }
+      }
+      if (!(await hold(ok, 2400))) return;
+      glass.remove();
+      const verdict = line || pick(filAsked ? JUDGE_FIL : JUDGE_EN);
+      setPose('point', 1800);
+      emote('admiration', 3200);
+      sfx('tada');
+      puff(['💯', '😎', '✨'], 3);
+      shout(clip(verdict, 110), 3300, 'long');
+      if (asked && !line && isOpen()) { addBot(verdict, 'admiration'); note('assistant', verdict); }
+      if (!(await hold(ok, 2700))) return;
+      setMood('laugh', 2400);                        // …and he cracks himself up
+      voiceGiggle();
+      moveFx([T('none'), T('rotate(-8deg) translateY(-3px)', 0.25), T('rotate(8deg)', 0.5), T('rotate(-6deg) translateY(-2px)', 0.75), T('none')], { duration: 700, iterations: 2 });
+      puff(['😂', '🤣', '✨'], 4);
+      shout(pick(filAsked ? ['Hahaha! 😂', 'Hehehe! 🤣'] : ['Hahaha! 😂', 'Hehehe! 🤣', 'I crack myself up! 😂']), 1500);
+      await hold(ok, 1600);
+    },
+    async 'spin-photo'(ok, asked) {                  // gives the photo a push, and it spins round in 3D
+      const frame = $('.profile-frame');
+      if (!frame || !(await bringUp(frame, asked, ok)) || !ok()) return;
+      const spot = besideSpot(frame);
+      await flyTo(spot, { arc: 30 });
+      if (!ok()) return;
+      const side = spot().side;
+      setFacing(side > 0 ? 'left' : 'right');
+      setPose('push', 1300);
+      emote('determination', 1300);
+      moveFx([T('none'), T(`translateX(${-side * 8}px)`, 0.4), T('none')], { duration: 500 });
+      if (!(await hold(ok, 280))) return;
+      sfx('boost');
+      spinEl(frame, side > 0 ? -720 : 720, 1700);
+      emote('glee', 2400);
+      shout(pick(['Wheee! 📸🌀', 'Round and round! 📸', 'Spin it! 🌀']), 1400);
+      await hold(ok, 1900);
+    },
+    async poke(ok, asked) {                          // anything else on the page: "shake the buttons", "bounce the logo", "hide the name"…
+      const p = pokeWant || randomPoke();
+      pokeWant = null;
+      if (p) await pokeRun(p, ok, asked);
     }
   };
   Object.keys(DANCES).forEach((k) => { ANTICS[k] = (ok, asked) => danceAs(k, ok, asked); });
@@ -4418,7 +4895,8 @@
     meme: ['deal-with-it', 'big-brain', 'stonks', 'loading', 'works-on-my-machine', 'error-404', 'sheesh', 'bruh', 'npc', 'vibe-check', 'touch-grass',
       'floor-is-lava', 'speedrun', 'hacker', 'mic-drop', 'let-him-cook', 'caught-4k', 'sus', 'ctrl-z', 'main-character'],
     feet: ['walk', 'run'],
-    page: ['spin-name', 'spin-title', 'spin-laptop', 'spin-globe', 'flip-cards', 'bounce-socials', 'page-party']
+    page: ['spin-name', 'spin-title', 'spin-laptop', 'spin-globe', 'flip-cards', 'bounce-socials', 'page-party', 'prank-name', 'hide-laptop', 'judge-photo',
+      'spin-photo', 'poke']
   };
   const kindOf = (name) => Object.keys(KINDS).find((k) => KINDS[k].includes(name)) || '';
   // A page trick needs its thing on screen (a surprise never scrolls the page; asked for by name, it does)
@@ -4428,7 +4906,12 @@
     'spin-laptop': () => { const PS = window.PortfolioScene; return current === 'home' && !!(PS && PS.where && PS.where().visible); },
     'spin-globe': () => !!P.sphere && onScreen(byId('skill-sphere'), 60),
     'flip-cards': () => $$(CARDS).some((c) => onScreen(c, 30)),
-    'bounce-socials': () => $$('#socials .social').some((s) => onScreen(s, 20))
+    'bounce-socials': () => $$('#socials .social').some((s) => onScreen(s, 20)),
+    'prank-name': () => [byId('hero-first'), byId('hero-last')].some((e) => onScreen(e, 40) && !!e.dataset.text),
+    'hide-laptop': () => { const PS = window.PortfolioScene; return current === 'home' && !!(PS && PS.where && PS.where().visible); },
+    'judge-photo': () => onScreen($('.profile-frame'), 60),
+    'spin-photo': () => onScreen($('.profile-frame'), 60),
+    poke: () => !!randomPoke()
   };
   const canDo = (n) => !CAN[n] || CAN[n]();
   // A surprise: a broom stunt most often, then a meme, a dance, something with the page, a stroll
@@ -4443,7 +4926,7 @@
   const ANTIC_NAMES = Object.keys(ANTICS);
   /** Do a trick (a name from ANTICS, or a surprise). asked: the visitor asked for it (then a dance gets a beat, and a
       page trick may scroll to its thing). Resolves true if he got to finish it. */
-  async function playAntic(name, asked) {
+  async function playAntic(name, asked, line) {
     if (reduceMotion || touring || press || mode === 'drag' || mode === 'fling') return false;
     if (asleep) wake(true);
     if (staging) stageHide();
@@ -4456,7 +4939,7 @@
     const ok = () => tok === anticTok && mode === 'play';
     if (!ANTICS[name]) name = pickAntic(asked);
     anticLast = name;
-    try { await ANTICS[name](ok, !!asked); } catch (err) { console.error('[chatbot]', err); }
+    try { await ANTICS[name](ok, !!asked, line); } catch (err) { console.error('[chatbot]', err); }   // (line: what Claude said, for a verdict)
     if (!ok()) return false;                         // stopped: whatever stopped it has taken over
     propsOff();
     beatOff();
@@ -4473,15 +4956,16 @@
     beatOff();
     if (poseHold) setPose('');
     me.r = 0;
+    me.s = 1;                                        // (out of the laptop's screen, full size again)
   }
   // Asked for one in the chat: on phones the chat folds away so you can watch
-  async function trick(name) {
+  async function trick(name, line) {
     if (reduceMotion || touring) return;
     if (isOpen()) {
       await wait(sheet() ? 700 : 450);
       if (sheet() && isOpen()) close(false);
     }
-    playAntic(name, true);
+    playAntic(name, true, line);
     scheduleAntic(false);
   }
   // By himself: every 20–45 s (phones: 40–70 s), only while the visitor is around and nothing else is going on
@@ -4771,15 +5255,32 @@
     sleepAsked = !!asked;
     ez.classList.add('sleeping');
     hideBubble();
+    napOn();
     let n = 0;
     const z = () => { if (++n > 6) clearInterval(zzz); else puff(['z', 'Z'], 2, 'z'); };   // a few z's, then a still (and free) deep sleep
     z();
     zzz = setInterval(z, 3000);
   }
+  // He summons a bed to sleep in at night, or a tree to nap under in the day (in his corner, not in his seat in the chat)
+  function napOn() {
+    if (!asleep || napProp || mode !== 'home' || anim || isOpen() || document.hidden) return;
+    const h = new Date().getHours(), night = h >= 19 || h < 6;
+    napProp = summon(night ? '🛏️' : '🌳', { at: night ? 'under' : 'behind' });
+    if (!napProp) return;
+    ez.classList.add(night ? 'in-bed' : 'by-tree');
+    if (me.x + S / 2 > innerWidth / 2) napProp.classList.add('west');   // (it reaches toward the middle of the screen, not off it)
+  }
+  function napOff() {
+    if (!napProp) return;
+    unsummon(napProp);
+    napProp = null;
+    ez.classList.remove('in-bed', 'by-tree');
+  }
   function wake(force) {
     if (!asleep || (sleepAsked && !force)) return;       // asked to nap: only a click or a message wakes him
     asleep = false;
     clearInterval(zzz);
+    napOff();
     ez.classList.remove('sleeping');
     const first = force ? 'surprised' : 'yawn', ms = force ? 700 : 1200;   // woken up: startled; waking up: a big yawn
     setMood(first, ms);
@@ -4796,6 +5297,7 @@
   }
   setInterval(() => {
     if (!asleep && mode === 'home' && !isOpen() && !touring && !staging && !press && !document.hidden && Date.now() - lastActive > 45000) sleep(false);
+    else if (asleep) napOn();                        // (asked to sleep on his way home: the bed comes once he's there)
   }, 5000);
   ['keydown', 'pointerdown', 'wheel', 'touchstart'].forEach((t) => addEventListener(t, activity, { passive: true }));
 
@@ -5081,7 +5583,10 @@
       case 'wake': wake(true); break;
       case 'home': homeAt = null; if (mode === 'docked') wave(); else await goHome(); break;
       case 'peek': await peek(); break;
-      case 'trick': trick(a.name); break;            // (not awaited: the chat carries on while he flies)
+      case 'trick': trick(a.name, a.line); break;    // (not awaited: the chat carries on while he flies)
+      case 'poke': pokeWant = { fx: a.fx, thing: a.thing }; trick('poke'); break;
+      case 'summon': summonFor(a.char, a.ms); break;
+      case 'puff': puff(a.chars || ['✨'], a.n || 2); break;
       case 'sing': sing(a.def || a.song); break;              // (not awaited either: a song takes a while)
       case 'still': setFlyAround(false); break;
       case 'fly-on': setFlyAround(true); trick(); break;
@@ -5171,10 +5676,12 @@
   const MSG_UI = {
     en: { title: `Message for ${FIRST}`, ph: 'Write your message…', from: 'Your name or email (optional)', fromPh: 'Your name or email (optional)',
       note: `Add your email if you'd like a reply. Only ${FIRST} reads this, so please don't include passwords or other private info.`, cancel: 'Cancel', send: 'Send', sending: 'Sending…',
-      sent: `Sent to ${FIRST}`, fromLine: 'From', empty: 'Write your message first. ✍️', or: 'or', mail: 'email it instead', mailAlt: 'Or email it instead.' },
+      sent: `Sent to ${FIRST}`, fromLine: 'From', empty: 'Write your message first. ✍️', or: 'or', mail: 'email it instead', mailAlt: 'Or email it instead.',
+      clean: 'Please keep it family-friendly. 🙈', secret: 'That looks like a password or a key: please take it out before sending. 🔒' },
     fil: { title: `Mensahe para kay ${FIRST}`, ph: 'Isulat dito ang mensahe mo…', from: 'Pangalan o email mo (opsyonal)', fromPh: 'Pangalan o email mo (opsyonal)',
       note: `Ilagay ang email mo kung gusto mong masagot. Si ${FIRST} lang ang makakabasa nito, kaya huwag maglagay ng password o pribadong impormasyon.`, cancel: 'Huwag na', send: 'Ipadala', sending: 'Ipinapadala…',
-      sent: `Naipadala kay ${FIRST}`, fromLine: 'Mula kay', empty: 'Sumulat ka muna ng mensahe. ✍️', or: 'o kaya', mail: 'i-email na lang', mailAlt: 'O kaya, i-email na lang.' }
+      sent: `Naipadala kay ${FIRST}`, fromLine: 'Mula kay', empty: 'Sumulat ka muna ng mensahe. ✍️', or: 'o kaya', mail: 'i-email na lang', mailAlt: 'O kaya, i-email na lang.',
+      clean: 'Pang-pamilya lang po ang mga mensahe dito. 🙈', secret: 'Mukhang may password o susi diyan: pakitanggal muna bago ipadala. 🔒' }
   };
   let draft = '', composeN = 0;
   function addComposer(prefill) {
@@ -5229,6 +5736,8 @@
     const T = MSG_UI[box.dataset.lang] || MSG_UI.en, fil = box.dataset.lang === 'fil';
     const ta = $('textarea', box), text = ta.value.trim(), from = $('.chat-compose-from', box).value.trim().replace(/\s+/g, ' ');
     if (text.length < 2) { msgErr(box, esc(T.empty)); ta.focus(); return; }
+    if (explicitText(text) || explicitText(from)) { msgErr(box, esc(T.clean)); ta.focus(); return; }
+    if (hasSecret(text) || hasSecret(from)) { msgErr(box, esc(T.secret)); ta.focus(); return; }   // (it never leaves the device)
     msgErr(box, '');
     const controls = $$('textarea, input, button', box), sendBtn = $('.chat-compose-send', box);
     box.classList.add('busy');
@@ -5257,11 +5766,12 @@
     sendBtn.innerHTML = `${esc(T.send)} <span aria-hidden="true">➤</span>`;
     const why = status === 429 ? (fil ? 'Ang dami nang mensahe! Maghintay ng isang minuto, tapos subukan ulit. ⏳' : "That's a lot of messages in a row! Wait a minute, then try again. ⏳")
       : status === 413 ? (fil ? `Medyo mahaba: hanggang ${MSG_MAX} na letra lang.` : `That's a bit long: please keep it under ${MSG_MAX} characters.`)
+        : status === 422 ? T.clean
         : status === 503 ? (fil ? 'Hindi muna tumatanggap ng mensahe ngayon. 📪' : "The inbox isn't taking messages right now. 📪")
           : fil ? 'Hindi ko ito naipadala (walang internet?). Nandito pa ang mensahe mo: subukan ulit' : "I couldn't send it (no connection?). Your message is still here: try again";
     const mail = EMAIL ? `mailto:${EMAIL}?subject=${encodeURIComponent(fil ? 'Mensahe mula sa portfolio mo' : 'A message from your portfolio')}&body=${encodeURIComponent(text)}` : '';
     const link = (label) => `<a href="${esc(mail)}">${esc(label)}</a>`;
-    msgErr(box, esc(why) + (!mail ? (status ? '' : '.') : status ? ` ${link(T.mailAlt)}` : `, ${esc(T.or)} ${link(T.mail)}.`));
+    msgErr(box, esc(why) + (!mail || status === 422 ? (status ? '' : '.') : status ? ` ${link(T.mailAlt)}` : `, ${esc(T.or)} ${link(T.mail)}.`));
     setMood(status === 429 ? 'patience' : 'awkwardness', 3000);
   }
   function messageSent(box, text, from) {
@@ -5279,7 +5789,7 @@
         : from ? '.' : '. Wala kang iniwang email kaya hindi ka masasagot, pero siguradong mapapangiti si ' + FIRST + '!')
       : `Delivered! 💌 ${FIRST} will read it soon` + (email ? ', and can reply to the email you left.'
         : from ? '.' : `. You didn't leave an email, so there's no way to reply, but it'll still make ${FIRST}'s day!`);
-    botSay(R(said, [sayChip('✉️ Send another', `Send ${FIRST} a message`), CHIP.projects, CHIP.skills], [EZ('love')], 'delight'));
+    botSay(R(said, [sayChip('✉️ Send another', `Send ${FIRST} a message`), CHIP.projects, CHIP.skills], [EZ('summon', { char: '📮', ms: 2800 }), EZ('love')], 'delight'));
     if (!isTouch && isOpen()) input.focus({ preventScroll: true });
   }
 
@@ -5329,7 +5839,7 @@
       const res = await fetch(String(AI.endpoint).trim(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: talk.slice(-14), profile: brief(), page: { section: current } }),
+        body: JSON.stringify({ messages: talk.slice(-14), profile: brief(), page: { section: current, seen: Array.from(viewed).slice(0, 12) } }),
         credentials: 'omit',
         signal: ctrl ? ctrl.signal : undefined
       });
@@ -5370,6 +5880,9 @@
       if (asked && songAsk(asked)) return Object.assign(hSingFor(asked), { why: 'ai', topic: 'ai-sing' });
     }
     const r = R(clip(d.reply.trim(), 1200), chips, own ? [EZ('sing', { def: own })] : aiActions(d.action, target), mood);
+    // judging the photo: his verdict over his head is what Claude said (a copy: the trick actions are shared)
+    r.actions = r.actions.map((a) => (a.do === 'ez' && a.act === 'trick' && a.name === 'judge-photo' ? Object.assign({}, a, { line: clip(plain(d.reply.trim()), 110) }) : a));
+    r.lang = langCode(d.lang);                       // the language he answered in: his voice reads it in that language
     r.why = 'ai';
     r.topic = 'ai-' + (d.action && d.action !== 'none' ? d.action + (d.action === 'go' && target ? '-' + target : '') : 'chat');
     if (d.action === 'resume' && cvInfo() && !cvInfo().inViewer) r.chips.unshift(resumeChip());   // (phones: opened by a tap)
@@ -5407,14 +5920,18 @@
       case 'color': { if (/^(reset|normal|default)$/.test(k)) return hUncolor().actions; const r = hRecolor(normalize('turn ' + (k || 'colors'))); return r ? r.actions : []; }
       case 'trick': return k === 'dance' ? hDance().actions : k === 'meme' ? hMeme().actions : k === 'spin-laptop' ? hLaptop().actions
         : k === 'spin-globe' ? hGlobe().actions : TRICKS[k] || [];
+      case 'poke': {                                 // "shake buttons": what to do, then to what
+        const [fx, thing] = k.split(/[\s,:/-]+/);
+        return POKE_FX.includes(fx) && POKE_THINGS.includes(thing) ? hPoke({ fx, thing }).actions : [];
+      }
       default: return [];
     }
   }
   async function askAI() {
-    const dots = addTyping();
+    const dots = addTyping(), cloud = summon('💭', { at: 'head' });   // (a thought bubble over his head while Claude thinks)
     setMood('thinking');
     let r = null;
-    try { r = await callAI(); } finally { dots.remove(); }
+    try { r = await callAI(); } finally { dots.remove(); unsummon(cloud); }
     if (r) r.instant = true;                         // we already waited for it
     else if (!aiReady() && !aiNoted) {
       aiNoted = true;
@@ -5432,6 +5949,20 @@
   function converse(text, shown, local) {
     talkStop();
     if (slashText(text)) local = true;               // shortcuts always run here
+    // Checked first, right here: explicit talk gets a polite no, and a password or a key never leaves this device
+    const bad = explicitText(text), secret = !bad && hasSecret(text);
+    if (bad || secret) {
+      return enqueue(async () => {
+        clearChips();
+        filAsked = filWrites(normalize(text));
+        const r = Object.assign(bad ? hKeepClean() : hSecretShared(), { why: bad ? 'nsfw' : 'secret' });
+        addUser(hideSecretsHere(shown || text));
+        note('user', bad ? '(a message that was not family-friendly)' : hideSecretsHere(text));
+        wake(true);
+        track('ask', r.why);
+        await render(r);
+      });
+    }
     return enqueue(async () => {
       clearChips();
       addUser(shown || text);
@@ -5464,8 +5995,15 @@
   /* Show and tell: say it → go there and point at it → ask a follow-up question → offer next steps.
      When the chat has to fold away to show the thing, he keeps talking from the stage card. */
   let showing = null;                                // the reply whose page actions are running
+  // What he holds up while he talks about something: a book for a story, a lightbulb for a fact, dice for dice…
+  // (a joke gets its drum after the punchline; in his seat in the chat they pop up over his head)
+  const HOLDS = { joke: '🥁', story: '📖', fact: '💡', food: '🍕', games: '🎮', rps: '✊', guess: '🔢', trivia: '🧠', '8ball': '🎱', coin: '🪙', dice: '🎲',
+    recruiter: '💼', recommend: '⭐', 'talk-on': '🎧', thanks: '💐', 'copy-email': '📋', message: '✉️', secrets: '🥚', privacy: '🔒', help: '🗺️',
+    'ai-listen': '🎧', 'ai-resume': '📄', 'ai-contact': '💌', 'ai-message': '✉️', 'ai-copy_email': '📋' };
   async function render(r) {
     if (!r) return;
+    const lang = r.why === 'ai' ? r.lang : '';       // (his own lines: English, or Filipino when it's written in it)
+    const holds = !touring && !r.staged && HOLDS[r.topic || r.why];
     if (r.text) {
       if (!r.instant) {
         const dots = addTyping();
@@ -5476,17 +6014,19 @@
       addBot(r.text, r.mood);
       note('assistant', r.text);
       emote(r.mood);
-      if (isOpen() && !r.hush) utter(r.text, r.hello);   // (folded away: the bubble says it)
+      if (isOpen() && !r.hush) utter(r.text, r.hello, lang);   // (folded away: the bubble says it)
+      if (holds && holds !== '🥁') summonFor(holds, 3400);
     }
     for (const m of r.more || []) {                  // follow-ups, e.g. a punchline after a pause
       const dots = addTyping();
       await wait(reduceMotion ? 300 : m.delay || 1600);
       dots.remove();
       addBot(m.text, m.mood || r.mood);
-      if (isOpen()) utter(m.text);
+      if (isOpen()) utter(m.text, false, lang);
       note('assistant', m.text);
       emote(m.mood || r.mood);
     }
+    if (holds === '🥁' && (r.more || []).length) summonFor('🥁', 2000);   // ba-dum-tss
     if (r.gallery) addGallery();
     showing = r;
     await run(r.actions);
@@ -5500,7 +6040,7 @@
       }
       addBot(r.ask.text, r.mood);
       note('assistant', r.ask.text);
-      if (isOpen() && !r.hush) utter(r.ask.text);
+      if (isOpen() && !r.hush) utter(r.ask.text, false, lang);
     }
     addChips(r.chips);
     // The chat is folded away (he talks from the stage card): show what he said there
@@ -5611,32 +6151,46 @@
     cred: (a) => `Opened the **${a.filter === 'diplomas' ? 'diplomas' : a.filter === 'certificates' ? 'certificates' : 'credentials'}**`,
     globe: () => 'Spun the **skills globe**', laptop: () => 'Spun the **laptop**', resume: () => 'Opened the **résumé**',
     tour: () => 'Started the **guided tour**', talk: (a) => (a.on ? 'Turned on **Listen mode** 🎧' : 'Turned off **Listen mode**'),
-    ez: (a) => (a.act === 'trick' && !reduceMotion && PAGE_DID[a.name]) || ''     // (his own tricks need no note; playing with the page does)
+    ez: (a) => (reduceMotion ? '' : a.act === 'trick' ? PAGE_DID[a.name] || ''      // (his own tricks need no note; playing with the page does)
+      : a.act === 'poke' && POKE_DID[a.fx] && THING_LABEL[a.thing] ? `${POKE_DID[a.fx]} **${THING_LABEL[a.thing]}**` : '')
   };
   const PAGE_DID = { 'spin-name': `Spinning the letters of **${FULL}**`, 'spin-title': 'Spinning the **section title**', 'spin-laptop': 'Spinning the **laptop**',
     'spin-globe': 'Spinning the **skills globe**', 'flip-cards': 'Flipping the **cards** on screen', 'bounce-socials': 'Bouncing the **social links**',
-    'page-party': 'Throwing a **page party**' };
+    'page-party': 'Throwing a **page party**', 'prank-name': `Borrowing a letter from **${FULL}**`, 'hide-laptop': 'Hiding in the **laptop**',
+    'judge-photo': `Judging **${FIRST}'s photo**`, 'spin-photo': `Spinning **${FIRST}'s photo**` };
+  // Off to something in another part of the page (a skill, a project, the certificates…): he presses that part's link
+  // in the menu on the way, like the visitor would, then shows it
+  async function goVia(id, target, spot, block) {
+    const t = id && id !== current ? await pressNav(id) : 0;
+    await go(target, spot, block);
+    if (t && t === anticTok && mode === 'play') rest();
+  }
   async function run(actions) {
     for (const a of actions || []) {
       const done = DID[a.do] && DID[a.do](a);
       if (done) did(done);
       track('action', a.do === 'section' ? 'go-' + a.id : a.do === 'ez' ? 'ez-' + a.act : a.do);   // what visitors ask him to do
       switch (a.do) {
-        case 'section': await go(byId(a.id), a.id === 'home' ? null : sectionTitle(a.id)); break;
+        case 'section': {                            // he presses its link in the menu on the way (desktop), then shows it
+          const t = await pressNav(a.id);
+          await go(byId(a.id), a.id === 'home' ? null : sectionTitle(a.id));
+          if (t && t === anticTok && mode === 'play') rest();
+          break;
+        }
         case 'skill': {
           const row = skillRow(a.name);
-          await go(row || byId('skills'), row, 'center');
+          await goVia('skills', row || byId('skills'), row, 'center');
           if (P.sphere) P.sphere.focus(a.name);             // turn the globe so this skill faces you
           break;
         }
-        case 'group': { const card = groupCard(a.name); await go(card || byId('skills'), card, 'center'); break; }
-        case 'project': { const card = projectCard(a.index); await go(card || byId('projects'), card, 'center'); break; }
-        case 'timeline': { const card = tlCard(a.index); await go(card || byId('journey'), card, 'center'); break; }
-        case 'info': { const row = infoRow(a.key); await go(row || byId('about'), row, 'center'); break; }
-        case 'el': { const el = $(a.sel); await go(el || byId(a.section), el, 'center'); break; }
+        case 'group': { const card = groupCard(a.name); await goVia('skills', card || byId('skills'), card, 'center'); break; }
+        case 'project': { const card = projectCard(a.index); await goVia('projects', card || byId('projects'), card, 'center'); break; }
+        case 'timeline': { const card = tlCard(a.index); await goVia('journey', card || byId('journey'), card, 'center'); break; }
+        case 'info': { const row = infoRow(a.key); await goVia('about', row || byId('about'), row, 'center'); break; }
+        case 'el': { const el = $(a.sel); await goVia(a.section, el || byId(a.section), el, 'center'); break; }
         case 'cred':
           if (P.credentials) P.credentials.select(a.filter || 'all');
-          await go(byId('credentials'), $('#cred-tabs'));
+          await goVia('credentials', byId('credentials'), $('#cred-tabs'));
           if (a.open >= 0 && P.credentials) P.credentials.open(a.open);
           break;
         case 'globe': if (P.sphere) P.sphere.kick(); break;
@@ -6018,6 +6572,7 @@
     if (chips) stageChips.appendChild(chips);
     stageBody.scrollTop = 0;
     saySec = o.sec || '';
+    sayLang = o.lang || '';
     sayAuto = o.mode === 'narrate' || !!o.auto;
     clearTimeout(sayAutoTimer);
     sayAutoTimer = 0;
@@ -6044,7 +6599,7 @@
     r.staged = true;
     const a = (r.actions || []).find((x) => x.do === 'section' || x.do === 'el' || SECTION_OF[x.do]);
     const id = !a ? current : a.do === 'section' ? a.id : a.do === 'el' ? a.section : SECTION_OF[a.do];
-    stageShow({ mode: 'show', step: r.brief ? '💬 ' + BOT_NAME : '📍 ' + navLabel(id), text: r.text, ask: r.ask && r.ask.text,
+    stageShow({ mode: 'show', step: r.brief ? '💬 ' + BOT_NAME : '📍 ' + navLabel(id), text: r.text, ask: r.ask && r.ask.text, lang: r.why === 'ai' ? r.lang : '',
       chips: r.chips, auto: r.brief });
   }
   function stageHide() {
@@ -6308,6 +6863,14 @@
     const said = talking() ? (b.title + ' ' + b.text).split(/\s+/).length * 360 + 1800 : 0;   // out loud, it takes longer
     const ms = Math.max(readMs(b), typeMs + 2400, said);   // time to say it all, and for you to take it in
     emote(b.emotion, ms + 2500);                     // he feels it for the whole stop
+    if (b.sec !== t.sec) {                           // a new section: he presses its link in the menu first, like you would
+      const from = t.sec;
+      t.sec = b.sec;
+      if (from && b.sec !== 'home') {
+        await pressNav(b.sec, true);
+        if (tour !== t || token !== t.token) return;
+      }
+    }
     const el = b.el();
     stageAnchor = el;
     if (el) {
@@ -6704,6 +7267,7 @@
       chips: def.own ? [{ label: '🔁 Sing it again', reply: () => hSingDef(def), sing: true }, sayChip('🎵 Another song', 'Sing another song'), sayChip('💃 Dance!', 'Dance')]
         : [{ label: '🎵 Another song', reply: () => hSing(), sing: true }, sayChip('💃 Dance!', 'Dance'), sayChip('😄 Tell me a joke', 'Tell me a joke')] });
     root.classList.add('singing');
+    s.mic = summon('🎤');                            // a microphone for the show
     clearTimeout(audioRestTimer);
     await wait(380);                                 // his bubble pops out first
     if (song !== s) return;
@@ -6755,6 +7319,7 @@
     if (song !== s) return;
     song = null;
     root.classList.remove('singing');
+    unsummon(s.mic);
     if (s.cur) s.cur.classList.remove('now');
     typeQ.forEach((w) => { if (w !== ASK) w.classList.add('on'); });
     typeI = typeQ.length;
@@ -6775,6 +7340,7 @@
     song = null;
     cancelAnimationFrame(s.raf);
     root.classList.remove('singing');
+    unsummon(s.mic);
     if (s.cur) s.cur.classList.remove('now');
     if (s.master && actx) {                          // a quick fade, then everything still to come is called off
       const now = actx.currentTime;
@@ -6885,9 +7451,9 @@
     if (actx.state === 'running') go();
     else actx.resume().then(go).catch(() => {});
   }
-  const voiced = (w) => /[a-z0-9À-ɏ]/i.test(w);         // an emoji or a dash on its own: no sound
+  const voiced = (w) => /[\p{L}\p{N}]/u.test(w);       // an emoji or a dash on its own: no sound (any language's letters: a sound)
   // The end of a sentence: the last beep hops up a fourth for ?, up a fifth for !, down a fourth for .
-  const endOf = (s) => (/\?[^a-z0-9]*$/i.test(s) ? 1.335 : /![^a-z0-9]*$/i.test(s) ? 1.5 : /[.…][^a-z0-9]*$/i.test(s) ? 0.75 : 0);
+  const endOf = (s) => (/[?？][^\p{L}\p{N}]*$/u.test(s) ? 1.335 : /[!！][^\p{L}\p{N}]*$/u.test(s) ? 1.5 : /[.…。][^\p{L}\p{N}]*$/u.test(s) ? 0.75 : 0);
   const BEEPS = [587, 659, 784, 880, 1047, 1175];   // D5 E5 G5 A5 C6 D6: a happy five-note scale, so it always sounds sweet
   function nextPitch() {                             // he hops around the scale from word to word, like talking
     voiceStep = Math.max(0, Math.min(BEEPS.length - 1, voiceStep + Math.round(Math.random() * 2.6 - 1.3)));
@@ -6964,15 +7530,36 @@
   // Filipino (or Taglish) words: read with a Filipino voice where the device has one (Angelo in Edge)
   const FIL_WORDS = /\b(ang|ng|mga|sa|ay|ko|mo|niya|nya|siya|sya|ako|ikaw|hindi|naman|po|opo|na|din|rin|lang|ba|kasi|yung|talaga|para|kung|pero|dahil|ito|nito|natin|tayo|kayo|salamat|maganda|magaling|kaya|gusto|wala|meron|dito|diyan)\b/gi;
   const isFil = (s) => { const n = (String(s).match(FIL_WORDS) || []).length; return n >= 2 && n / String(s).split(/\s+/).length >= 0.18; };
+  /* Other languages: a reply Claude wrote in Spanish is read with a Spanish voice, Japanese with a Japanese one…
+     The script tells most of them (kana: Japanese, Hangul: Korean…); Latin-script ones come from the reply's language. */
+  const SCRIPTS = [[/[\u3040-\u30ff]/, 'ja', 'ja'], [/[\uac00-\ud7af\u1100-\u11ff]/, 'ko', 'ko'], [/[\u4e00-\u9fff]/, 'zh', 'zh|ja'],
+    [/[\u0400-\u04ff]/, 'ru', 'ru|uk|bg|sr|mk|be|kk'], [/[\u0600-\u06ff]/, 'ar', 'ar|fa|ur'], [/[\u0e00-\u0e7f]/, 'th', 'th'],
+    [/[\u0900-\u097f]/, 'hi', 'hi|mr|ne'], [/[\u0370-\u03ff]/, 'el', 'el'], [/[\u0590-\u05ff]/, 'he', 'he|iw']];
+  const LATIN = /^(en|fil|tl|es|pt|fr|de|it|nl|id|ms|vi|tr|pl|sv|no|nb|da|fi|ro|cs|sk|hu|hr|sl|ca|eu|gl|et|lv|lt|sq|sw|af|ga|cy|is|mt|ceb|haw|la|eo)\b/;
+  function langOf(text, hint) {                      // which voice reads this: a language code ('en', 'fil', 'es', 'ja'…)
+    const s = String(text || '');
+    hint = String(hint || '').toLowerCase();
+    for (const [re, code, fam] of SCRIPTS) if (re.test(s)) return new RegExp(`^(${fam})\\b`).test(hint) ? hint : code;
+    if (isFil(s) || /^(fil|tl)\b/.test(hint)) return 'fil';
+    return hint && LATIN.test(hint) ? hint : 'en';
+  }
+  // The language code Claude gave ('es', 'pt-BR', or a name): a plain code, 'fil' for Filipino and Taglish, else English
+  function langCode(v) {
+    const s = String(v || '').trim().toLowerCase();
+    if (/^(fil|tl|tgl)\b|tagalog|filipino|taglish/.test(s)) return 'fil';
+    return /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(s) ? s : 'en';
+  }
   function pickVoice(want) {
-    want = want === 'fil' ? 'fil' : 'en';
+    want = String(want || 'en').toLowerCase();
     if (talkVoices[want] !== undefined) return talkVoices[want];
     const list = synth.getVoices() || [];
+    const base = want === 'fil' ? '(fil|tl)' : want.split('-')[0], fits = new RegExp(`^${base}\\b`);
     let best = null, top = -Infinity;
     list.forEach((v) => {
       const lang = String(v.lang || '').toLowerCase().replace('_', '-'), name = String(v.name || '').toLowerCase();
-      if (want === 'fil' ? !/^(fil|tl)\b/.test(lang) : !lang.startsWith('en')) return;
-      let s = want === 'fil' ? (/angelo/.test(name) ? 3 : 1) : lang === 'en-us' ? 1 : /^en-(gb|au|ca|ie|nz)/.test(lang) ? 0.6 : 0.4;
+      if (!fits.test(lang)) return;
+      let s = want === 'fil' ? (/angelo/.test(name) ? 3 : 1) : want === 'en' ? (lang === 'en-us' ? 1 : /^en-(gb|au|ca|ie|nz)/.test(lang) ? 0.6 : 0.4)
+        : lang === want ? 1.5 : 1;
       if (/natural|neural|premium|enhanced|wavenet/.test(name)) s += 4;
       if (/google/.test(name)) s += 1;
       const k = BOYS.findIndex((b) => new RegExp(`(^|[^a-z])${b}([^a-z]|$)`).test(name));
@@ -6981,7 +7568,9 @@
       if (ODD_VOICE.test(name)) s -= 9;
       if (s > top) { top = s; best = v; }
     });
-    if (want === 'fil' && !best) best = pickVoice('en');   // no Filipino voice here: his English one
+    // none for this language here: Filipino and other Latin-script ones are read by his English voice; for any other
+    // script there's no voice at all (then the browser picks one for the language, if it has one)
+    if (!best && want !== 'en' && LATIN.test(want)) best = pickVoice('en');
     if (list.length) talkVoices[want] = best;        // (none yet: the voices are still loading)
     return best;
   }
@@ -7001,12 +7590,12 @@
       .replace(/\s+/g, ' ').replace(/\s+([,.!?;:])/g, '$1').replace(/([.!?…])[.,]+/g, '$1').replace(/,+/g, ',')
       .replace(/^[\s,.;:]+|[\s,;:]+$/g, '');
   }
-  const spoken = (s) => /[a-z0-9]/i.test(s);
-  const sentencesOf = (text) => (speechText(text).match(/[^.!?…]+(?:[.!?…]+["”’)]*|$)/g) || []).map((x) => x.trim()).filter(spoken);
+  const spoken = (s) => /[\p{L}\p{N}]/u.test(s);
+  const sentencesOf = (text) => (speechText(text).match(/[^.!?…。！？]+(?:[.!?…。！？]+["”’)」]*|$)/g) || []).map((x) => x.trim()).filter(spoken);
   /** One sentence out loud. o: { start(), word(k), end(ok) }; ok is null when something newer cut it off. */
-  function speakOne(text, tok, o) {
-    const u = new SpeechSynthesisUtterance(text), v = pickVoice(isFil(text) ? 'fil' : 'en');
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+  function speakOne(text, tok, o, hint) {
+    const want = langOf(text, hint), u = new SpeechSynthesisUtterance(text), v = pickVoice(want);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = want === 'en' ? 'en-US' : want === 'fil' ? 'fil-PH' : want;
     Object.assign(u, TONE);
     let started = false, done = false, k = 0;
     const finish = (ok) => {
@@ -7023,7 +7612,7 @@
     u.onerror = (e) => finish(e && /interrupted|canceled/.test(e.error) ? null : false);
     // It never started (speech blocked or broken here), or it never says it's done (a known browser hiccup)
     const w1 = setTimeout(() => { if (!started) finish(false); }, 4500);
-    const w2 = setTimeout(() => finish(true), 5000 + text.split(/\s+/).length * 650);
+    const w2 = setTimeout(() => finish(true), 5000 + Math.max(text.split(/\s+/).length * 650, (text.match(/[^\x00-\u02ff\s]/g) || []).length * 280));
     talkU = u;                                       // (kept, or some browsers drop it mid-sentence)
     const go = () => {
       if (tok !== talkTok) { finish(null); return; }
@@ -7094,7 +7683,7 @@
         }
       };
       if (!spoken(line.say)) { reveal(Infinity); next(); return; }
-      if (/[a-z0-9]$/i.test(line.say)) line.say += '.';   // (a pause at the end of a line)
+      if (/[\p{L}\p{N}]$/u.test(line.say)) line.say += '.';   // (a pause at the end of a line)
       speakOne(line.say, tok, {
         start: () => {
           reveal(0);
@@ -7109,24 +7698,24 @@
           reveal(Infinity);
           next();
         }
-      });
+      }, sayLang);
     };
     next();
   }
   // A chat message (or a quick bubble) out loud: one sentence at a time, after anything he's still saying
-  function talkLine(text) {
+  function talkLine(text, lang) {
     const parts = sentencesOf(text);
     if (!parts.length) return;
-    talkLines = talkLines.concat(parts);
+    talkLines = talkLines.concat(parts.map((p) => ({ say: p, lang })));
     if (!talkBusy) talkNext(talkTok);
   }
   function talkNext(tok) {
     if (tok !== talkTok) return;
-    const s = talkLines.shift();
-    if (!s) { talkBusy = false; talkDone(); return; }
+    const line = talkLines.shift();
+    if (!line) { talkBusy = false; talkDone(); return; }
     talkBusy = true;
     let est = 0, heard = false;
-    speakOne(s, tok, {
+    speakOne(line.say, tok, {
       start: () => { flap(200); est = setInterval(() => { if (!heard) flap(240); }, 330); },
       word: () => { heard = true; flap(200); },
       end: (ok) => {
@@ -7135,15 +7724,15 @@
         if (!ok) { talkStop(); talkFailed = true; return; }
         talkNext(tok);
       }
-    });
+    }, line.lang);
   }
   // A chat message or a quick bubble: read out loud in Listen mode, otherwise a few chirps (hello: his "hi-hi!")
   let bootAt = -1e9;
-  function utter(text, hello) {
+  function utter(text, hello, lang) {
     if (talking()) {                                 // reading out loud: a little robot "beep-boop" first (now and then)
       if (performance.now() - bootAt > 5000) sfx('beepboop');
       bootAt = performance.now();
-      talkLine(text);
+      talkLine(text, lang);
     } else if (hello) voiceHello();
     else voiceTalk(text);
   }
