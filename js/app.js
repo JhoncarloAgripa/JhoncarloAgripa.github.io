@@ -44,6 +44,9 @@
       '<rect x="3" y="13.5" width="18" height="7" rx="2"/>' + DOTS('M7 7h.01M7 17h.01'))],                                        // server
     [/\bai\b/, skIco('<path d="M10 5l1.8 6.2L18 13l-6.2 1.8L10 21l-1.8-6.2L2 13l6.2-1.8z"/><path d="M19 2.5v5M16.5 5h5"/>')],     // sparkles
     [/web|html|css|javascript|front.?end|program|coding|python|java\b|php/, skIco('<path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>')], // </>
+    [/help.?desk|service.?desk|customer|call.?cent/, skIco('<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/>' +
+      '<rect x="2.8" y="13" width="4.4" height="6" rx="1.8"/><rect x="16.8" y="13" width="4.4" height="6" rx="1.8"/>' +
+      '<path d="M19 19v.4a2.6 2.6 0 0 1-2.6 2.6H13"/>')],                                                                         // headset
     [/troubleshoot|repair|support|\bfix/, skIco('<path transform="rotate(45 12 12)" ' +
       'd="M10.4 21V11.74A5 5 0 0 1 10.4 2.26V6h3.2V2.26a5 5 0 0 1 0 9.48V21a1.6 1.6 0 0 1-3.2 0z"/>')],                          // wrench
     [/edit|video|photo/, skIco('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/>' +
@@ -63,7 +66,6 @@
     const hit = SKILL_ICONS.find(([re]) => re.test(n));
     return hit ? hit[1] : SKILL_ICON_OTHER;
   };
-  const isCoreSkill = (s) => (Number(s.level) || 0) >= 85;      // core: the tile glows and gets a ★
 
   /* ================= Content rendering ================= */
 
@@ -112,8 +114,7 @@
       .filter(([, v]) => v)
       .map(([k, v]) => `<li><span class="mono">${esc(k)}</span><span>${esc(v)}</span></li>`).join('');
 
-    // Skills grouped by category (first-seen order) as icon tiles. The level never shows as a
-    // number: core skills (85+) glow and get a ★, explained by the small legend under the boxes.
+    // Skills grouped by category (first-seen order) as icon tiles; the ★ on each one is only decoration
     const groups = new Map();
     (C.skills || []).filter((s) => s && s.name).forEach((s) => {
       const g = s.group || 'Other';
@@ -121,19 +122,17 @@
       groups.get(g).push(s);
     });
     const glist = Array.from(groups.entries());
-    const anyCore = glist.some(([, list]) => list.some(isCoreSkill));
     $('#skill-groups').innerHTML = glist.map(([g, list], gi) => `
       <div class="skill-group glass reveal${glist.length % 2 && gi === glist.length - 1 ? ' wide' : ''}" style="--d:${(gi * 0.1).toFixed(1)}s">
         <h3>${esc(g)}</h3>
         <div class="skill-list">${list.map((s, k) => `
-          <div class="skill-row${isCoreSkill(s) ? ' is-core' : ''}" style="--i:${k}">
+          <div class="skill-row" style="--i:${k}">
             <span class="skill-ico">${skillIcon(s.name)}</span>
-            <span class="skill-name">${esc(s.name)}</span>${isCoreSkill(s) ? `
-            <span class="skill-star" aria-hidden="true" title="Core skill">★</span><span class="vh"> (core skill)</span>` : ''}
+            <span class="skill-name">${esc(s.name)}</span>
+            <span class="skill-star" aria-hidden="true">★</span>
           </div>`).join('')}
         </div>
-      </div>`).join('') + (anyCore
-      ? `<p class="skill-legend mono reveal" style="--d:.3s"><span class="skill-star" aria-hidden="true">★</span> core skills</p>` : '');
+      </div>`).join('');
 
     // A project with no title and no description is a slot for later: just its number
     $('#projects-grid').innerHTML = (C.projects || []).map((p, i) => `

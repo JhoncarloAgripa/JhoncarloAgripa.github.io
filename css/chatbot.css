@@ -408,6 +408,7 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
   content: ''; position: absolute; inset: 0; padding: 15px; border-radius: 38px;
   background: conic-gradient(from 30deg, #8a5a12, #f6d77a 8%, #b8791f 18%, #fff3c4 27%, #b07416 38%, #f3cf68 50%, #8a5a12 60%, #ffe9a8 72%, #a86b14 84%, #f6d77a 93%, #8a5a12);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
 .ez-gold.inside { inset: 0; transform: none; }
@@ -455,6 +456,70 @@ html.menu-open .chat.ready .ez { visibility: hidden; opacity: 0; transition: opa
 .ez-hello { position: fixed; left: 50%; top: 42%; z-index: 70; translate: -50% -50%; pointer-events: none; white-space: nowrap; text-align: center; font: 800 clamp(2.5rem, 10vw, 7.5rem)/1.05 var(--font-head); }
 .ez-hello i { display: inline-block; font-style: normal; text-shadow: 0 6px 0 rgba(0, 0, 0, .35), 0 14px 34px rgba(0, 0, 0, .6); }
 .ez-light { position: fixed; inset: 0; z-index: 59; background: #fff; mix-blend-mode: difference; pointer-events: none; }
+
+/* ---------- Hello! What his entrances are made of (JS: ANTICS hello-…; the drawings themselves are in js/studio.js PROPS) ---------- */
+.ez.near { will-change: auto; }                          /* (right up against the screen: drawn again at that size, so he stays sharp) */
+.ez-shout.big { width: max-content; max-width: min(330px, 88vw); padding: 6px 15px 7px; border-radius: 18px; white-space: normal; text-align: center; font-size: 1.04rem; }
+@media (max-width: 640px) { .ez-shout.big { padding: 4px 12px 5px; border-radius: 15px; font-size: .94rem; } }
+/* HELLO! on little flags, on a string from the end of his broom */
+.ez-flags { position: fixed; left: 0; top: 0; z-index: 71; width: 0; height: 0; pointer-events: none; }
+.ez-flags i { position: absolute; left: 0; top: 0; width: 1.5px; height: 1px; background: rgba(226, 232, 240, .85); transform-origin: 0 0; }
+.ez-flags b {
+  position: absolute; left: 0; top: 0; display: grid; place-items: center; width: var(--f); height: calc(var(--f) * 1.3); padding-bottom: calc(var(--f) * .26);
+  font: 800 calc(var(--f) * .74)/1 var(--font-head); color: #06130e; clip-path: polygon(0 0, 100% 0, 100% 76%, 50% 100%, 0 76%);
+  transform-origin: 0 0; will-change: transform;
+}
+/* a present, and BONK! */
+.ez-gift { position: fixed; z-index: 73; pointer-events: none; transform-origin: 50% 100%; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .5)); }
+.ez-gift > span { position: absolute; left: 0; top: 0; width: 100%; }
+.ez-gift > .lid { left: -6%; top: -42%; width: 112%; }
+.ez-gift svg, .ez-hat svg, .ez-chute svg, .ez-bonk svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ez-bonk { position: fixed; z-index: 74; pointer-events: none; filter: drop-shadow(0 8px 14px rgba(0, 0, 0, .45)); }
+.ez-bonk text { font: 800 27px var(--font-head); letter-spacing: -.01em; }
+/* knocking on the glass; fog on it, and what he writes there with his finger */
+.ez-knock { position: fixed; z-index: 73; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2.5px solid rgba(255, 255, 255, .9); border-radius: 50%; opacity: 0; pointer-events: none; }
+.ez-fog { position: fixed; z-index: 70; opacity: 0; pointer-events: none; }
+.ez-fog::before {                                        /* (a cloud of soft puffs) */
+  --c: rgba(221, 236, 234, .36); --m: rgba(221, 236, 234, .25) 48%; --o: rgba(221, 236, 234, 0);
+  content: ''; position: absolute; inset: -70px -84px;
+  background: radial-gradient(21% 37% at 21% 55%, var(--c), var(--m), var(--o)), radial-gradient(20% 35% at 37% 35%, var(--c), var(--m), var(--o)), radial-gradient(22% 33% at 59% 33%, var(--c), var(--m), var(--o)),
+    radial-gradient(20% 36% at 79% 50%, var(--c), var(--m), var(--o)), radial-gradient(22% 31% at 37% 69%, var(--c), var(--m), var(--o)), radial-gradient(23% 30% at 63% 67%, var(--c), var(--m), var(--o)),
+    radial-gradient(38% 30% at 50% 52%, var(--c), var(--m), var(--o));
+}
+.ez-fog svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+.ez-fog path { fill: none; stroke: #07130f; stroke-opacity: .86; stroke-width: 8.5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .35)); }
+.ez-drip { position: absolute; width: 3px; margin-left: -1.5px; border-radius: 3px; background: rgba(7, 19, 15, .8); transform-origin: 50% 0; }
+.ez-drip::after { content: ''; position: absolute; left: -1px; bottom: -3px; width: 5px; height: 6px; border-radius: 50%; background: rgba(7, 19, 15, .85); }
+/* the magic hat, what comes out of it, and who lives in it */
+.ez-hat { position: fixed; z-index: 71; pointer-events: none; transform-origin: 50% 100%; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, .5)); }
+.ez-magic { position: fixed; z-index: 73; translate: -50% -50%; font: 800 4rem/1 var(--font-head); text-shadow: 0 4px 0 rgba(0, 0, 0, .35), 0 10px 26px rgba(0, 0, 0, .65); pointer-events: none; }
+.ez-hole { position: fixed; z-index: 72; overflow: hidden; pointer-events: none; }
+.ez-hole b { position: absolute; left: 0; right: 0; bottom: 0; font-weight: 400; line-height: 1; text-align: center; }
+.ez-mini { position: fixed; z-index: 73; translate: -100% -50%; padding: 4px 10px; border-radius: 13px 13px 3px 13px; font: 700 .82rem/1.3 var(--font-head); color: #1f2937; background: #fff; white-space: nowrap; pointer-events: none; }
+/* his parachute: behind him in the air, over him once it has come down */
+.ez-chute { position: absolute; left: 50%; bottom: calc(var(--ez-size) * -.06); z-index: -1; width: calc(var(--ez-size) * 3.3); translate: -50% 0; transform-origin: 50% 28%; pointer-events: none; }
+.ez-chute.down { z-index: 4; }
+.ez-chute.down path:first-child { opacity: 0; }        /* (the strings) */
+/* the hello machine */
+.ez-jackpot { position: fixed; z-index: 70; pointer-events: none; filter: drop-shadow(0 16px 22px rgba(0, 0, 0, .55)); }
+.ez-jackpot .sign {
+  display: block; margin: 0 9%; padding: 5px 6px 4px; border: 2px solid #facc15; border-bottom: 0; border-radius: 13px 13px 0 0; white-space: nowrap; text-align: center;
+  font: 800 .74rem/1.25 var(--font-head); letter-spacing: .05em; color: #fef9c3; background: linear-gradient(#be123c, #881337);
+}
+.ez-jackpot .win { display: block; box-sizing: content-box; height: var(--h); overflow: hidden; border: 7px solid #e11d48; border-radius: 15px; outline: 2px solid #facc15; background: linear-gradient(#b6c2d1, #fff 32%, #fff 68%, #b6c2d1); transition: outline-color .2s, box-shadow .2s; }
+.ez-jackpot .reel { display: block; will-change: transform; }
+.ez-jackpot .reel b { display: grid; place-items: center; height: var(--h); font: 800 calc(var(--h) * .47)/1.2 var(--font-head); color: #0f172a; white-space: nowrap; }
+.ez-jackpot .lever { position: absolute; right: -19px; bottom: calc(var(--h) * .42); width: 7px; height: calc(var(--h) * .92); border-radius: 4px; background: linear-gradient(90deg, #e2e8f0, #64748b); transform-origin: 50% 100%; }
+.ez-jackpot .lever::before { content: ''; position: absolute; left: 50%; top: -9px; width: 19px; height: 19px; margin-left: -9.5px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff 0 12%, rgba(255, 255, 255, 0) 26%), #f43f5e; }
+.ez-jackpot::after { content: ''; position: absolute; right: -23px; bottom: calc(var(--h) * .42 - 8px); width: 15px; height: 16px; border-radius: 3px 7px 7px 3px; background: #881337; }
+.ez-jackpot.won .win { outline-color: #fef08a; box-shadow: 0 0 0 5px rgba(250, 204, 21, .35), 0 0 46px 6px rgba(250, 204, 21, .75); }
+/* the red carpet, and the cameras */
+.ez-carpet { position: fixed; z-index: 70; height: 14px; pointer-events: none; }
+.ez-carpet b { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(#fde047 0 2px, #f43f5e 2px 7px, #be123c 7px 12px, #facc15 12px); transform-origin: 100% 50%; }
+.ez-carpet i { position: absolute; left: -12px; bottom: 0; width: 26px; height: 26px; border: 1.5px solid #fde047; border-radius: 50%; background: repeating-radial-gradient(circle, #f43f5e 0 3px, #9f1239 3px 5.5px); }
+.ez-snap { position: fixed; z-index: 73; width: 34px; height: 34px; opacity: 0; pointer-events: none; background: radial-gradient(closest-side, #fff 0 20%, rgba(255, 255, 255, .5) 42%, rgba(255, 255, 255, 0)); }
+.ez-snap::before, .ez-snap::after { content: ''; position: absolute; left: 50%; top: 50%; width: 130%; height: 2px; translate: -50% -50%; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff, rgba(255, 255, 255, 0)); }
+.ez-snap::after { rotate: 90deg; }
 
 /* ---------- Hands on the page: what he throws, drags and takes with him (a copy; the real thing waits where it was, see-through) ---------- */
 .ez-copy { position: fixed !important; left: 0 !important; top: 0 !important; z-index: 73 !important; margin: 0 !important; pointer-events: none !important; will-change: transform; transform-origin: 50% 50% !important; }

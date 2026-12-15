@@ -47,21 +47,22 @@ window.PORTFOLIO_CONFIG = {
   },
 
   // Skills: shown on the 3D globe AND as icon tiles in grouped boxes (each gets a fitting icon by its name).
-  // level (0–100) is never shown as a number: 85 or more makes it a core skill (its tile glows and gets
-  // a ★), and Ezeekiel names the highest ones when asked for the strongest skills.
+  // None is ranked above another: the ★ on every tile is only decoration. When Ezeekiel mentions a few of
+  // them, he takes one from each group, starting with the first.
   skills: [
-    { name: "AI-Assisted Development",          level: 90, group: "AI" },
-    { name: "Prompt Engineering",               level: 85, group: "AI" },
-    { name: "AI Integration & Automation",      level: 75, group: "AI" },
-    { name: "Web Development",                  level: 85, group: "Development" },
-    { name: "Backend & API Integration",        level: 70, group: "Development" },
-    { name: "AI-Assisted Full-Stack Developer", level: 80, group: "Development" },
-    { name: "Basic Editing",                    level: 65, group: "Tools & Support" },
-    { name: "Basic Troubleshooting",            level: 70, group: "Tools & Support" },
-    { name: "Canva",                            level: 65, group: "Tools & Support" },
-    { name: "Data Entry",                       level: 80, group: "Office & Admin" },
-    { name: "Administrative Tasks",             level: 75, group: "Office & Admin" },
-    { name: "Microsoft Office",                 level: 80, group: "Office & Admin" }
+    { name: "AI-Assisted Development",          group: "AI" },
+    { name: "Prompt Engineering",               group: "AI" },
+    { name: "AI Integration & Automation",      group: "AI" },
+    { name: "Web Development",                  group: "Development" },
+    { name: "Backend & API Integration",        group: "Development" },
+    { name: "AI-Assisted Full-Stack Developer", group: "Development" },
+    { name: "Help Desk",                        group: "Tools & Support" },
+    { name: "Basic Editing",                    group: "Tools & Support" },
+    { name: "Basic Troubleshooting",            group: "Tools & Support" },
+    { name: "Canva",                            group: "Tools & Support" },
+    { name: "Data Entry",                       group: "Office & Admin" },
+    { name: "Administrative Tasks",             group: "Office & Admin" },
+    { name: "Microsoft Office",                 group: "Office & Admin" }
   ],
 
   // Projects. image is optional (e.g. "assets/projects/my-app.png"), link is optional.

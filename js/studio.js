@@ -1,5 +1,5 @@
 /* =====================================================================
-   EZEEKIEL'S STUDIO — the paint and the code behind his art and coding tricks
+   EZEEKIEL'S STUDIO — the paint and the code behind his art and coding tricks, and the props for his hello
    (js/chatbot.js flies him around and calls this; without this file he simply doesn't paint or write programs.)
 
    PAINTING: a canvas laid over a picture on the page. The picture itself is never changed, and its pixels are never
@@ -640,5 +640,56 @@ window.EzStudio = (() => {
       `<span class="src">${st.lines.map(line).join('')}</span><span class="out ${esc(st.kind || '')}">${esc(st.out || '') || '&nbsp;'}</span>`;
   }
 
-  return { start, STYLES: Object.keys(STYLES), DOODLES: Object.keys(DOODLES), AIR, pieces, code };
+  /* ---------- What he needs to say hello (the entrances themselves are in js/chatbot.js: ANTICS hello-…) ---------- */
+  const PROPS = {
+    // a present: the box, and the lid with its bow
+    box: '<svg viewBox="0 0 100 76"><path d="M3 2H97L93 70Q92.6 75 88 75H12Q7.4 75 7 70Z" fill="#fb7185" stroke="#881337" stroke-width="2"/><path d="M3 2H97L96.2 13H3.8Z" fill="#881337" opacity=".38"/>' +
+      '<g fill="#fff" opacity=".4"><circle cx="21" cy="31" r="4.4"/><circle cx="79" cy="27" r="4.4"/><circle cx="26" cy="57" r="4.4"/><circle cx="75" cy="55" r="4.4"/></g>' +
+      '<path d="M41 2H59V75H41Z" fill="#fde047" stroke="#a16207" stroke-width="1.5"/></svg>',
+    lid: '<svg viewBox="0 0 112 46"><path d="M56 23C44 1 17-1 20 13C22 25 44 25 56 23Z" fill="#facc15" stroke="#a16207" stroke-width="1.7"/><path d="M56 23C68 1 95-1 92 13C90 25 68 25 56 23Z" fill="#facc15" stroke="#a16207" stroke-width="1.7"/>' +
+      '<rect x="1.2" y="22" width="109.6" height="22.6" rx="4.5" fill="#f43f5e" stroke="#881337" stroke-width="2"/><path d="M46 22H66V44.6H46Z" fill="#fde047" stroke="#a16207" stroke-width="1.5"/>' +
+      '<circle cx="56" cy="21.5" r="6.8" fill="#fef08a" stroke="#a16207" stroke-width="1.7"/></svg>',
+    // a top hat, upside down: things come out of it
+    hat: '<svg viewBox="0 0 100 84"><path d="M20 17L27 74Q28 82.5 36 82.5H64Q72 82.5 73 74L80 17Z" fill="#1e1b4b" stroke="#a5b4fc" stroke-width="1.7"/><path d="M21.8 31Q50 41 78.2 31L76.8 43Q50 53 23.2 43Z" fill="#f43f5e"/>' +
+      '<path d="M31 47L35 76" stroke="#6366f1" stroke-width="3" stroke-linecap="round" opacity=".55"/><ellipse cx="50" cy="16" rx="47.5" ry="13" fill="#312e81" stroke="#a5b4fc" stroke-width="1.7"/>' +
+      '<ellipse cx="50" cy="16" rx="31.5" ry="7.6" fill="#05030f" stroke="#818cf8" stroke-width="1.4"/></svg>',
+    // a parachute: striped, with its strings down to his hands
+    chute: '<svg viewBox="0 0 120 100"><path d="M5 49L60 98M23.5 49L60 98M41.5 49L60 98M78.5 49L60 98M96.5 49L60 98M115 49L60 98" stroke="#e2e8f0" stroke-width="1" opacity=".8"/>' +
+      '<path d="M4 50C4 18 30 3 60 3S116 18 116 50Q106 42 97 50Q88 42 79 50Q69.5 42 60 50Q50.5 42 41 50Q32 42 23 50Q14 42 4 50Z" fill="#fb7185" stroke="#881337" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<path d="M60 3C36 8 24 26 23 50Q32 42 41 50C42 28 48 12 60 3ZM60 3C59 18 59 34 60 50Q69.5 42 79 50C78 28 72 12 60 3ZM60 3C84 8 96 26 97 50Q106 42 116 50C116 18 90 3 60 3Z" fill="#fef9c3"/>' +
+      '<path d="M16 27Q27 11 46 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>',
+    // BONK! (a comic-book star)
+    bonk: '<svg viewBox="0 0 130 96"><path d="M64 2L75 21L96 8L95 30L124 28L106 46L128 60L101 63L108 84L84 74L72 94L60 75L37 90L36 68L6 72L24 54L2 40L29 37L18 16L45 24Z" fill="#fde047" stroke="#be123c" stroke-width="3.4" stroke-linejoin="round"/>' +
+      '<text x="64" y="59" text-anchor="middle" transform="rotate(-7 64 50)" fill="#be123c">BONK!</text></svg>'
+  };
+  /* His handwriting, for a finger on foggy glass: each letter is its width and the lines it's made of (y: 6 the top of an h,
+     43 the top of an e, 92 the line he writes on, 120 the tail of a g) */
+  const HAND = {
+    H: [46, 'M5 8V92', 'M41 8V92', 'M5 50H41'], e: [42, 'M5 68H38Q38 43 22 43Q5 43 5 68Q5 93 24 93Q33 93 38 84'], l: [15, 'M5 8V82Q5 92 14 92'], o: [40, 'M20 43A15.5 25 0 1 1 19.9 43'], '!': [10, 'M5 10V66', 'M5 90V91.4'],
+    i: [10, 'M5 45V92', 'M5 25V26.4'], a: [42, 'M37 53Q32 43 21 43Q5 43 5 68Q5 93 21 93Q37 93 37 68V45V92'], g: [42, 'M37 53Q32 43 21 43Q5 43 5 68Q5 92 21 92Q37 92 37 68V45V102Q37 120 20 120Q10 120 6 113'],
+    n: [40, 'M5 45V92', 'M5 63Q8 43 21 43Q35 43 35 63V92'], ' ': [20]
+  };
+  // The lines of a letter, moved dx to the right
+  const moved = (d, dx) => d.replace(/([MVHQA])([^MVHQA]*)/g, (m, c, rest) => c + rest.trim().split(/[\s,]+/).map(Number)
+    .map((n, i) => +(c === 'V' || (c === 'A' ? i !== 5 : c !== 'H' && i % 2) ? n : n + dx).toFixed(1)).join(' '));
+  /** A word in his handwriting: { w, h (its size in units), d (its lines, in the order he writes them), feet (where its straight lines end: drops run down from there) }. */
+  function handwriting(word) {
+    const d = [], feet = [];
+    let x = 6;
+    for (const ch of word) {
+      const [w, ...lines] = HAND[ch] || HAND[' '];
+      lines.forEach((l) => d.push(moved(l, x)));
+      if (/^[Hlin]$/.test(ch)) feet.push(x + 5);
+      x += w + 11;
+    }
+    return { w: x - 5, h: 126, d, feet };
+  }
+  // Hello, all over the world (his hello machine stops on the one in the visitor's own language)
+  const HELLO_IN = {
+    en: 'Hello!', tl: 'Kumusta!', fil: 'Kumusta!', ceb: 'Kumusta!', es: '¡Hola!', fr: 'Bonjour!', it: 'Ciao!', de: 'Hallo!', pt: 'Olá!', nl: 'Hoi!', ja: 'こんにちは!', ko: '안녕하세요!', zh: '你好!', vi: 'Xin chào!', th: 'สวัสดี!',
+    id: 'Halo!', ms: 'Hai!', hi: 'नमस्ते!', bn: 'হ্যালো!', ta: 'வணக்கம்!', ur: 'سلام!', ar: 'مرحبا!', fa: 'سلام!', he: 'שלום!', tr: 'Merhaba!', ru: 'Привет!', uk: 'Привіт!', pl: 'Cześć!', cs: 'Ahoj!', sk: 'Ahoj!', ro: 'Salut!',
+    hu: 'Szia!', el: 'Γεια σου!', sv: 'Hej!', da: 'Hej!', nb: 'Hei!', no: 'Hei!', fi: 'Moi!', sw: 'Habari!', zu: 'Sawubona!', af: 'Hallo!'
+  };
+
+  return { start, STYLES: Object.keys(STYLES), DOODLES: Object.keys(DOODLES), AIR, pieces, code, PROPS, handwriting, HELLO_IN };
 })();

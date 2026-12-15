@@ -25,6 +25,13 @@
    section and stops, he explains that section, once each ("be quiet"
    turns this off, "talk to me again" back on).
 
+   Every visit starts with an entrance: one of eight little shows that end
+   with a wave and a hello (HELLO on flags behind his broom, flying into the
+   screen, out of a present, written on foggy glass, out of a magic hat, on
+   a parachute, on a hello machine, on the red carpet), all eight before one
+   comes back. It's over as soon as the visitor scrolls on or clicks
+   something; "make an entrance" in the chat plays another one.
+
    He greets by the visitor's own clock ("Good morning! ☀️", "Hey there,
    night owl! 🦉") and recognises returning visitors ("Good evening —
    welcome back!") with a playful line for how long they were away or how
@@ -119,11 +126,6 @@
   const SOCIALS = (CONTACT.socials || []).filter((s) => s && (s.url || s.copy));
   const STATS = (C.stats || []).filter((s) => s && s.label);
 
-  const topSkills = (n) => SKILLS.filter((s) => s && s.name).sort((a, b) => (b.level || 0) - (a.level || 0)).slice(0, n);
-  // A skill's level is never said as a number (the page shows icon tiles, not percentages):
-  // 85 or more is a core skill, the one with the glow and the ★ on the page
-  const isCore = (s) => (Number(s && s.level) || 0) >= 85;
-  const starred = (s) => (isCore(s) ? '⭐ ' : '');
   function groupMap() {
     const m = new Map();
     SKILLS.filter((s) => s && s.name).forEach((s) => {
@@ -132,6 +134,17 @@
       m.get(g).push(s);
     });
     return m;
+  }
+  // A few skills to mention: one from each group in turn, in the order they're listed. He never ranks them
+  // (the ★ on every tile is only decoration).
+  function someSkills(n) {
+    const lists = Array.from(groupMap().values()), out = [];
+    for (let i = 0; out.length < n && lists.some((l) => l[i]); i++) lists.forEach((l) => { if (l[i] && out.length < n) out.push(l[i]); });
+    return out;
+  }
+  function skillSpan() {                             // "from **A** and **B** to **C** and **D**"
+    const s = someSkills(4).map((x) => `**${x.name}**`);
+    return s.length === 4 ? `from ${s[0]} and ${s[1]} to ${s[2]} and ${s[3]}` : `like ${joinList(s)}`;
   }
   const statFind = (re) => STATS.find((s) => re.test(s.label));
   const statText = (s) => `${s.value}${s.suffix || ''} ${String(s.label).toLowerCase()}`;
@@ -155,7 +168,7 @@
     const first = { back: false, n: 1, away: 0 };
     try {
       const kept = sessionStorage.getItem(VISIT_KEY);
-      if (kept) return Object.assign(first, JSON.parse(kept));
+      if (kept) return Object.assign(first, JSON.parse(kept), { same: true });      // (same: the page was only reloaded)
       const prev = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null') || {};
       const now = Date.now(), n = Math.max(0, Math.floor(Number(prev.n) || 0));
       const v = { back: n > 0, n: n + 1, away: n > 0 && prev.last ? Math.max(0, now - Number(prev.last)) : 0 };
@@ -229,7 +242,7 @@
       .replace(/\bvs\s*code\b|\bvisual studio code\b/g, 'vscode')
       .replace(/\bui\s*\/?\s*ux\b|\bux\s*\/?\s*ui\b/g, 'uiux')
       .replace(/\bfront\s*-?\s*end\b/g, 'frontend').replace(/\bback\s*-?\s*end\b/g, 'backend')
-      .replace(/\bfull\s*-?\s*stack\b/g, 'fullstack')
+      .replace(/\bfull\s*-?\s*stack\b/g, 'fullstack').replace(/\bhelp\s*-?\s*desk\b/g, 'helpdesk')
       .replace(/\bexcel(?:s|led|ling|lent)?\s+(at|in)\b/g, 'strength $1')     // "what does he excel at?" isn't MS Excel
       .replace(/\be\s*-\s*mail\b/g, 'email')
       .replace(/'s\b/g, '')                                                  // jhoncarlo's → jhoncarlo
@@ -312,7 +325,7 @@
       { 'what have you built': 4, 'what have you made': 4, 'did you build': 3, 'your work': 2 }],
     ['skills', { skill: 3, stack: 3, expertise: 3, tech: 2, technology: 2, tool: 2, proficient: 2, proficiency: 2, ability: 2, strength: 2,
       programming: 2, coding: 2, framework: 2, code: 1, library: 1, know: 1, good: 1, best: 1, favorite: 1, favourite: 1, language: 1 },
-      { 'good at': 2, 'tech stack': 3 }],
+      { 'good at': 2, 'best at': 2, 'tech stack': 3 }],
     ['stats', { stat: 3, statistic: 3 }, { 'how many': 2, 'how long': 3 }],
     ['focus', { focus: 3, specialty: 3, speciality: 3, specialize: 3, specialization: 3, passion: 3, profession: 3, niche: 2, interest: 2,
       passionate: 2, goal: 2, dream: 2, aspire: 2, role: 2, learn: 2, learning: 2, developer: 2, dev: 2, programmer: 2, engineer: 2, coder: 2 },
@@ -355,6 +368,8 @@
     ['rest api', 'Backend & API Integration'], ['server side', 'Backend & API Integration'],
     ['fullstack', 'AI-Assisted Full-Stack Developer'],
     ['editing', 'Basic Editing'], ['video edit', 'Basic Editing'], ['photo edit', 'Basic Editing'],
+    ['it support', 'Help Desk'], ['tech support', 'Help Desk'], ['technical support', 'Help Desk'], ['service desk', 'Help Desk'],
+    ['customer support', 'Help Desk'], ['customer service', 'Help Desk'],
     ['troubleshoot', 'Basic Troubleshooting'], ['troubleshooting', 'Basic Troubleshooting'], ['tech support', 'Basic Troubleshooting'],
     ['it support', 'Basic Troubleshooting'], ['computer repair', 'Basic Troubleshooting'],
     ['graphic design', 'Canva'],
@@ -602,13 +617,11 @@
   // Facts about the developer come only from config/profile.js — never made up
   function factsAboutOwner() {
     const out = [];
-    const top = topSkills(3);
-    if (top[0]) out.push(`${FIRST}'s strongest skill is **${top[0].name}**.`);
     if (LOCATION) out.push(`${FIRST} is based in **${LOCATION}**.`);
     const work = TIMELINE.find((t) => t && t.title && t.type === 'work');
     if (work) out.push(`${FIRST} worked as ${/^[aeiou]/i.test(work.title) ? 'an' : 'a'} **${work.title}**${work.place ? ` at ${work.place}` : ''}${work.year ? ` (${work.year})` : ''}.`);
     const n = SKILLS.filter((s) => s && s.name).length;
-    if (n > 3) out.push(`${FIRST} lists **${plural(n, 'skill')}** — ${joinList(top.map((s) => s.name))} and more.`);
+    if (n > 3) out.push(`${FIRST} works with **${plural(n, 'skill')} & tools**, ${skillSpan()}.`);
     STATS.forEach((s) => out.push(`Quick stat — **${s.value}${s.suffix || ''}** ${String(s.label).toLowerCase()}.`));
     out.push(`${FIRST} built this whole site — the 3D valley, the skills globe and me — with plain JavaScript. 🛠️`);
     return out;
@@ -890,7 +903,9 @@
     'judge-photo': `Let me take a closer look at ${FIRST}'s photo… 🔍`, 'spin-photo': `Spinning ${FIRST}'s photo! 📸`, poke: 'Let me play with something on the page… 👆',
     'paint-photo': `Beret on, brush ready… hold still, ${FIRST}! 🎨`, code: 'Coding mode: on. Watch me write something! 💻', doodle: 'Let me draw you something… ✏️✨',
     throw: 'Hehe… what can I throw? 🤾', drag: "Let's move some furniture! 💪", take: "Ooh, what's this? I'm taking it with me. 😏",
-    juggle: 'Ladies and gentlemen… 🤹', bubbles: 'Bubble time! 🧼', coffee: 'Coffee break! ☕' };
+    juggle: 'Ladies and gentlemen… 🤹', bubbles: 'Bubble time! 🧼', coffee: 'Coffee break! ☕',
+    'hello-flags': 'Look up, I wrote you something! 🎏', 'hello-bonk': 'Watch this landing… 💨', 'hello-gift': 'I got you something! 🎁', 'hello-fog': 'Let me write you something… ✍️',
+    'hello-magic': 'Nothing up my sleeves… 🪄', 'hello-drop': 'Look up! 🪂', 'hello-slot': "Let's see what you get… 🎰", 'hello-carpet': 'Make way, make way! 📸' };
   // Asked for by name: "do the robot", "moonwalk!", "can you walk?", "the floor is lava", "spin his name", "flip the cards"
   const FUN_SAY = {
     'barrel-roll': 'barrel roll', 'figure-eight': 'figure eight|figure 8|infinity|infinity sign', zigzag: 'zigzag|zig zag',
@@ -926,6 +941,17 @@
     take: 'take something|take something with you|take anything|grab something|carry something|carry something around|borrow something|steal something|snatch something',
     juggle: 'juggle|juggling|juggle something|juggle balls|juggle some balls|juggle three balls', bubbles: 'blow bubbles|blow a bubble|blow some bubbles|bubbles|soap bubbles|make bubbles',
     coffee: 'drink coffee|drink some coffee|drink a coffee|have coffee|have a coffee|have some coffee|coffee break|take a coffee break|sip coffee|sip some coffee|get some coffee',
+    'hello-flags': 'flags|little flags|banner|fly a banner|fly with a banner|pull a banner|write in the sky|sky banner',
+    'hello-bonk': 'bonk|bonk into the screen|fly into the screen|fly into the glass|crash into the screen|bump into the screen|hit the screen|fly at the screen|fly at me',
+    'hello-gift': 'gift|present|a gift|a present|open a gift|open a present|open the gift|open the present|jump out of a box|jump out of a gift|jump out of a present|hide in a box|surprise me|surprise us|jack in the box',
+    'hello-fog': 'fog|fog up the screen|fog up the glass|write on the glass|write on the screen|write on the window|breathe on the glass|breathe on the screen',
+    'hello-magic': 'magic|do magic|do some magic|show me magic|show me some magic|magic show|magic hat|magician|be a magician|abracadabra|hocus pocus|rabbit out of a hat|pull a rabbit out of a hat|pull a rabbit out of your hat',
+    'hello-drop': 'parachute|parachuting|skydive|skydiving|use a parachute|jump with a parachute|open your parachute',
+    'hello-slot': 'slot machine|hello machine|jackpot|hello in every language|hello in all languages|hello in other languages|say hello in every language|say hello in all languages|say hello in other languages|' +
+      'say hello in different languages|say hi in every language|say hi in other languages|say hi in different languages|say hello in my language|say hi in my language',
+    'hello-carpet': 'red carpet|roll out the red carpet|walk the red carpet|vip|vip treatment|paparazzi|superstar|be a star|be famous',
+    '*hello': 'entrance|make an entrance|make your entrance|big entrance|grand entrance|greet me|greet us|say hello|say hello to me|say hi to me|say hi again|say hello again|greet me again|another hello|another entrance|' +
+      'one more hello|welcome me|batiin mo ako|mag hello ka|mag hello ka naman|mag hi ka|bumati ka',
     '*meme': 'meme|memes|meme mode|random meme|funny meme|meme trick|something funny|be funny',
     '*page': 'play with the website|play with the page|play with the site|play with my website|play with the portfolio|interact with the website|interact with the page|mess with the website|mess with the page|play with something|play around with the website'
   };
@@ -946,7 +972,7 @@
         `\\b${looks}( ba)? (si |ni )?${him}\\b|\\b${looks}\\b.*\\b(photo|picture|pic)\\b`);
     }
     const s = raw.replace(FUN_PRE, '').trim();
-    const hit = FUN_INDEX.get(s) || FUN_INDEX.get(s.replace(FUN_POST, '').replace(FUN_PRE, '').trim());
+    const hit = FUN_INDEX.get(raw) || FUN_INDEX.get(s) || FUN_INDEX.get(s.replace(FUN_POST, '').replace(FUN_PRE, '').trim());
     if (hit) return hit;
     if (/^she+sh+$/.test(s) || /^bru+h+$/.test(s)) return /^s/.test(s) ? 'sheesh' : 'bruh';
     const short = raw.split(' ').length <= 10;      // (a longer sentence is a question, not a trick: Claude takes it)
@@ -1022,8 +1048,9 @@
     if (want.doodle) return `Let me add a little something to ${what}… 🖍️😏`;
     return want.style ? `One ${ART_STYLE_NAME[want.style]}, coming right up! 🎨` : want.what === 'diploma' ? 'Let me turn that diploma into a masterpiece! 🎨' : '';
   }
-  // A named one (from FUN_SAY), or "*meme" / "*page" for any of those
-  const hFun = (name) => (name === '*meme' ? hMeme() : name === '*page' ? hPagePlay() : hTrick(name));
+  // A named one (from FUN_SAY), or "*meme" / "*page" / "*hello" for any of those
+  const hFun = (name) => (name === '*meme' ? hMeme() : name === '*page' ? hPagePlay() : name === '*hello' ? hHello() : hTrick(name));
+  const hHello = () => hTrick(reduceMotion ? '' : pick(KINDS.hello.filter((n) => n !== anticLast)));      // "make an entrance", "say hello again"
   function trickName(raw) {
     const has = (re) => re.test(raw);
     return has(/\bloop/) ? 'loop' : has(/\bzoom\b/) ? 'zoom' : has(/\b(sweep|clean|tidy)\b/) ? 'sweep' : has(/\bheart\b/) ? 'heart'
@@ -1036,10 +1063,11 @@
     const again = kind === 'dance' ? { label: 'Another dance! 💃', reply: () => hDance() } : kind === 'meme' ? { label: 'Another meme! 😂', reply: hMeme }
       : kind === 'page' ? { label: 'Play with the page! 🎮', reply: hPagePlay } : kind === 'feet' ? { label: n === 'walk' ? 'Now run! 🏃' : 'Now walk! 🚶', reply: () => hTrick(n === 'walk' ? 'run' : 'walk') }
         : kind === 'make' ? { label: n === 'code' ? 'Another program! 💻' : n === 'doodle' ? 'Another drawing! ✏️' : 'Another painting! 🎨', reply: () => hTrick(n) }
-          : { label: 'Another trick! 🧹', reply: () => hTrick() };
+          : kind === 'hello' ? { label: 'Another hello! 👋', reply: hHello } : { label: 'Another trick! 🧹', reply: () => hTrick() };
     const ideas = [['broom', sayChip('Barrel roll 🌀', 'Do a barrel roll')], ['dance', sayChip('Moonwalk 🌙', 'Moonwalk')], ['meme', sayChip('Do a meme 😂', 'Do a meme')],
       ['page', sayChip(`Spin ${FIRST}'s name 🔤`, `Spin ${FIRST}'s name`)], ['feet', sayChip('Walk around 🚶', 'Walk around')], ['dance', sayChip('Dance! 💃', 'Dance')],
-      ['make', sayChip(`Paint ${FIRST}'s photo 🎨`, `Paint ${FIRST}'s photo`)], ['make', sayChip('Write some code 💻', 'Write some code')], ['make', sayChip('Draw a cat ✏️', 'Draw a cat')], ['page', sayChip('Throw the logo 🤾', 'Throw the logo')]];
+      ['make', sayChip(`Paint ${FIRST}'s photo 🎨`, `Paint ${FIRST}'s photo`)], ['make', sayChip('Write some code 💻', 'Write some code')], ['make', sayChip('Draw a cat ✏️', 'Draw a cat')], ['page', sayChip('Throw the logo 🤾', 'Throw the logo')],
+      ['hello', sayChip('Make an entrance 👋', 'Make an entrance')]];
     const idea = pick(ideas.filter(([k]) => k !== (kind || 'broom')))[1];
     return Object.assign(R(n ? artLine(n, want) || TRICK_LINES[n] : pick(['Watch this! 🧹✨', 'Hold my broom… 🧹', 'Okay — eyes on me! 👀']),
       [again, idea, sayChip('Stay still', 'Stay still')], [EZ('trick', want ? { name: n, want } : { name: n })], 'excitement'), { staged: true });
@@ -1227,29 +1255,19 @@
   function hSkills(q) {
     q = q || EMPTY;
     ctx.last = { kind: 'skills' };
-    const top = topSkills(3);
-    if (!top.length) return R('No skills are listed yet.', mainChips(), [{ do: 'section', id: 'skills' }]);
+    if (!someSkills(1).length) return R('No skills are listed yet.', mainChips(), [{ do: 'section', id: 'skills' }]);
     const groups = Array.from(groupMap().keys());
     const groupChips = groups.slice(0, 3).map((g) => sayChip(g, `${g} skills`));
     const seeProjects = (r, text) => withAsk(r, text || `Curious where these skills come to life? I can show you the projects.`, () => hProjects(), 'Yes, show me the projects');
-    if (/\b(best|top|strongest|strength|main|favorite|favourite|strong)\b/.test(q.raw)) {
-      return seeProjects(R(`${FIRST}'s strongest skills:\n${top.map((s) => `• ${starred(s)}**${s.name}**`).join('\n')}`,
-        groupChips, [{ do: 'skill', name: top[0].name }], 'pride'), 'Want to see them in action? I can show you the projects.');
+    if (/\b(best|top|strongest|strengths?|main|favorite|favourite|strong)\b/.test(q.raw)) {   // (he doesn't rank them)
+      return seeProjects(R(`That depends on what you need! 😊 ${FIRST} does a bit of everything, ${skillSpan()}.`,
+        groupChips, [{ do: 'section', id: 'skills' }, { do: 'globe' }], 'confidence'), 'Want to see them in action? I can show you the projects.');
     }
-    return seeProjects(R(`${FIRST} works with **${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools** across ${joinList(groups)}.\n` +
-      `Top of the list: ${joinList(top.map((s) => `**${s.name}**`))}.\nAsk me about any of them — or drag the globe to spin it.`,
+    return seeProjects(R(`${FIRST} works with **${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools**, ${skillSpan()}.\n` +
+      'Ask me about any of them, or drag the globe to spin it.',
       groupChips, [{ do: 'section', id: 'skills' }, { do: 'globe' }], 'confidence'));
   }
 
-  // A skill's level in words: core (85+), confident (70+), comfortable (55+), still learning; no level: just listed
-  function levelLine(s) {
-    const n = Number(s.level) || 0;
-    if (isCore(s)) return `⭐ **${s.name}** is one of ${FIRST}'s core skills.`;
-    if (n >= 70) return `**${s.name}**: ${FIRST} is confident with it.`;
-    if (n >= 55) return `**${s.name}**: ${FIRST} is comfortable with it and still growing.`;
-    if (n > 0) return `**${s.name}**: ${FIRST} is still learning it.`;
-    return `**${s.name}** is on ${FIRST}'s skill list.`;
-  }
   const projectsUsing = (s) => PROJECTS.map((_, i) => i).filter((i) => PROJECTS[i] && (PROJECTS[i].tags || []).some((t) => keyOf(t) === keyOf(s.name)));
   function hSkill(idxs, q) {
     q = q || EMPTY;
@@ -1260,28 +1278,29 @@
     if (proj >= 2 && (proj - (q.set.has('work') ? 2 : 0) >= 2 || projectsUsing(list[0]).length)) return hProjects(q, list[0]);
     if (list.length > 1) {
       ctx.last = { kind: 'skills' };
-      return R(list.map((s) => `• ${starred(s)}**${s.name}** (${s.group || 'Other'})`).join('\n'),
+      return R(list.map((s) => `• **${s.name}** (${s.group || 'Other'})`).join('\n'),
         [CHIP.skills, CHIP.projects], [{ do: 'skill', name: list[0].name }]);
     }
-    const s = list[0], lvl = Number(s.level) || 0;
+    const s = list[0];
     const usedIn = projectsUsing(s);
     const used = usedIn.map((i) => `**${PROJECTS[i].title}**`);
     const peers = SKILLS.filter((x) => x && x !== s && x.name && (x.group || '') === (s.group || '')).map((x) => x.name).slice(0, 4);
-    let t = levelLine(s);
+    let t = `**${s.name}** is one of ${FIRST}'s skills.`;
+    if (/\bhow (good|well|skilled|experienced)\b|\b(expert|level|rate|rating|percent)\b/.test(q.raw)) t += ` I don't keep scores, but you can ask ${FIRST} about it directly. 😊`;
     if (used.length) t += `\nUsed in ${joinList(used)}.`;
     if (peers.length) t += `\nAlso in ${s.group || 'this group'}: ${joinList(peers)}.`;
     ctx.last = { kind: 'skill' };
-    const r = R(t, [sayChip('Strongest skills', 'What are the best skills?'), CHIP.contact], [{ do: 'skill', name: s.name }], lvl >= 80 ? 'pride' : lvl >= 60 ? 'confidence' : 'determination');
+    const r = R(t, [CHIP.skills, CHIP.contact], [{ do: 'skill', name: s.name }], 'confidence');
     if (usedIn.length) return withAsk(r, `Want to see **${PROJECTS[usedIn[0]].title}**, where ${s.name} is put to work?`, () => hProject(usedIn[0]), 'Yes, show me');
     if (s.group && peers.length) return withAsk(r, `Want to see the rest of the ${s.group} skills?`, () => hGroup(s.group), `Show ${s.group}`);
     return r;
   }
 
   function hGroup(g) {
-    const list = (groupMap().get(g) || []).slice().sort((a, b) => (b.level || 0) - (a.level || 0));
+    const list = groupMap().get(g) || [];
     ctx.last = { kind: 'skills' };
     const others = Array.from(groupMap().keys()).filter((x) => x !== g).slice(0, 2).map((x) => sayChip(x, `${x} skills`));
-    return withAsk(R(`**${g}**:\n${list.map((s) => `• ${starred(s)}${s.name}`).join('\n')}${list.some(isCore) ? '\n⭐ = core skill' : ''}`,
+    return withAsk(R(`Here's what's in **${g}**:\n${list.map((s) => `• ${s.name}`).join('\n')}`,
       others, [{ do: 'group', name: g }], 'enthusiasm'),
       'Want to see the projects these skills went into?', () => hProjects(), 'Yes, show me the projects');
   }
@@ -1602,6 +1621,7 @@
     [/\b(ang )?(gwapo|guwapo|pogi|poge|cute)( (ba|naman|nga|po|talaga|din|rin))* (siya|sya|niya|nya)\b/, 'is he handsome'],
     [/\b(ilibot mo ako|i libot mo ako|ilibot mo kami|libutin natin|ikot tayo|tour tayo|samahan mo ako)\b/, 'give me the tour'],
     [/\b(magbiro ka|mag joke ka|joke ka( naman)?|bigyan mo ako ng biro|patawanin mo ako)\b/, 'tell me a joke'],
+    [/\b(batiin mo|kumustahin mo|kamustahin mo)( (naman|nga|po|ulit|muli))* (ako|kami)\b|\b(bumati|mag ?hello|mag ?hi) ka\b/, 'say hello to me'],
     [/\b(maglaro tayo|laro tayo|tara laro|tara maglaro)\b/, 'lets play a game'],
     [/\b(kumanta ka|kanta ka|kantahan mo ako|kumanta ka naman)\b/, 'sing a song'],
     [/\b(sumayaw ka|sayaw ka|sumayaw ka naman)\b/, 'dance'],
@@ -1656,13 +1676,13 @@
   /* ---------- Recruiter mode: everything a recruiter needs, in one message ---------- */
   function hRecruiter() {
     ctx.last = { kind: 'recruiter' };
-    const top = topSkills(5).map((s) => s.name), real = PROJECTS.filter((p) => p && p.title);
+    const some = someSkills(6).map((s) => s.name), more = SKILLS.filter((s) => s && s.name).length - some.length, real = PROJECTS.filter((p) => p && p.title);
     const work = TIMELINE.filter((t) => t && t.title && t.type === 'work'), edu = TIMELINE.find((t) => t && t.title && t.type !== 'work');
     const n = credCounts(), year = (y) => { const m = String(y || '').match(/\b(?:19|20)\d{2}\b/); return m ? ` (${m[0]})` : ''; };
     const L = [`💼 **Recruiter summary: ${FULL}**`, `• **Role:** ${ROLE}${INFO.Focus ? `, focused on ${INFO.Focus}` : ''}`];
     if (INFO.Education || edu) L.push(`• **Education:** ${INFO.Education || edu.title}`);
     if (work.length) L.push(`• **Experience:** ${joinList(work.slice(0, 2).map((t) => `${t.title}${t.place ? ` at ${t.place.split(' — ')[0]}` : ''}${year(t.year)}`))}`);
-    if (top.length) L.push(`• **Top skills:** ${top.join(', ')}`);
+    if (some.length) L.push(`• **Skills:** ${more > 0 ? `${some.join(', ')} and ${more} more` : joinList(some)}`);
     L.push(`• **Projects:** ${real.length ? joinList(real.slice(0, 3).map((p) => p.title)) : 'featured projects coming soon'}`);
     if (n.certificates + n.diplomas) L.push(`• **Credentials:** ${joinList([n.certificates ? plural(n.certificates, 'certificate') : '', n.diplomas ? plural(n.diplomas, 'diploma') : ''].filter(Boolean))}`);
     if (LOCATION) L.push(`• **Based in:** ${LOCATION}`);
@@ -1889,12 +1909,12 @@
   }
 
   function hHelp() {
-    const skill = (topSkills(1)[0] || {}).name || 'JavaScript';
+    const skill = (someSkills(2).pop() || {}).name || 'JavaScript';
     const project = (PROJECTS.find((p) => p && p.title) || {}).title;
     return R('Here\'s what you can ask me:\n' +
       '• **Show me around** — “give me the tour” (I do all the flying, and press the menu for you), “go to projects”, “back to top”\n' +
       `• **Questions** — “what are the skills?”, “where is ${FIRST} based?”${AI_ON ? ', or anything else at all' : ''}\n` +
-      `• **Details** — “how good is ${FIRST} at ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
+      `• **Details** — “does ${FIRST} know ${skill}?”${project ? `, “tell me about ${project}”` : ''}${cvInfo() ? ', “show me the résumé”' : ''}\n` +
       '• **Fun** — “tell me a joke”, “let\'s play a game”, “sing a song about pizza”, “look proud”, “show me your faces”\n' +
       '• **Tricks** — “dance!”, “moonwalk”, “do the robot”, “walk around”, “run!”, “barrel roll”, “do a meme”, “the floor is lava”\n' +
       `• **Play with the page** — “spin ${FIRST}'s name”, “spin the laptop”, “spin the globe”, “flip the cards”, “page party”\n` +
@@ -2841,13 +2861,13 @@
     return flyTo(homeSpot, o).then(() => { if (mode === 'home' && !anim) faceIn(); });
   }
 
-  /** Walk (or run, o.run) along what he's standing on, to x; o.y(): the height to keep (it may scroll), or null when
-      it's gone. o.back: moonwalk (he keeps facing the other way). Like flyTo, stopMoving() cuts it short. */
+  /** Walk (or run, o.run; o.speed: px a second) along what he's standing on, to x; o.y(): the height to keep (it may scroll), or null
+      when it's gone. o.back: moonwalk (he keeps facing the other way). Like flyTo, stopMoving() cuts it short. */
   function walkTo(x, o = {}) {
     stopMoving();
     hideBubble();
     const x0 = me.x, dist = Math.abs(x - x0), dir = x < x0 ? -1 : 1;
-    const ms = reduceMotion ? 0 : (dist / (o.run ? 270 : o.back ? 70 : 95)) * 1000;
+    const ms = reduceMotion ? 0 : (dist / (o.speed || (o.run ? 270 : o.back ? 70 : 95))) * 1000;
     if (dist > 2) setFacing((o.back ? -dir : dir) < 0 ? 'left' : 'right');
     return new Promise((resolve) => {
       const finish = () => {
@@ -3049,6 +3069,7 @@
     setMode('drag');
     sayCheck();                                       // the speech bubble waits until he's put down
     me.r = 0;
+    if (me.s !== 1) { me.s = 1; if (press) press.ox = press.oy = S / 2; }      // (grabbed while he was big: his own size again, right under the pointer)
     setMood(caught ? 'laugh' : 'excited');
     setPose('flail');                                 // arms and legs going
     if (caught) { shout(pick(['You caught me! 😆', 'Hey, I was flying! 😆', 'Caught! 😳'])); found('caught'); }
@@ -3324,18 +3345,20 @@
 
   // A word that pops up over his head ("Wheee!"). It floats along with him, a little behind, like a balloon (so it never
   // spins with him), stays clear of whatever he's carrying, and always fits on the screen.
-  let bubble = null, bubbleRaf = 0, bubbleUnder = false;                        // (bubbleUnder: there's something over his head that mustn't be covered)
+  let bubble = null, bubbleRaf = 0, bubbleAt = '';   // (bubbleAt: 'under' him or 'beside' him, when there's something over his head that mustn't be covered)
   function bubbleSpot(b) {                           // its bottom edge: over his head, or over what he's carrying. No room up there: under him
     const held = loot.find((q) => q.mode === 'held'), top = navBottom() + b.h + 8;
-    const over = me.y - 8 - (held ? held.h * held.k : 0), foot = me.y + S + below() + b.h + 18;
-    if (b.under == null) b.under = (bubbleUnder || over < top) && foot < innerHeight - 6;
-    return { x: Math.min(Math.max(me.x + S / 2, b.w / 2 + 8), innerWidth - b.w / 2 - 8), y: Math.max(b.under ? foot : over, top) };
+    const mid = me.y + S / 2, half = (S / 2) * me.s;            // (he may be far away, or right up against the screen)
+    const over = mid - half - b.gap - (held ? held.h * held.k : 0), foot = mid + half + below() * me.s + b.h + 18;
+    if (!b.where) b.where = bubbleAt === 'beside' ? 'beside' : (bubbleAt === 'under' || over < top) && foot < innerHeight - 6 ? 'under' : 'over';
+    const x = me.x + S / 2 + (b.where === 'beside' ? towardMiddle() * (half + S * 0.2 + 6 + b.w / 2) : 0);
+    return { x: Math.min(Math.max(x, b.w / 2 + 8), innerWidth - b.w / 2 - 8), y: Math.max(b.where === 'beside' ? mid + b.h / 2 + 8 : b.where === 'under' ? foot : over, top) };
   }
   function bubbleStep(now) {
     const b = bubble;
     bubbleRaf = b ? requestAnimationFrame(bubbleStep) : 0;
     if (!b) return;
-    const p = bubbleSpot(b), f = 1 - Math.exp(-Math.max(0, now - b.at) / 110);
+    const p = bubbleSpot(b), f = 1 - Math.exp(-Math.max(0, now - b.at) / (b.where === 'under' ? 35 : 110));      // (under him: closer, so he doesn't land on it)
     b.at = now;
     b.x += (p.x - b.x) * f;
     b.y += (p.y - b.y) * f;
@@ -3347,8 +3370,9 @@
     const s = document.createElement('span');
     s.className = 'ez-shout' + (cls ? ' ' + cls : '');
     s.textContent = text;
+    if (bubbleAt === 'beside') s.style.maxWidth = `${((towardMiddle() < 0 ? me.x : innerWidth - me.x - S) - S * 0.2 - 14).toFixed(0)}px`;
     root.appendChild(s);
-    const b = { s, w: s.offsetWidth, h: s.offsetHeight, under: null, at: performance.now() }, p = bubbleSpot(b);
+    const b = { s, w: s.offsetWidth, h: s.offsetHeight, where: '', gap: cls === 'big' && sheet() ? -2 : 8, at: performance.now() }, p = bubbleSpot(b);      // (phones: closer to him, off the buttons)
     Object.assign(b, { x: p.x, y: p.y, x0: p.x, y0: p.y });
     s.style.left = p.x.toFixed(1) + 'px';
     s.style.top = p.y.toFixed(1) + 'px';
@@ -3543,7 +3567,7 @@
     props = [];
     undo.splice(0).forEach((fn) => { try { fn(); } catch (err) { console.error('[chatbot]', err); } });
     lootOff();                                       // (whatever he was holding or had thrown is back in its place)
-    ez.classList.remove('glitch', 'gone', 'npc', 'hot');
+    ez.classList.remove('glitch', 'gone', 'npc', 'hot', 'near');
     delete ez.dataset.dance;
     delete ez.dataset.tool;
   }
@@ -4325,7 +4349,7 @@
       win.style.visibility = '';
       win.animate([{ opacity: 0, transform: 'translateY(26px) scale(.92)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2, 1.2, .4, 1)', fill: 'backwards' });
       post = () => (wide ? { x, y: clamp(y + h * 0.5 - S * 0.6, A.t, A.b) } : { x: innerWidth / 2 - S * 0.6, y: clamp(y + h + S * 0.35, A.t, A.b) });
-      if (!wide) { bubbleUnder = true; atEnd(() => { bubbleUnder = false; }); }                                   // (the window is right over his head)
+      if (!wide) { bubbleAt = 'under'; atEnd(() => { bubbleAt = ''; }); }                                         // (the window is right over his head)
     }
     const look = () => { const r = big ? PS.where() : (() => { const b = win.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })(); setFacing(r.x < me.x + S / 2 ? 'left' : 'right'); lookAt(r.x, r.y, 4000); };
     const onKey = (u, v) => { const k = PS.key(u, v); return { x: k.x - S / 2, y: k.y - FEET * S + 2 }; };
@@ -4875,6 +4899,110 @@
     if (thing) await HAND_RUN[fx](thing, ok, asked);
   }
   let codeLast = '';                                 // (a different program every time)
+
+  /* ---------- Hello! What his entrances are made of (the shows: ANTICS 'hello-…'; who gets which one: arrive(), at the end) ---------- */
+  let greeted = false, met = false;                  // he has said hello on this visit / and told them who he is
+  // Where there's room for a show: round the 3D laptop on the first page, else the middle of what's free (right: where that ends)
+  function sky() {
+    const A = area(), right = isOpen() && !sheet() ? panel.getBoundingClientRect().left - 8 : innerWidth - 8;
+    const PS = window.PortfolioScene, at = current === 'home' && PS && PS.where ? PS.where() : null;
+    const there = at && at.visible && at.x > 0 && at.x < right && at.y > navBottom() && at.y < innerHeight * 0.75;
+    return { x: there ? at.x : current === 'home' && innerWidth > 900 ? right * 0.74 : right / 2, y: there ? at.y : lerp(A.t, A.b, 0.38), right };      // (no laptop: beside the name, not over it)
+  }
+  // Where the big name ends at that height (0: it isn't there): a show goes beside it, not over it
+  function nameEnd(y, h) {
+    return Math.max(0, ...['hero-first', 'hero-last'].map((id) => {
+      const el = byId(id), q = document.createRange();
+      if (!el) return 0;
+      q.selectNodeContents(el);
+      const r = q.getBoundingClientRect();
+      return r.width && y < r.bottom && y + h > r.top ? r.right + 22 : 0;
+    }));
+  }
+  function begin(x, y) {                             // put straight there, without a flight (his very first entrance, or inside a box)
+    stopMoving();
+    ez.classList.remove('standing');
+    Object.assign(me, { x, y, s: 1, r: 0 });
+    place();
+    root.classList.add('ready');
+  }
+  // Behind one edge of the screen, ready to come in (asked for in the chat: he flies out there first)
+  async function offStage(dir, y, ok) {
+    const x = dir < 0 ? -S * 2.6 : innerWidth + S * 1.6;
+    if (root.classList.contains('ready')) await flyTo({ x, y }, { ms: 700, arc: 30, quiet: true });
+    else begin(x, y);
+    return ok();
+  }
+  function hover(x, y, s = 1) {                      // hangs there in the air, bobbing a little, until his next move
+    stopMoving();
+    const tok = anticTok, t0 = performance.now();
+    anim = requestAnimationFrame(function bob(now) {
+      if (tok !== anticTok) { anim = 0; return; }
+      const t = Math.max(0, now - t0) / 1000, k = Math.min(1, t * 2);
+      Object.assign(me, { x, y: y + Math.sin(t * 2.6) * 4 * k, r: Math.sin(t * 1.7) * 2.5 * k, s });
+      place();
+      anim = requestAnimationFrame(bob);
+    });
+  }
+  function popper(x, y, n, far = 330) {              // confetti out of one spot: up and out, then down
+    if (reduceMotion || document.hidden || typeof trailLayer.animate !== 'function') return;
+    for (let i = 0; i < n; i++) {
+      const p = document.createElement('span'), a = rnd(-1.35, 1.35), v = far * rnd(0.4, 1), dx = Math.sin(a) * v, up = -Math.cos(a) * v, turn = rnd(-900, 900);
+      p.className = 'ez-confetti';
+      p.style.background = PAINTS[i % PAINTS.length];
+      trailLayer.appendChild(p);
+      const at = (u, dy, r, sc) => `translate(${(x + dx * u).toFixed(1)}px, ${(y + dy).toFixed(1)}px) rotate(${r.toFixed(0)}deg) scale(${sc})`;
+      const an = p.animate([{ transform: at(0, 0, 0, 0.3), opacity: 1, easing: 'cubic-bezier(.1, .7, .4, 1)' }, { transform: at(0.72, up, turn * 0.5, 1), opacity: 1, offset: 0.4, easing: 'cubic-bezier(.5, 0, .9, .7)' },
+        { transform: at(1, up + far * rnd(0.7, 1.3), turn, 0.9), opacity: 0 }], { duration: rnd(900, 1600), fill: 'both' });
+      an.onfinish = an.oncancel = () => p.remove();
+    }
+  }
+  /** The lines of a drawing (an <svg> of paths, w × h units), as one go of his brush or his finger, with a little hop from line to line:
+      { total, at(u): where the tip is (as a part of the drawing's box), show(u): everything up to there }, u from 0 to 1. */
+  function strokesOf(art, w = 100, h = w) {
+    const HOP = 9, lines = [];
+    let total = 0;
+    $$('path', art).forEach((el) => {
+      const n = el.getTotalLength();
+      el.style.strokeDasharray = `${n} ${n + 20}`;
+      el.style.visibility = 'hidden';
+      if (lines.length) total += HOP;
+      lines.push({ el, n, from: total, to: total + n });
+      total += n;
+    });
+    return {
+      total,
+      at(u) {
+        const d = clamp(u, 0, 1) * total, i = Math.max(0, lines.findIndex((l) => d <= l.to)), l = lines[i];
+        if (d >= l.from || !i) { const q = l.el.getPointAtLength(Math.max(0, d - l.from)); return { x: q.x / w, y: q.y / h }; }
+        const a = lines[i - 1].el.getPointAtLength(lines[i - 1].n), b = l.el.getPointAtLength(0), k = 1 - (l.from - d) / HOP;
+        return { x: lerp(a.x, b.x, k) / w, y: lerp(a.y, b.y, k) / h };
+      },
+      show(u) {
+        const d = u >= 1 ? total + 1 : u * total;
+        lines.forEach((l) => { if (d > l.from) { l.el.style.visibility = ''; l.el.style.strokeDashoffset = Math.max(0, l.n - (d - l.from)).toFixed(1); } });
+      }
+    };
+  }
+  /** The hello every show ends with: a big wave, his chirp, and the words (its own, or by the time of day). Phones: then who he is as well,
+      because there his little corner bubble would cover the buttons of the first page. Resolves true if he got to finish. */
+  async function sayHello(ok, text, ms = 1900) {
+    const p = dayPart(), hi = text || pick(VISIT.back ? ['Hi again! 👋', 'Hello again! 👋', 'Hey, welcome back! 👋'] : ['Hello! 👋', 'Hello there! 👋', `${p.hello}! 👋`]);
+    greeted = true;
+    emote('friendliness', ms + 900);
+    setPose('wave', ms + 500);
+    shout(hi, ms, 'big');
+    utter(hi, true);
+    if (!(await hold(ok, ms))) return false;
+    if (greeting && sheet()) {
+      met = true;
+      const more = VISIT.back ? backLine() : `I'm ${BOT_NAME}! Tap me to chat 💬`;
+      setPose('wave', 2300);
+      shout(more, 2500, 'big');
+      if (!(await hold(ok, 2300))) return false;
+    }
+    return ok();
+  }
 
   const ANTICS = {
     async loop(ok) {                                 // a loop-de-loop
@@ -6031,34 +6159,14 @@
       const x = clamp(dir < 0 ? me.x - size - S * 1.2 : me.x + S * 2.2, 14, right - size - 14), y = clamp(me.y - size * 0.8, A.t, A.b + S - size);
       const art = prop('ez-air', `<svg viewBox="0 0 100 100">${D.d.map((d) => `<path d="${d}"/>`).join('')}</svg>`);
       Object.assign(art.style, { left: x.toFixed(0) + 'px', top: y.toFixed(0) + 'px', width: size.toFixed(0) + 'px', height: size.toFixed(0) + 'px', color: D.col });
-      const HOP = 9, lines = [];                     // (between two lines the brush hops over)
-      let total = 0;
-      $$('path', art).forEach((el) => {
-        const n = el.getTotalLength();
-        el.style.strokeDasharray = `${n} ${n + 20}`;
-        el.style.visibility = 'hidden';
-        if (lines.length) total += HOP;
-        lines.push({ el, n, from: total, to: total + n });
-        total += n;
-      });
-      const at = (u) => {
-        const d = clamp(u, 0, 1) * total, i = Math.max(0, lines.findIndex((l) => d <= l.to)), l = lines[i];
-        if (d >= l.from || !i) { const q = l.el.getPointAtLength(Math.max(0, d - l.from)); return { x: q.x / 100, y: q.y / 100 }; }
-        const a = lines[i - 1].el.getPointAtLength(lines[i - 1].n), b = l.el.getPointAtLength(0), k = 1 - (l.from - d) / HOP;
-        return { x: lerp(a.x, b.x, k) / 100, y: lerp(a.y, b.y, k) / 100 };
-      };
+      const pen = strokesOf(art);
       holdTool('brush');
       dip(D.col);
       setMood('focused');
       setPose('draw');
       shout(filAsked ? 'Iguguhit kita ng… ✨' : pick(["Let me draw you something… ✨", 'Watch my brush… ✨']), 1500);
-      const done = await brushPass(art, at, clamp(total * 8.5, 1700, 4300), ok, { calm: true, start: 520, on: (u) => {
-        const d = u * total;
-        lines.forEach((l) => { if (d > l.from) { l.el.style.visibility = ''; l.el.style.strokeDashoffset = Math.max(0, l.n - (d - l.from)).toFixed(1); } });
-        trail(performance.now());
-      } });
-      if (!done) return;
-      lines.forEach((l) => { l.el.style.visibility = ''; l.el.style.strokeDashoffset = 0; });
+      if (!(await brushPass(art, pen.at, clamp(pen.total * 8.5, 1700, 4300), ok, { calm: true, start: 520, on: (u) => { pen.show(u); trail(performance.now()); } }))) return;
+      pen.show(1);
       holdTool('');
       setPose('cheer', 900);
       sfx('tada');
@@ -6086,7 +6194,379 @@
     // ---- his hands: throwing, dragging and taking things (what he holds is a copy; the page itself never moves) ----
     async throw(ok, asked) { await handsOn('throw', ok, asked); },
     async drag(ok, asked) { await handsOn('drag', ok, asked); },
-    async take(ok, asked) { await handsOn('take', ok, asked); }
+    async take(ok, asked) { await handsOn('take', ok, asked); },
+
+    // ---- hello! One of these is the first thing a visitor sees (arrive(), at the end of this file) ----
+    async 'hello-flags'(ok) {                        // flies in with HELLO! on little flags behind him, through a loop, like a kite
+      const word = VISIT.back ? 'HI AGAIN!' : 'HELLO!', n = word.length, c = sky(), A = area(), x0 = -S * 2.6;
+      const gap = Math.min(clamp(innerWidth * 0.042, 35, 54), (c.right - S * 2.4) / n), len = n * gap;
+      const R = clamp(Math.min((A.b - A.t) * 0.17, innerWidth * 0.13), 38, 92), y = clamp(c.y - S * 0.8, A.t + R * 2, A.b);
+      const x1 = clamp(Math.max(c.x + len / 2 + S * 0.35, nameEnd(y + S * 1.2, gap * 1.3) + len + S * 0.5), Math.min(A.l + len + S, A.r), A.r), xl = Math.max(x0 + S, x1 - len - S), s1 = xl - x0, s2 = Math.PI * 2 * R, all = s1 + s2 + x1 - xl;
+      const at = (t) => {                            // in from the left, round the loop, and a long glide to a stop
+        const d = all * (1 - Math.pow(1 - t, 1.6)), a = (d - s1) / R;
+        if (d < s1) return { x: x0 + d, y: y + Math.sin((d / s1) * Math.PI * 2) * Math.min(14, s1 * 0.04), r: 0 };
+        return a < Math.PI * 2 ? { x: xl + R * Math.sin(a), y: y - R + R * Math.cos(a), r: (-a * 180) / Math.PI } : { x: xl + d - s1 - s2, y, r: 0 };
+      };
+      if (!(await offStage(-1, y, ok))) return;
+      setFacing('right');
+      const box = prop('ez-flags'), add = (tag) => box.appendChild(document.createElement(tag));
+      box.style.setProperty('--f', (gap - 5).toFixed(1) + 'px');
+      const flags = Array.from(word, (ch, i) => ({ ch, i, far: (n - i - 0.5) * gap + 12 })).filter((f) => f.ch !== ' ').reverse();      // (the one next to him first: the !)
+      flags.forEach((f) => { f.str = add('i'); });
+      flags.forEach((f) => { f.el = add('b'); f.el.textContent = f.ch; f.el.style.background = PAINTS[f.i % PAINTS.length]; });
+      const tail = () => {                           // the end of his broom, where the string is tied
+        const a = (me.r * Math.PI) / 180, ox = -0.77 * S, oy = 0.74 * S;
+        return { x: me.x + S / 2 + ox * Math.cos(a) - oy * Math.sin(a), y: me.y + S / 2 + ox * Math.sin(a) + oy * Math.cos(a) };
+      };
+      const p0 = tail(), been = [{ x: p0.x - len - S * 2, y: p0.y, d: 0 }, { x: p0.x, y: p0.y, d: len + S * 2 }];      // where it has been: the flags go the same way
+      let on = true, parked = false;
+      atEnd(() => { on = false; });
+      const follow = (now) => {
+        if (!on) return;
+        requestAnimationFrame(follow);
+        const q = tail(), z = been[been.length - 1], m = Math.hypot(q.x - z.x, q.y - z.y);
+        if (!parked && m > 2) been.push({ x: q.x, y: q.y, d: z.d + m });
+        let k = been.length - 1, prev = q;
+        const end = been[k].d;
+        flags.forEach((f) => {
+          while (k > 1 && been[k - 1].d > end - f.far) k--;
+          const a = been[k - 1], b = been[k], u = clamp((end - f.far - a.d) / (b.d - a.d), 0, 1), wave = Math.sin(now / 170 + f.i * 0.8);
+          const p = f.p = { x: lerp(a.x, b.x, u), y: lerp(a.y, b.y, u) + wave * gap * 0.08 }, dx = p.x - prev.x, dy = p.y - prev.y;
+          f.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) rotate(${(Math.atan2(b.y - a.y, b.x - a.x) + wave * 0.07).toFixed(3)}rad) translate(-50%, -1px)`;
+          f.str.style.transform = `translate(${prev.x.toFixed(1)}px, ${prev.y.toFixed(1)}px) rotate(${Math.atan2(-dx, dy).toFixed(4)}rad) scaleY(${Math.hypot(dx, dy).toFixed(1)})`;
+          prev = p;
+        });
+      };
+      follow(performance.now());
+      emote('excitement', 4200);
+      sfx('whistle');
+      setTimeout(() => { if (ok()) shout('Wheee! 🧹', 1100); }, 450);
+      await flyPath(at, 1150 + all * 0.8, { keepFacing: true, trail: true });
+      if (!ok()) return;
+      parked = true;
+      hover(x1, y);
+      if (!(await sayHello(ok))) return;
+      for (const f of flags.slice().reverse()) {     // pop, pop, pop: they turn into confetti
+        popper(f.p.x, f.p.y + gap * 0.5, 7, 210);
+        boop(f.i);
+        f.el.remove();
+        f.str.style.opacity = 0;
+        if (!(await hold(ok, 80))) return;
+      }
+      await hold(ok, 300);
+    },
+    async 'hello-bonk'(ok) {                         // comes flying straight at the screen, much too fast… and there's glass in it
+      const c = sky(), k = clamp((Math.min(innerWidth, innerHeight) * 0.3) / S, 2, 3.2), big = S * k, cy = Math.max(c.y, navBottom() + 54 + big / 2), y = cy - S / 2;
+      const cx = clamp(Math.max(c.x, nameEnd(cy - big / 2, big * 1.5) + big / 2), big / 2, c.right - big / 2), x = cx - S / 2;
+      if (root.classList.contains('ready')) await flyTo({ x, y: y - S * 0.6, s: 0.06 }, { ms: 640, arc: 30, quiet: true });
+      else { begin(x, y - S * 0.6); me.s = 0.06; place(); }
+      if (!ok()) return;
+      const way = Math.random() < 0.5 ? -1 : 1, wide = Math.min(innerWidth * 0.2, 170);
+      emote('thrill', 1700);
+      sfx('whistle');
+      setTimeout(() => { if (ok()) shout('Coming throoough! 💨', 1150); }, 300);
+      await flyPath((t) => {                         // from far away: round and round, closer and closer
+        const far = 1 - t, a = t * 11;
+        return { x: x + Math.cos(a) * wide * far * way, y: y - S * 0.6 * far + Math.sin(a) * wide * far * 0.5, s: 0.06 + (k - 0.06) * Math.pow(t, 3.2), r: Math.sin(t * 16) * 22 * far };
+      }, 1750, { trail: true });
+      if (!ok()) return;
+      ez.classList.add('near');                      // (this close up he's drawn again at that size, so he stays sharp)
+      setMood('shocked');
+      setPose('shrug');                              // splat: arms out, flat against the glass
+      sfx('thud');
+      const flat = moveFx([T('none'), T('scale(1.3, .76)', 0.25), T('scale(1.2, .86)', 0.6), T('scale(1.22, .84)')], { duration: 260, fill: 'forwards' });
+      atEnd(() => { if (flat) flat.cancel(); });
+      const pow = prop('ez-bonk', STUDIO.PROPS.bonk), pw = clamp(big * 0.8, 96, 150);
+      Object.assign(pow.style, { left: `${Math.min(cx + big * 0.3, c.right - pw - 4).toFixed(0)}px`, top: `${Math.max(navBottom() + 4, cy - big * 0.92).toFixed(0)}px`, width: `${pw.toFixed(0)}px` });
+      if (pow.animate) pow.animate([T('scale(0) rotate(-25deg)'), T('scale(1.2) rotate(6deg)', 0.6), T('none')], { duration: 280, easing: 'ease-out' });
+      if (!(await hold(ok, 720))) return;
+      fade(pow, 0, 280);
+      setMood('dizzy');
+      sfx('bwomp');
+      await flyPath((t) => ({ x, y: y + t * t * big * 0.26, s: k, r: -7 * t }), 950, { keepFacing: true });      // …and slowly slides down it
+      if (!ok()) return;
+      if (flat) flat.cancel();
+      shout('Ow… 😵', 800);
+      await flyPath((t) => ({ x, y: y + (1 - ease(t)) * big * 0.26, s: k * lerp(1, 0.76, ease(t)), r: -7 * (1 - t) }), 450, { keepFacing: true });
+      if (!ok()) return;
+      moveFx(MOTIONS.shake[0], { duration: 520 });
+      if (!(await hold(ok, 560))) return;
+      setMood('surprised', 900);                     // shakes it off… and then he sees who's there
+      moveFx(MOTIONS.pop[0], { duration: 320 });
+      if (!(await hold(ok, 480))) return;
+      hover(x, y, k * 0.76);
+      if (!(await sayHello(ok, VISIT.back ? "Oh, it's YOU! Hi again! 👋" : "Oh, hello! Didn't see you there! 👋", 2300))) return;
+      await flyTo(isOpen() ? { x: me.x, y: me.y, s: 1 } : Object.assign({ s: 1 }, homeSpot()), { ms: 850 });
+    },
+    async 'hello-gift'(ok) {                         // a present drops in and wobbles… and he jumps out of it
+      const c = sky(), w = S * 1.8, h = w * 0.76, ground = floorY() + FEET * S, top = ground - h;
+      const cx = clamp(Math.min(homeBase().x + S * 0.2, c.right - S), w / 2 + 12, c.right - w / 2 - 4), x = cx - S / 2;
+      if (root.classList.contains('ready')) { shout('One second… 🎁', 900); if (!(await hold(ok, 700))) return; }
+      ez.classList.add('gone');
+      begin(x, floorY());
+      const gift = prop('ez-gift', `<span>${STUDIO.PROPS.box}</span><span class="lid">${STUDIO.PROPS.lid}</span>`), lid = $('.lid', gift);
+      Object.assign(gift.style, { left: `${(cx - w / 2).toFixed(1)}px`, top: `${top.toFixed(1)}px`, width: `${w.toFixed(1)}px`, height: `${h.toFixed(1)}px` });
+      gift.animate([
+        { transform: `translateY(${(-ground - S).toFixed(0)}px) rotate(-10deg)`, easing: 'cubic-bezier(.55, 0, .9, .55)' },
+        { transform: 'translateY(0) scale(1.12, .82)', offset: 0.46, easing: 'cubic-bezier(.1, .6, .4, 1)' },
+        { transform: `translateY(${(-S * 0.8).toFixed(0)}px) rotate(4deg) scale(.97, 1.04)`, offset: 0.66, easing: 'cubic-bezier(.6, 0, .9, .5)' },
+        { transform: 'translateY(0) scale(1.06, .92)', offset: 0.85, easing: 'ease-out' }, { transform: 'none' }], { duration: 1300 });
+      if (!(await hold(ok, 600))) return;
+      sfx('thud');
+      dust(8);
+      me.y = floorY() - S * 0.7;                     // (his voice comes out over the bow)
+      if (!(await hold(ok, 800))) return;
+      shout(pick(['Mmmph! 📦', 'Psst… open me! 👀', 'Is it dark in here? 🤔']), 1400);
+      gift.animate([T('none'), T('rotate(-7deg) translateY(-4px)'), T('rotate(7deg)'), T('rotate(-6deg) translateY(-6px)'), T('rotate(6deg)'), T('none')], { duration: 600, iterations: 2, delay: 150 });
+      if (!(await hold(ok, 1500))) return;
+      const y1 = floorY() + S * 0.05, y2 = floorY() - S * 1.9, out = (t) => 1 + 2.7 * Math.pow(t - 1, 3) + 1.7 * Math.pow(t - 1, 2);
+      lid.animate([T('none'), T(`translate(${-S * 0.8}px, ${-S * 2.8}px) rotate(-190deg)`, 0.5), { transform: `translate(${-S * 1.8}px, ${-S * 1.1}px) rotate(-380deg)`, opacity: 0 }], { duration: 1050, easing: 'ease-out', fill: 'forwards' });
+      popper(cx, top, 48);
+      sfx('tada');
+      me.y = y1;
+      me.s = 0.5;
+      place();
+      ez.classList.remove('gone');
+      emote('elation', 2200);
+      setPose('cheer', 2200);
+      setTimeout(() => { if (ok()) shout('SURPRISE! 🎉', 1150, 'big'); }, 260);
+      await flyPath((t) => ({ x, y: lerp(y1, y2, out(t)), s: Math.min(1, 0.5 + t * 1.1), r: Math.sin(t * Math.PI * 2) * 9 }), 800, { keepFacing: true });
+      if (!ok()) return;
+      hover(x, y2);
+      if (!(await hold(ok, 700))) return;
+      gift.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(1.2, .15)', opacity: 0 }], { duration: 320, easing: 'ease-in', fill: 'forwards' });
+      if (sheet()) {                                 // (phones: down to where the box was, off the buttons)
+        await flyTo({ x, y: floorY() }, { ms: 420, arc: 0, quiet: true });
+        if (!ok()) return;
+      }
+      await sayHello(ok);
+    },
+    async 'hello-fog'(ok) {                          // breathes on the glass, and writes hello in the fog with his finger
+      const c = sky(), word = STUDIO.handwriting(VISIT.back ? 'Hi again!' : 'Hello!'), q = 1.25;
+      const k = Math.min(sheet() ? 0.9 : 1.08, (c.right - S * 2.2) / word.w), w = word.w * k, h = 100 * k;
+      const top = sheet() ? navBottom() + 18 : Math.max(navBottom() + 14, c.y - h * 0.6), left = clamp(Math.max(c.x - w / 2 - S * 0.3, nameEnd(top, h)), 16, c.right - w - S * 1.2);
+      if (!root.classList.contains('ready')) begin(innerWidth + S * 1.6, top - S);
+      await flyTo({ x: left + w / 2 - S * 0.2, y: top + h * 0.2, s: q }, { ms: 900, arc: 50 });
+      if (!ok()) return;
+      setFacing('left');
+      setPose('point');
+      emote('curiosity', 2400);
+      const hand = () => ({ x: me.x + S / 2 - 0.4 * S * q, y: me.y + S / 2 + 0.455 * S * q });
+      shout('Knock, knock! ✊', 1100);
+      for (let i = 0; i < 3; i++) {                  // is this thing on?
+        const p = hand(), ring = prop('ez-knock');
+        Object.assign(ring.style, { left: `${p.x.toFixed(0)}px`, top: `${p.y.toFixed(0)}px` });
+        ring.animate([{ transform: 'scale(.2)', opacity: 0.9 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 520, easing: 'ease-out', fill: 'forwards' });
+        moveFx([T('none'), T('translateX(-5px) rotate(-4deg)', 0.4), T('none')], { duration: 200 });
+        sfx('pop');
+        if (!(await hold(ok, i < 2 ? 260 : 520))) return;
+      }
+      setPose('');
+      setMood('surprised', 1300);                    // (a big round mouth)
+      shout('Haaaah… 😮‍💨', 1200);
+      const fog = prop('ez-fog', `<svg viewBox="0 0 ${word.w} ${word.h}">${word.d.map((d) => `<path d="${d}"/>`).join('')}</svg>`), art = $('svg', fog), pen = strokesOf(art, word.w, word.h);
+      Object.assign(fog.style, { left: `${left.toFixed(1)}px`, top: `${top.toFixed(1)}px`, width: `${w.toFixed(1)}px`, height: `${(word.h * k).toFixed(1)}px` });
+      fog.style.transformOrigin = `${(me.x + S / 2 - left).toFixed(0)}px ${(me.y + S * 0.85 - top).toFixed(0)}px`;      // (out of his mouth)
+      fog.animate([T('scale(.3)'), T('none')], { duration: 1150, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+      fade(fog, 1, 900);
+      if (!(await hold(ok, 950))) return;
+      const at = (u) => { const b = art.getBoundingClientRect(), p = pen.at(u); return { x: b.left + p.x * b.width + 0.4 * S * q - S / 2, y: b.top + p.y * b.height - 0.455 * S * q - S / 2, s: q, r: 0 }; };
+      setMood('focused');
+      setPose('point');
+      await flyTo(() => at(0), { ms: 380, arc: 10, quiet: true });
+      if (!ok()) return;
+      setFacing('left');
+      await flyPath(at, clamp(pen.total * 3.1, 1900, 3600), { keepFacing: true, each: (u) => pen.show(u) });
+      if (!ok()) return;
+      pen.show(1);
+      word.feet.forEach((x, i) => {                  // drops run down from the letters
+        const d = prop('ez-drip', '', fog);
+        Object.assign(d.style, { left: `${(x * k).toFixed(1)}px`, top: `${(91 * k).toFixed(1)}px`, height: `${rnd(14, 34).toFixed(0)}px` });
+        d.animate([T('scaleY(0)'), T('none')], { duration: rnd(1500, 2600), delay: i * 220, easing: 'ease-in', fill: 'backwards' });
+      });
+      setPose('cheer', 800);
+      sfx('tada');
+      const room = left + w + S * 2.3 < c.right;      // (he never covers what he wrote)
+      await flyTo({ x: room ? left + w + S * 0.8 : c.right - S * 1.25, y: top + h * (room ? 0.5 : 1) + (room ? 0 : S * 0.12), s: 1 }, { ms: 420, arc: 14, quiet: true });
+      if (!ok()) return;
+      setFacing('left');
+      hover(me.x, me.y);
+      if (!room) { bubbleAt = 'beside'; atEnd(() => { bubbleAt = ''; }); }
+      if (!(await sayHello(ok))) return;
+      fade(fog, 0, 700);
+      await hold(ok, 300);
+    },
+    async 'hello-magic'(ok) {                        // a magic hat: HELLO! hops out of it, letter by letter… and so does somebody else
+      const c = sky(), A = area(), word = VISIT.back ? 'HI AGAIN!' : 'HELLO!', n = word.length, w = S * 1.55, h = w * 0.84, ground = floorY() + FEET * S, mouth = ground - h * 0.84;
+      const hx = clamp(Math.max(c.x - S * 0.6, nameEnd(mouth - S, S) + w / 2), w / 2 + 12, A.r - w / 2 - S * 0.4), px0 = clamp(innerWidth * 0.05, 44, 74), top = Math.max(c.y - S * 1.2, navBottom() + px0);
+      const from = nameEnd(top - px0 / 2, px0), px = Math.min((c.right - Math.max(from, 14) - 10) / n, px0), mid = clamp(Math.max(c.x, from + (n * px) / 2), (n * px) / 2 + 12, c.right - (n * px) / 2 - 4);      // (letter size, and the middle of the word)
+      if (!(await offStage(1, floorY() - S * 1.6, ok))) return;
+      await flyTo({ x: hx + w / 2 + S * 0.28, y: floorY() }, { ms: 900, arc: 60 });
+      if (!ok()) return;
+      ez.classList.add('standing');
+      setFacing('left');
+      dust();
+      const hat = prop('ez-hat', STUDIO.PROPS.hat), wand = summon('🪄', { at: 'hand' });
+      atEnd(() => unsummon(wand));
+      Object.assign(hat.style, { left: `${(hx - w / 2).toFixed(1)}px`, top: `${(ground - h).toFixed(1)}px`, width: `${w.toFixed(1)}px` });
+      hat.animate([T('scale(0) rotate(-30deg)'), T('scale(1.15) rotate(4deg)', 0.6), T('none')], { duration: 420, easing: 'ease-out' });
+      emote('mischief', 1500);
+      shout(pick(['Abracadabra! 🪄', 'Hocus pocus! 🪄', 'Alakazam! 🪄']), 1200, 'big');
+      if (!(await hold(ok, 850))) return;
+      moveFx(MOTIONS.nod[0], { duration: 400 });
+      hat.animate([T('none'), T('scale(1.12, .84)', 0.3), T('scale(.94, 1.1)', 0.6), T('none')], { duration: 380 });
+      popper(hx, mouth, 16, 260);
+      sfx('boost');
+      emote('delight', 2400);
+      const row = Array.from(word, (ch, i) => {      // up out of the hat and into line, each on its own arc
+        if (ch === ' ') return null;
+        const el = prop('ez-magic', ch), tx = mid + (i - (n - 1) / 2) * px, dx = hx - tx, dy = mouth - top, turn = rnd(-260, 260), up = rnd(30, 80);
+        Object.assign(el.style, { left: `${tx.toFixed(1)}px`, top: `${top.toFixed(1)}px`, color: PAINTS[i % PAINTS.length], fontSize: `${(px * 1.2).toFixed(1)}px` });
+        el.animate([0, 0.15, 0.35, 0.55, 0.75, 0.9, 1].map((t) => ({ offset: t, opacity: t ? 1 : 0,
+          transform: `translate(${(dx * (1 - t)).toFixed(1)}px, ${(dy * Math.pow(1 - t, 1.7) - Math.sin(t * Math.PI) * up).toFixed(1)}px) rotate(${(turn * (1 - t)).toFixed(0)}deg) scale(${(t < 0.9 ? 0.25 + t : 2.05 - t).toFixed(2)})` })),
+        { duration: 820, delay: i * 130, fill: 'backwards' });
+        setTimeout(() => { if (ok()) { boop(i); el.animate([T('none'), T('translateY(-12px) scale(1.06)', 0.4), T('none')], { duration: 380, easing: 'ease-out' }); } }, 830 + i * 130);
+        return el;
+      }).filter(Boolean);
+      if (!(await hold(ok, 1250 + n * 130))) return;
+      // …and who's that?
+      const hole = prop('ez-hole', '<b>🐰</b>'), bunny = $('b', hole), says = prop('ez-mini', 'Hi! 👋');
+      Object.assign(hole.style, { left: `${(hx - S * 0.6).toFixed(1)}px`, top: `${(mouth - S * 1.02).toFixed(1)}px`, width: `${(S * 1.2).toFixed(1)}px`, height: `${(S * 1.08).toFixed(1)}px`, fontSize: `${(S * 0.86).toFixed(1)}px` });
+      Object.assign(says.style, { left: `${(hx - S * 0.45).toFixed(1)}px`, top: `${(mouth - S * 1.12).toFixed(1)}px` });
+      bunny.animate([T('translateY(105%)'), T('translateY(-6%)', 0.7), T('none')], { duration: 420, easing: 'ease-out' });
+      says.animate([{ scale: '0' }, { scale: '1.1', offset: 0.6 }, { scale: '1' }], { duration: 320, delay: 420, fill: 'backwards' });
+      sfx('boing');
+      if (!(await hold(ok, 650))) return;
+      unsummon(wand);
+      emote('astonishment', 1500);
+      shout('Who are YOU?! 😳', 1500);
+      if (!(await hold(ok, 1500))) return;
+      says.remove();
+      bunny.animate([T('none'), T('translateY(110%)')], { duration: 260, easing: 'ease-in', fill: 'forwards' });
+      if (!(await sayHello(ok, VISIT.back ? 'Anyway… hi again! 👋' : 'Anyway… hello! 👋'))) return;
+      hat.animate([{ transform: 'none', opacity: 1 }, { transform: 'scale(0) rotate(40deg)', opacity: 0 }], { duration: 300, easing: 'ease-in', fill: 'forwards' });
+      for (const [i, el] of row.entries()) {
+        const b = el.getBoundingClientRect();
+        popper(b.left + b.width / 2, b.top + b.height / 2, 7, 210);
+        boop(i);
+        el.remove();
+        if (!(await hold(ok, 80))) return;
+      }
+      await hold(ok, 250);
+    },
+    async 'hello-drop'(ok) {                         // floats down on a parachute… which then lands on his head
+      const A = area(), x = clamp(homeBase().x - S * 1.2, A.l + S, Math.max(A.l + S, A.r - S * 0.8)), y0 = -S * 3.4, y1 = floorY();
+      if (root.classList.contains('ready')) await flyTo({ x, y: y0 }, { ms: 640, arc: 0, quiet: true });
+      else begin(x, y0);
+      if (!ok()) return;
+      const chute = prop('ez-chute', STUDIO.PROPS.chute, ez), says = [[0.24, 'Heeey! Up here! 🪂'], [0.62, 'Coming down! 😄']], on = 'translateY(57%) scale(1.02, .92)';
+      bubbleAt = 'under';                            // (what he says goes under him: the parachute is over his head)
+      atEnd(() => { bubbleAt = ''; });
+      setFacing('left');
+      emote('glee', 3600);
+      setPose('carry');                              // (both hands up, on the strings)
+      sfx('whistle');
+      await flyPath((t) => { const a = Math.sin(t * Math.PI * 3.4) * (1 - t * 0.6); return { x: x + a * S * 0.75, y: lerp(y0, y1, t), r: -a * 13 }; }, clamp((y1 - y0) * 3.9, 2500, 3900),
+        { keepFacing: true, onFoot: true, each: (t) => { if (says.length && t > says[0][0]) shout(says.shift()[1], 1250); } });
+      if (!ok()) return;
+      land();
+      dust(8);
+      sfx('thud');
+      chute.classList.add('down');
+      chute.animate([T('none'), T(on)], { duration: 420, easing: 'ease-in', fill: 'forwards' });      // flump
+      bubbleAt = '';
+      if (!(await hold(ok, 430))) return;
+      setPose('flail');
+      shout(pick(['Hey! Who turned off the lights?! 🙈', 'Mmmph! It\'s dark in here! 🙈']), 1600);
+      chute.animate([T(on), T('translateY(55%) rotate(-7deg) scale(1.06, .88)'), T('translateY(57%) rotate(6deg) scale(.98, .97)'), T(on)], { duration: 520, iterations: 3 });
+      if (!(await hold(ok, 1650))) return;
+      setPose('cheer', 900);                         // off with it!
+      sfx('swish');
+      chute.animate([T(on), { transform: 'translate(-70%, -40%) rotate(-75deg) scale(.7, .5)', opacity: 0 }], { duration: 520, easing: 'ease-out', fill: 'forwards' });
+      emote('relief', 900);
+      if (!(await hold(ok, 480))) return;
+      await sayHello(ok, VISIT.back ? 'Phew! Hi again! 👋' : 'Phew! Hello! 👋');
+    },
+    async 'hello-slot'(ok) {                         // a hello machine: he pulls the lever, the languages fly by, and it stops on the visitor's own
+      const c = sky(), IN = STUDIO.HELLO_IN, lang = String(navigator.language || 'en').toLowerCase(), mine = IN[lang] || IN[lang.split('-')[0]] || IN.en;
+      const list = ['👋'].concat(uniq(Object.values(IN)).filter((t) => t !== mine).sort(() => Math.random() - 0.5).slice(0, 16), mine);
+      const w = clamp(innerWidth * 0.19, 190, 262), h = Math.round(w * 0.31), top = Math.max(navBottom() + S * 0.67 + 54, c.y - h * 1.05), left = clamp(Math.max(c.x - w / 2 - S * 0.4, nameEnd(top, h * 1.6)), 12, c.right - w - S * 1.75);
+      const box = prop('ez-jackpot', `<span class="sign">HELLO-MATIC 3000</span><span class="win"><span class="reel">${list.map((t) => `<b dir="auto">${esc(t)}</b>`).join('')}</span></span><span class="lever"></span>`);
+      Object.assign(box.style, { left: `${left.toFixed(1)}px`, top: `${top.toFixed(1)}px`, width: `${w.toFixed(1)}px` });
+      box.style.setProperty('--h', h + 'px');
+      box.animate([T(`translateY(${(-top - h * 3).toFixed(0)}px) rotate(-6deg)`), T('translateY(0) scale(1.04, .94)', 0.62), T('translateY(-16px) rotate(1deg)', 0.8), T('none')], { duration: 760, easing: 'ease-in' });
+      const lever = $('.lever', box), spot = () => { const b = lever.getBoundingClientRect(); return { x: b.left + b.width / 2 - 0.1 * S, y: b.top - 0.955 * S, s: 1 }; };
+      if (!root.classList.contains('ready')) begin(innerWidth + S * 1.6, top);
+      if (!(await hold(ok, 560))) return;
+      sfx('thud');
+      await flyTo(spot, { ms: 760, arc: 40 });
+      if (!ok()) return;
+      setFacing('left');
+      setPose('point');
+      emote('mischief', 1500);
+      shout(pick(['Feeling lucky? 🎰', 'Watch this… 🎰']), 1100);
+      if (!(await hold(ok, 800))) return;
+      const p = spot(), long = lever.offsetHeight, ms = 2500, turn = (t) => 2.7 * Math.sin(Math.PI * Math.pow(t, 0.75));      // (how far the lever is down, in radians)
+      sfx('boing');
+      $('.reel', box).animate([T('none'), T(`translateY(${-(list.length - 1) * h}px)`)], { duration: ms, delay: 330, easing: 'cubic-bezier(.3, .35, .12, 1)', fill: 'forwards' });
+      for (let i = 0; i < 12; i++) setTimeout(() => { if (ok()) boop(i % 6); }, 330 + ms * (1 - Math.pow(1 - i / 13, 2)) * 0.9);
+      await flyPath((t) => ({ x: p.x, y: p.y + (1 - Math.cos(turn(t))) * long, r: 0 }), 1000, { keepFacing: true, each: (t) => { lever.style.transform = `rotateX(${turn(t).toFixed(3)}rad)`; } });
+      if (!ok()) return;
+      setPose('');
+      emote('anticipation', 2200);
+      const b = box.getBoundingClientRect();
+      lookAt(b.left + b.width / 2, b.top + b.height / 2, 1900);
+      if (!(await hold(ok, ms - 560))) return;
+      gazeHold = 0;
+      box.classList.add('won');
+      popper(b.left + b.width / 2, b.top, 48);
+      sfx('tada');
+      emote('elation', 1800);
+      setPose('cheer', 1200);
+      shout('JACKPOT! 🎉', 1050, 'big');
+      if (!(await hold(ok, 1050))) return;
+      const ours = /^(en|fil|tl)/.test(lang) || mine === IN.en;      // (his own languages: nothing to ask)
+      if (!(await sayHello(ok, mine === IN.en ? '' : ours ? `${mine} 👋` : `\u2068${mine}\u2069 Did I say that right? 😄`, ours ? 1700 : 2300))) return;
+      box.animate([T('none'), T('translateY(-14px) rotate(-3deg)', 0.25), T(`translateY(${(innerHeight - top + 60).toFixed(0)}px) rotate(14deg)`)], { duration: 620, easing: 'ease-in', fill: 'forwards' });
+      await hold(ok, 260);
+    },
+    async 'hello-carpet'(ok) {                       // the red carpet rolls out and the cameras flash… for somebody very important
+      const A = area(), x1 = clamp(homeBase().x, A.l, A.r), ground = floorY() + FEET * S, right = x1 + S * 1.25, L = Math.min(S * 6, right - 14), left = right - L;
+      if (root.classList.contains('ready')) { await flyTo({ x: x1, y: floorY() }, { ms: 480, arc: 20 }); if (!ok()) return; } else begin(innerWidth + S * 0.5, floorY());
+      ez.classList.add('standing');
+      const carpet = prop('ez-carpet', '<b></b><i></i>'), band = $('b', carpet), roll = $('i', carpet), shades = prop('ez-shades', SHADES, ezSquash);
+      const rolled = T(`translate(${L.toFixed(1)}px, 0) rotate(0deg) scale(1)`), flat = T('translate(0, 6px) rotate(-900deg) scale(.5)'), out = { duration: 950, easing: 'cubic-bezier(.3, .2, .3, 1)', fill: 'both' };
+      Object.assign(carpet.style, { left: `${left.toFixed(1)}px`, top: `${(ground - 7).toFixed(1)}px`, width: `${L.toFixed(1)}px` });
+      band.animate([T('scaleX(0)'), T('none')], out);
+      roll.animate([rolled, flat], out);
+      sfx('whistle');
+      if (!(await hold(ok, 820))) return;
+      setMood('cool');
+      setPose('wave');
+      const snap = () => {                           // a camera flash somewhere around him (three a second at most, and small)
+        const s = prop('ez-snap');
+        Object.assign(s.style, { left: `${clamp(me.x + rnd(-2.6, 3.2) * S, 10, innerWidth - 40).toFixed(0)}px`, top: `${(me.y + rnd(-1.1, 0.9) * S).toFixed(0)}px` });
+        s.animate([{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 0.95, offset: 0.25 }, { transform: 'scale(1.25)', opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = () => s.remove();
+      };
+      const press = setInterval(() => { if (ok()) snap(); }, 360);
+      atEnd(() => clearInterval(press));
+      setTimeout(() => { if (ok()) shout(pick(['No autographs, please! 😎', 'No photos… okay, one photo. 😎', 'Thank you, thank you! 😎']), 1600); }, 350);
+      await walkTo(left + S * 0.45, { speed: 150 });
+      if (!ok()) return;
+      shades.animate([T('none'), T('translateY(-165%) rotate(-7deg)')], { duration: 260, easing: 'ease-out', fill: 'forwards' });      // shades up: wait a minute…
+      setPose('');
+      emote('starstruck', 1500);
+      shout("Wait… it's YOU! 🤩", 1300, 'big');
+      if (!(await hold(ok, 1250))) return;
+      moveFx(MOTIONS.bow[0], { duration: 900, easing: 'ease-in-out' });
+      if (!(await hold(ok, 500))) return;
+      clearInterval(press);
+      if (!(await sayHello(ok, VISIT.back ? 'Welcome back, superstar! 👋' : 'Hello, superstar! 👋', 1900))) return;
+      const back = { duration: 520, easing: 'ease-in', fill: 'forwards' };
+      band.animate([T('none'), T('scaleX(0)')], back);
+      roll.animate([flat, rolled], back);
+      await hold(ok, 520);
+    }
   };
   Object.keys(DANCES).forEach((k) => { ANTICS[k] = (ok, asked) => danceAs(k, ok, asked); });
   // Every trick has a kind: broom stunts, dances, memes, on foot, and playing with the page
@@ -6099,7 +6579,8 @@
     feet: ['walk', 'run'],
     page: ['spin-name', 'spin-title', 'spin-laptop', 'spin-globe', 'flip-cards', 'bounce-socials', 'page-party', 'prank-name', 'hide-laptop', 'judge-photo',
       'spin-photo', 'poke', 'throw', 'drag', 'take'],
-    make: ['paint-photo', 'code', 'doodle']
+    make: ['paint-photo', 'code', 'doodle'],
+    hello: ['hello-flags', 'hello-bonk', 'hello-gift', 'hello-fog', 'hello-magic', 'hello-drop', 'hello-slot', 'hello-carpet']      // (only when somebody arrives, or on request)
   };
   const kindOf = (name) => Object.keys(KINDS).find((k) => KINDS[k].includes(name)) || '';
   // A page trick needs its thing on screen (a surprise never scrolls the page; asked for by name, it does)
@@ -6158,6 +6639,7 @@
     return true;
   }
   function anticStop() {
+    const near = ez.classList.contains('near');
     anticTok++;
     rideOff();
     ez.classList.remove('flying', 'sweeping', 'standing', 'walking', 'running');
@@ -6166,7 +6648,7 @@
     beatOff();
     if (poseHold) setPose('');
     me.r = 0;
-    me.s = 1;                                        // (out of the laptop's screen, full size again)
+    if (!near) me.s = 1;                             // (out of the laptop's screen, full size again; up against the glass: he shrinks on his way back)
   }
   // Asked for one in the chat: on phones the chat folds away so you can watch
   async function trick(name, line) {
@@ -6526,6 +7008,7 @@
     lastSY = scrollY;
     lastST = now;
     if (!ours) lastScrollAt = now;                  // (no broom tricks while the visitor is scrolling)
+    if (greeting && !ours && Math.abs(scrollY - greetY) > 120) greetOff();      // (…and they don't have to wait for his entrance)
     activity();
     if (!ours) rideScroll(dy, dt, now);
     if (stand && mode === 'home' && !anim) followStand();   // standing on something: he rides along on it
@@ -6577,7 +7060,7 @@
     const tips = {
       home: ['Psst! You can drag me around. 👀', window.PortfolioScene ? `${Tap} the floating laptop — it does a trick! 💻` : 'Psst! You can drag me around. 👀'],
       about: [`Want the short version? Ask me “who is ${FIRST}?”`],
-      skills: ['Give the skills globe a spin — drag it! 🌐', `Ask me how good ${FIRST} is at any of these.`],
+      skills: ['Give the skills globe a spin — drag it! 🌐', 'Curious about any of these? Just ask me!'],
       projects: [p0 ? `Ask me about “${p0.title}” — I'll take you right to it.` : PROJECTS.length ? 'Projects are coming soon — check back! 🚧' : 'Ask me about any project!'],
       journey: [work && work.place ? `Curious about ${work.place.split(' — ')[0]}? Ask me!` : 'Ask me about any step of the journey!'],
       credentials: [`${Tap} the front card to see it full-size. 🔍`],
@@ -7075,7 +7558,8 @@
     (C.about || []).forEach((p) => L.push(`ABOUT: ${p}`));
     Object.keys(INFO).forEach((k) => L.push(`${k.toUpperCase()}: ${INFO[k]}`));
     if (STATS.length) L.push('STATS: ' + STATS.map(statText).join('; '));
-    groupMap().forEach((list, g) => L.push(`SKILLS (${g}): ${list.map((s) => s.name + (isCore(s) ? ' (core skill)' : '')).join(', ')}`));
+    groupMap().forEach((list, g) => L.push(`SKILLS (${g}): ${list.map((s) => s.name).join(', ')}`));
+    L.push(`ABOUT THE SKILLS: they are in no particular order. ${FIRST} doesn't rank them, so none is the strongest, best, top, main or core one (the star on every tile is only decoration). In a summary they are just "Skills", never "Top skills".`);
     PROJECTS.forEach((p, i) => {
       if (p && p.title) L.push(`PROJECT ${i + 1}: ${p.title} — ${p.description || ''}${(p.tags || []).length ? ` [${p.tags.join(', ')}]` : ''}${p.link && p.link.charAt(0) !== '#' ? ` (${p.link})` : ''}`);
     });
@@ -7647,7 +8131,7 @@
     SECTIONS.forEach((id) => io.observe(byId(id)));
   }
 
-  // First visit: he says hi once, a few seconds in. Phones wait until the visitor
+  // After his entrance (or, without one, a few seconds in) he says who he is. Phones wait until the visitor
   // scrolls past the hero, so the bubble never covers its buttons. (Past the hero he
   // says hi as he explains the section instead.)
   let welcomeDue = false;
@@ -7659,8 +8143,8 @@
     wave();
     setMood('happy', 3000);
     const Tap = tap.charAt(0).toUpperCase() + tap.slice(1);
-    const hi = VISIT.back ? `${helloLine()} ${backLine()} ${Tap} me anytime.` : `${helloLine()} I'm ${BOT_NAME} — I can show you around. ${Tap} me to chat!`;
-    if (showBubble(hi, 9000)) utter(hi, true);       // (heard only after a click, tap or key)
+    const hi = (greeted ? '' : helloLine() + ' ') + (VISIT.back ? `${backLine()} ${Tap} me anytime.` : `I'm ${BOT_NAME}, and I can show you around. ${Tap} me to chat!${greeted ? ' 😊' : ''}`);
+    if (showBubble(hi, 9000)) { utter(hi, !greeted); greeted = met = true; }      // (heard only after a click, tap or key)
   }
 
   /* ---------- His speech bubble: where he explains things (show and tell, the tour, and as you scroll) ----------
@@ -7926,12 +8410,10 @@
         (bits.length ? ` ${cap(joinList(bits))}.` : '') + (nums.length ? ` So far: ${joinList(nums)}.` : '') };
     },
     skills: () => {
-      const all = SKILLS.filter((s) => s && s.name), groups = Array.from(groupMap().keys()), top = topSkills(3);
+      const all = SKILLS.filter((s) => s && s.name);
       if (!all.length) return null;
-      return { mood: 'enthusiasm', text: `Here are ${FIRST}'s **${plural(all.length, 'skill')} & tools**` +
-        `${groups.length > 1 ? `, grouped into ${joinList(groups)}` : ''}.` +
-        (top.length ? ` The strongest: ${joinList(top.map((s) => `**${s.name}**`))}.` : '') +
-        (P.sphere ? ' Every word on that spinning globe is a skill — give it a drag!' : '') };
+      return { mood: 'enthusiasm', text: `Here's what ${FIRST} works with: **${plural(all.length, 'skill')} & tools**, ${skillSpan()}.` +
+        (P.sphere ? ' Every word on that spinning globe is one of them, so give it a drag!' : '') };
     },
     projects: () => {
       const real = PROJECTS.filter((p) => p && p.title), st = statFind(/project/i), p0 = real[0];
@@ -7964,7 +8446,7 @@
     if (!said) return false;
     narrated.add(id);
     const p = dayPart();                             // his first words on this visit: hello (or welcome back)
-    const hello = root.classList.contains('seen') ? '' : VISIT.back ? `${helloLine(p)} ` : `${p.hello}! I'm **${BOT_NAME}** ${p.emoji} `;
+    const hello = root.classList.contains('seen') || met ? '' : VISIT.back ? (greeted ? '' : `${helloLine(p)} `) : greeted ? `I'm **${BOT_NAME}**! ` : `${p.hello}! I'm **${BOT_NAME}** ${p.emoji} `;
     const title = sectionTitle(id), r = title && title.getBoundingClientRect();
     const chips = id === 'contact' ? [copyChip(EMAIL, 'email address', '📋 Copy the email'), resumeChip('📄 Résumé')] : [{ label: '🧭 Walk me through it', act: { do: 'tour', at: id } }];
     chips.push({ label: '🤫 Quiet please', reply: hQuiet });
@@ -8043,7 +8525,7 @@
     const beat = (el, title, text, emotion, extra) => { if (text) B.push(Object.assign({ el: typeof el === 'function' ? el : () => $(el), title, text, emotion, sec }, extra)); };
     const real = PROJECTS.map((p, i) => [p, i]).filter(([p]) => p && p.title);
     const steps = TIMELINE.map((t, i) => [t, i]).filter(([t]) => t && t.title);
-    const top = topSkills(3), n = credCounts();
+    const some = someSkills(4), n = credCounts();
     const p = dayPart();
     beat('#home .hero-title', 'Welcome 👋', `${p.hello}! ${p.emoji} This is the portfolio of **${FULL}** — ${ROLE}${LOCATION ? ` from ${LOCATION}` : ''}. ` +
       "Sit back: I'll fly you through everything and explain as we go. No clicking needed!", 'excitement',
@@ -8059,13 +8541,12 @@
     const facts = ['Education', 'Focus', 'Languages'].filter((k) => INFO[k]).map((k) => `• **${k}:** ${INFO[k]}`);
     if (facts.length) beat('#info-list', 'Quick facts', facts.join('\n'), 'interest');
     sec = 'skills';
-    if (top.length) {
+    if (some.length) {
       beat(() => sectionTitle('skills'), headingOf('skills'), `**${plural(SKILLS.filter((s) => s && s.name).length, 'skill')} & tools** across ` +
         `${joinList(Array.from(groupMap().keys()))}. See that spinning globe? Every word on it is a skill — give it a drag later!`, 'enthusiasm',
       { after: () => P.sphere && P.sphere.kick(5) });
-      beat(() => skillRow(top[0].name), 'The strongest ones', top.map((s) => `• ${starred(s)}**${s.name}**`).join('\n') +
-        (top.some(isCore) ? '\nOn the page, the glowing tiles with a ★ are the core skills.' : ''), 'confidence',
-        { after: () => P.sphere && P.sphere.focus(top[0].name) });
+      beat(() => skillRow(some[0].name), 'A few of them', `Things like ${joinList(some.map((s) => `**${s.name}**`))}. ` +
+        'The whole list is right here in these boxes!', 'confidence', { after: () => P.sphere && P.sphere.focus(some[0].name) });
     }
     sec = 'projects';
     if (real.length) {
@@ -9112,7 +9593,80 @@
     else if (staging) typeOn();                      // back on the tab: he carries on where he stopped
   });
 
-  /* ---------- He pops in once the intro loader is gone ---------- */
+  /* ---------- Hello! Every visit starts with an entrance ----------
+     One of his eight shows: HELLO on little flags, bonk into the screen, out of a present, written on foggy glass, out of a
+     magic hat, down on a parachute, on a hello machine (in the visitor's own language), or on the red carpet. Which ones this
+     visitor has had is remembered on their device, so they see all eight before one comes back (small phones: the four that
+     stay at the bottom, off the name). A reload in the same tab gets a quick "hi again" instead.
+     It never holds anybody up: the page can be clicked and scrolled all along, and the show is over as soon as the visitor
+     wants something (scrolls on, follows a link, opens the chat, grabs him, presses Esc).
+     Only a wave, as before: "stay still", "be quiet", ?still, less motion, or a link to another part of the page.
+     ?hello=gift (flags, bonk, gift, fog, magic, drop, slot, carpet) picks one, to look at it. */
+  const HELLO_KEY = 'portfolio-chat-hello', LOW_SHOWS = ['hello-gift', 'hello-magic', 'hello-drop', 'hello-carpet'];
+  const lowSky = () => { const el = byId('hero-first'); return sheet() && !!el && el.getBoundingClientRect().top - navBottom() < 170; };
+  function nextHello() {
+    const want = 'hello-' + ((/[?&]hello=([a-z]+)/.exec(location.search) || [])[1] || '');
+    if (!flyOn || reduceMotion || quiet || !STUDIO) return '';
+    if (KINDS.hello.includes(want)) return want;
+    if (VISIT.same || current !== 'home' || scrollY > innerHeight * 0.4 || document.documentElement.classList.contains('menu-open')) return '';
+    let had = [];
+    try { had = [].concat(JSON.parse(localStorage.getItem(HELLO_KEY) || '[]')); } catch (e) { /* private mode */ }
+    const all = lowSky() ? LOW_SHOWS : KINDS.hello, last = had[had.length - 1];
+    let left = all.filter((n) => !had.includes(n));
+    if (!left.length) { had = had.filter((n) => n === last || !all.includes(n)); left = all.filter((n) => n !== last); }
+    const name = pick(left);
+    try { localStorage.setItem(HELLO_KEY, JSON.stringify(had.concat(name))); } catch (e) { /* private mode */ }
+    return name;
+  }
+  let greeting = false, greetY = 0;                  // the entrance is on / how far down the page was when it started
+  function greetOff() {                              // the visitor wants to get on: straight back to his corner
+    if (!greeting) return;
+    greeting = false;
+    if (mode === 'play') rest();
+  }
+  document.addEventListener('click', (e) => { if (greeting && !root.contains(e.target) && e.target.closest && e.target.closest(BUSY)) greetOff(); }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') greetOff(); });
+  const onTab = () => new Promise((go) => {          // (opened in the background: he waits until somebody's looking)
+    if (!document.hidden) { go(); return; }
+    document.addEventListener('visibilitychange', function seen() {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', seen);
+      setTimeout(go, 400);
+    });
+  });
+  async function arrive() {
+    await onTab();
+    activity();
+    onResize();
+    const show = nextHello(), lively = flyOn && !reduceMotion && !quiet;
+    let done = false;
+    if (show) {
+      greeting = true;
+      greetY = scrollY;
+      done = await playAntic(show, true);
+      greeting = false;
+      root.classList.add('ready');
+    } else {
+      root.classList.add('ready');
+      appear();
+      if (lively && VISIT.same) {                    // only a reload: a quick hi
+        setTimeout(() => {
+          if (!idleHere()) return;
+          greeted = met = true;
+          shout(pick(['Hi again! 👋', 'Hello again! 👋', 'Me again! 👋']), 1800, 'big');
+          voiceHello();
+        }, 750);
+      }
+    }
+    if (remembered()) { root.classList.add('seen'); return; }
+    if (lively && VISIT.same && !show) return;
+    if (!done) await wait(3400);
+    do await wait(200); while (mode === 'home' && anim);      // (once he's back in his corner)
+    welcomeDue = !met;
+    welcomeBubble();
+  }
+
+  /* ---------- He comes in once the intro loader is gone ---------- */
   function whenLoaded(cb) {
     const html = document.documentElement;
     let done = false;
@@ -9124,12 +9678,10 @@
   }
   whenLoaded(() => {
     track('visit', VISIT.back ? 'returning' : 'new');
-    setTimeout(() => { root.classList.add('ready'); appear(); }, reduceMotion ? 0 : 600);
+    setTimeout(arrive, reduceMotion ? 0 : 600);
     scheduleRoam();
     scheduleAntic(true);                             // his first broom trick, a little while in
     scheduleWander(12000);                           // …and out and about before that
-    if (remembered()) { root.classList.add('seen'); return; }
-    setTimeout(() => { welcomeDue = true; welcomeBubble(); }, 4000);
   });
 
   // Control the bot from other scripts or the browser console
@@ -9147,7 +9699,7 @@
     mood: (m) => setMood(m, 6000),                // a face or an emotion, e.g. PortfolioBot.mood('nostalgia')
     act: (act, extra) => ezDo(EZ(act, extra)),    // e.g. PortfolioBot.act('dance')
     trick: (name) => playAntic(name),             // a broom trick, e.g. PortfolioBot.trick('loop'); resolves true if he finished it
-    tricks: ANTIC_NAMES.slice(),                  // loop, zoom, sweep, heart, spin, peekaboo, firefly, surf, sneeze, hello
+    tricks: ANTIC_NAMES.slice(),                  // loop, zoom, sweep, heart… and his entrances: hello-flags, hello-gift…
     flyAround: (on) => setFlyAround(on !== false),   // tricks by himself now and then, and riding along as you scroll (false: he stays put)
     riding: () => !!ride,                         // is he riding along with the scroll right now?
     sing: (i) => { audioUnlock(); return sing(i >= 0 ? i : 0); },   // a song by number, e.g. PortfolioBot.sing(2) (sound needs a click first)
